@@ -206,7 +206,8 @@ ZOOM_resultset_record(ZOOM_resultset s, size_t pos);
 ZOOM_API(ZOOM_record)
 ZOOM_resultset_record_immediate(ZOOM_resultset s, size_t pos);
 
-/* reset record cache for result set */
+/* reset record cache for result set. Records obtained from the result set
+   are no longer valid, unless they were made by ZOOM_record_clone */
 ZOOM_API(void)
 ZOOM_resultset_cache_reset(ZOOM_resultset r);
 

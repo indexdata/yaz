@@ -112,7 +112,7 @@ static ZOOM_record record_cache_add(ZOOM_resultset r,
         if (r->record_hash_count >= r->record_hash_size)
             record_hash_grow(r);
         size_t h = record_hash(pos, r->record_hash_size);
-        rc = (ZOOM_record_cache) odr_malloc(r->odr, sizeof(*rc));
+        rc = (ZOOM_record_cache) odr_malloc(r->record_odr, sizeof(*rc));
         rc->rec.odr = 0;
 #if SHPTR
         YAZ_SHPTR_INC(r->record_wrbuf);
@@ -120,11 +120,11 @@ static ZOOM_record record_cache_add(ZOOM_resultset r,
 #else
         rc->rec.wrbuf = 0;
 #endif
-        rc->elementSetName = odr_strdup_null(r->odr, elementSetName);
+        rc->elementSetName = odr_strdup_null(r->record_odr, elementSetName);
 
-        rc->syntax = odr_strdup_null(r->odr, syntax);
+        rc->syntax = odr_strdup_null(r->record_odr, syntax);
 
-        rc->schema = odr_strdup_null(r->odr, schema);
+        rc->schema = odr_strdup_null(r->record_odr, schema);
 
         rc->pos = pos;
         rc->next = r->record_hash[h];
@@ -133,7 +133,7 @@ static ZOOM_record record_cache_add(ZOOM_resultset r,
     }
 
     rc->rec.npr = npr;
-    rc->rec.schema = odr_strdup_null(r->odr, schema);
+    rc->rec.schema = odr_strdup_null(r->record_odr, schema);
     rc->rec.diag_set = 0;
     rc->rec.diag_uri = 0;
     rc->rec.diag_message = 0;
@@ -144,13 +144,14 @@ static ZOOM_record record_cache_add(ZOOM_resultset r,
         {
             const char *cp = strrchr(diag->uri, '/');
             if (cp)
-                rc->rec.diag_set = odr_strdupn(r->odr, diag->uri, cp - diag->uri);
+                rc->rec.diag_set = odr_strdupn(r->record_odr, diag->uri,
+                                               cp - diag->uri);
             else
-                rc->rec.diag_set = odr_strdup(r->odr, diag->uri);
-            rc->rec.diag_uri = odr_strdup(r->odr, diag->uri);
+                rc->rec.diag_set = odr_strdup(r->record_odr, diag->uri);
+            rc->rec.diag_uri = odr_strdup(r->record_odr, diag->uri);
         }
-        rc->rec.diag_message = odr_strdup_null(r->odr, diag->message);
-        rc->rec.diag_details = odr_strdup_null(r->odr, diag->details);
+        rc->rec.diag_message = odr_strdup_null(r->record_odr, diag->message);
+        rc->rec.diag_details = odr_strdup_null(r->record_odr, diag->details);
     }
     return &rc->rec;
 }
@@ -277,6 +278,8 @@ ZOOM_API(void)
         r->record_hash[i] = 0;
     }
     r->record_hash_count = 0;
+    /* Free cache entries and the records they refer to. */
+    odr_reset(r->record_odr);
 }
 
 

@@ -1481,15 +1481,15 @@ static void handle_Z3950_records(ZOOM_connection c, Z_Records *sr,
                     "handle_records resultset=%p start=" ODR_INT_PRINTF " count=" ODR_INT_PRINTF,
                     resultset, *start, *count);
 
-            /* transfer our response to search_nmem .. we need it later */
-            nmem_transfer(odr_getmem(resultset->odr), nmem);
+            /* transfer our response to record cache .. we need it later */
+            nmem_transfer(odr_getmem(resultset->record_odr), nmem);
             nmem_destroy(nmem);
             if (present_phase && p->num_records == 0)
             {
                 /* present response and we didn't get any records! */
                 Z_NamePlusRecord *myrec =
                     zget_surrogateDiagRec(
-                        resultset->odr, 0,
+                        resultset->record_odr, 0,
                         YAZ_BIB1_SYSTEM_ERROR_IN_PRESENTING_RECORDS,
                         "ZOOM C generated. Present phase and no records");
                 if (*start <= INT_MAX)
@@ -1503,7 +1503,7 @@ static void handle_Z3950_records(ZOOM_connection c, Z_Records *sr,
             /* present response and we didn't get any records! */
             Z_NamePlusRecord *myrec =
                 zget_surrogateDiagRec(
-                    resultset->odr, 0,
+                    resultset->record_odr, 0,
                     YAZ_BIB1_SYSTEM_ERROR_IN_PRESENTING_RECORDS,
                     "ZOOM C generated: Present response and no records");
             if (*start <= INT_MAX)
