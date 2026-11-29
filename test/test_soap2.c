@@ -833,6 +833,73 @@ static void tst_stylesheet(void)
     }
     odr_destroy(o);
 }
+
+/* encodes PDU as SOAP in UTF-8 and checks that the result is XML with
+   the text expect in it */
+static void check_srw_text(ODR o, Z_SRW_PDU *sr, const char *expect)
+{
+    Z_SOAP_Handler h[2] = {
+        { YAZ_XMLNS_SRU_v1_1, 0, (Z_SOAP_fun) yaz_srw_codec },
+        { 0, 0, 0 }
+    };
+    Z_SOAP *p = (Z_SOAP *) odr_malloc(o, sizeof(*p));
+    char *buf = 0;
+    int len = 0;
+    xmlDocPtr doc;
+
+    p->which = Z_SOAP_generic;
+    p->u.generic = (Z_SOAP_Generic *) odr_malloc(o, sizeof(*p->u.generic));
+    p->u.generic->no = 0;
+    p->u.generic->ns = 0;
+    p->u.generic->p = sr;
+    p->ns = "http://schemas.xmlsoap.org/soap/envelope/";
+
+    YAZ_CHECK_EQ(z_soap_codec_enc(o, &p, &buf, &len, h, "UTF-8"), 0);
+    YAZ_CHECK(buf && len >= 0 &&
+              strstr(odr_strdupn(o, buf, len), expect));
+    doc = buf ? xmlParseMemory(buf, len) : 0;
+    YAZ_CHECK(doc);
+    xmlFreeDoc(doc);
+}
+
+/* text from records and indexes that is not XML characters in UTF-8
+   must not make the response ill-formed */
+static void tst_srw_bad_text(void)
+{
+    ODR o = odr_createmem(ODR_ENCODE);
+    Z_SRW_PDU *sr = yaz_srw_get(o, Z_SRW_scan_response);
+    Z_SRW_scanTerm *terms = (Z_SRW_scanTerm *) odr_malloc(o, sizeof(*terms));
+    Z_SRW_record *rec;
+
+    terms->value = "Caf\xc3\xa9";
+    terms->numberOfRecords = 0;
+    terms->displayTerm = 0;
+    terms->whereInList = 0;
+    sr->u.scan_response->terms = terms;
+    sr->u.scan_response->num_terms = 1;
+    check_srw_text(o, sr, ">Caf\xc3\xa9</");
+
+    terms->value = "Caf\xe9";  /* Latin-1 */
+    check_srw_text(o, sr, ">Caf\xef\xbf\xbd</");
+    terms->value = "a\x01" "b\xef\xbf\xbf" "c"; /* control, U+FFFF */
+    check_srw_text(o, sr, ">a\xef\xbf\xbd" "b\xef\xbf\xbd" "c</");
+    terms->value = "a\xed\xa0\x80" "b\xc0\xbc"; /* surrogate, overlong */
+    check_srw_text(o, sr, ">a\xef\xbf\xbd\xef\xbf\xbd\xef\xbf\xbd"
+                   "b\xef\xbf\xbd\xef\xbf\xbd</");
+    terms->value = "a\xe2\x82";  /* incomplete */
+    check_srw_text(o, sr, ">a\xef\xbf\xbd\xef\xbf\xbd</");
+
+    sr = yaz_srw_get(o, Z_SRW_searchRetrieve_response);
+    rec = yaz_srw_get_record(o);
+    rec->recordSchema = "s";
+    rec->recordPacking = Z_SRW_recordPacking_string;
+    rec->recordData_buf = "<t>Caf\xe9</t>\xc3\xa9";
+    rec->recordData_len = 12; /* part of the last character */
+    sr->u.response->records = rec;
+    sr->u.response->num_records = 1;
+    check_srw_text(o, sr, ">&lt;t&gt;Caf\xef\xbf\xbd&lt;/t&gt;\xef\xbf\xbd</");
+    odr_destroy(o);
+}
 #endif
 
 static void tst_array_to_uri(void)
@@ -1008,6 +1075,7 @@ int main(int argc, char **argv)
     tst_sru_proxy_facets();
     tst_scan_request();
     tst_stylesheet();
+    tst_srw_bad_text();
 #endif
     tst_array_to_uri();
     YAZ_CHECK_TERM;
