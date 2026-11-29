@@ -414,6 +414,11 @@ static int yaz_solr_encode_facet_field(
     if (attr_values.useattr)
     {
         WRBUF wrbuf = wrbuf_alloc();
+        /* yaz_array_to_uri encodes values, but not names */
+        char *field = (char *)
+            odr_malloc(encode, 3 * strlen(attr_values.useattr) + 1);
+
+        yaz_encode_uri_component(field, attr_values.useattr);
         yaz_add_name_value_str(encode, name, value, i,
                                "facet.field",
                                odr_strdup(encode, attr_values.useattr));
@@ -422,7 +427,7 @@ static int yaz_solr_encode_facet_field(
         {
             Odr_int v = attr_values.limit;
             wrbuf_rewind(wrbuf);
-            wrbuf_printf(wrbuf, "f.%s.facet.limit", attr_values.useattr);
+            wrbuf_printf(wrbuf, "f.%s.facet.limit", field);
             yaz_add_name_value_int(encode, name, value, i,
                                    odr_strdup(encode, wrbuf_cstr(wrbuf)),
                                    &v);
@@ -431,7 +436,7 @@ static int yaz_solr_encode_facet_field(
         {
             Odr_int v = attr_values.start - 1;
             wrbuf_rewind(wrbuf);
-            wrbuf_printf(wrbuf, "f.%s.facet.offset", attr_values.useattr);
+            wrbuf_printf(wrbuf, "f.%s.facet.offset", field);
             yaz_add_name_value_int(encode, name, value, i,
                                    odr_strdup(encode, wrbuf_cstr(wrbuf)),
                                    &v);
@@ -439,7 +444,7 @@ static int yaz_solr_encode_facet_field(
         if (attr_values.sortorder == 1)
         {
             wrbuf_rewind(wrbuf);
-            wrbuf_printf(wrbuf, "f.%s.facet.sort", attr_values.useattr);
+            wrbuf_printf(wrbuf, "f.%s.facet.sort", field);
             yaz_add_name_value_str(encode, name, value, i,
                                    odr_strdup(encode, wrbuf_cstr(wrbuf)),
                                    "index");
