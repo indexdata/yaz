@@ -19,7 +19,7 @@
 
 static int cql_to_ccl_r(struct cql_node *cn,
                         void (*pr)(const char *buf, void *client_data),
-                        void *client_data);
+                        void *client_data, size_t *repeat_left);
 
 static void pr_term(const char **cpp, int stop_at_space,
                     void (*pr)(const char *buf, void *client_data),
@@ -86,12 +86,13 @@ static void pr_term(const char **cpp, int stop_at_space,
 
 static int node_st(struct cql_node *cn,
                 void (*pr)(const char *buf, void *client_data),
-                void *client_data)
+                void *client_data, size_t *repeat_left)
 {
     const char *ccl_field = 0;
     const char *split_op = 0;
     const char *ccl_rel = 0;
     const char *rel = cn->u.st.relation;
+    int repeat = 0;
 
     if (cn->u.st.index && cql_strcmp(cn->u.st.index,
                                      "cql.serverChoice"))
@@ -129,6 +130,14 @@ static int node_st(struct cql_node *cn,
         {
             if (ccl_field && ccl_rel)
             {
+                if (repeat)
+                {   /* all/any: index is written again for each word */
+                    size_t len = strlen(ccl_field);
+                    if (len > *repeat_left)
+                        return -1;
+                    *repeat_left -= len;
+                }
+                repeat = 1;
                 pr(ccl_field, client_data);
                 pr(ccl_rel, client_data);
                 if (!split_op)
@@ -162,12 +171,12 @@ static int node_st(struct cql_node *cn,
 
 static int node_bool(struct cql_node *cn,
                 void (*pr)(const char *buf, void *client_data),
-                void *client_data)
+                void *client_data, size_t *repeat_left)
 {
     char *value = cn->u.boolean.value;
 
     pr("(", client_data);
-    int r = cql_to_ccl_r(cn->u.boolean.left, pr, client_data);
+    int r = cql_to_ccl_r(cn->u.boolean.left, pr, client_data, repeat_left);
     if (r)
         return r;
 
@@ -224,14 +233,14 @@ static int node_bool(struct cql_node *cn,
     }
     pr(" (", client_data);
 
-    r = cql_to_ccl_r(cn->u.boolean.right, pr, client_data);
+    r = cql_to_ccl_r(cn->u.boolean.right, pr, client_data, repeat_left);
     pr(")", client_data);
     return r;
 }
 
 static int cql_to_ccl_r(struct cql_node *cn,
                         void (*pr)(const char *buf, void *client_data),
-                        void *client_data)
+                        void *client_data, size_t *repeat_left)
 {
     if (!cn)
         return -1;
@@ -239,11 +248,11 @@ static int cql_to_ccl_r(struct cql_node *cn,
     switch (cn->which)
     {
     case CQL_NODE_ST:
-        return node_st(cn, pr, client_data);
+        return node_st(cn, pr, client_data, repeat_left);
     case CQL_NODE_BOOL:
-        return node_bool(cn, pr, client_data);
+        return node_bool(cn, pr, client_data, repeat_left);
     case CQL_NODE_SORT:
-        return cql_to_ccl_r(cn->u.sort.search, pr, client_data);
+        return cql_to_ccl_r(cn->u.sort.search, pr, client_data, repeat_left);
     }
     return -1;
 }
@@ -252,7 +261,9 @@ int cql_to_ccl(struct cql_node *cn,
                void (*pr)(const char *buf, void *client_data),
                void *client_data)
 {
-    return cql_to_ccl_r(cn, pr, client_data);
+    size_t repeat_left = CQL_TO_CCL_MAX_REPEAT;
+
+    return cql_to_ccl_r(cn, pr, client_data, &repeat_left);
 }
 
 void cql_to_ccl_stdio(struct cql_node *cn, FILE *f)
