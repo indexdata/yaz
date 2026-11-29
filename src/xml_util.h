@@ -17,6 +17,10 @@
 /* Returns NULL on parse failure or when len exceeds INT_MAX. */
 xmlDocPtr yaz_xml_parse_memory(const char *buf, size_t len);
 
+/* Whether the root can be serialized without its DTD as well-formed,
+   namespace-well-formed XML. Does not expand entity references. */
+int yaz_xml_is_standalone(xmlNodePtr root);
+
 /* As yaz_xml_parse_memory, but also returns NULL for a document with a
    document type declaration; none of it is parsed. For protocol messages
    from a peer: a DTD has no place in them and its entities make the cost

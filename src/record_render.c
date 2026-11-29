@@ -288,21 +288,23 @@ static int replace_node(NMEM nmem, xmlNode *ptr,
         npr->u.databaseRecord =
             z_ext_record_xml(odr, record_buf, (int) rec_len);
     const char *res = yaz_record_render(npr, 0, wrbuf, type_spec, &len);
-    if (res && strlen(res) <= INT_MAX)
+    if (res && len >= 0)
     {
-        xmlDoc *doc = yaz_xml_parse_memory(res, strlen(res));
-        if (doc)
+        xmlDoc *doc = yaz_xml_parse_memory(res, len);
+        /* Keep XML that cannot stand alone without its DTD as text. */
+        if (doc && yaz_xml_is_standalone(xmlDocGetRootElement(doc)))
         {
             xmlNode *nptr = xmlDocCopyNode(xmlDocGetRootElement(doc),
                                            ptr->doc, 1);
             xmlReplaceNode(ptr, nptr);
-            xmlFreeDoc(doc);
         }
         else
         {
-            xmlNode *nptr = xmlNewText(BAD_CAST res);
+            xmlNode *nptr = xmlNewTextLen(BAD_CAST res, len);
             xmlReplaceNode(ptr, nptr);
         }
+        if (doc)
+            xmlFreeDoc(doc);
         ret = 0;
     }
     wrbuf_destroy(wrbuf);
