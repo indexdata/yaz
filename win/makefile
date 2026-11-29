@@ -839,7 +839,8 @@ $(SRCDIR)\marc8r.c: $(SRCDIR)\codetables.xml $(SRCDIR)\charconv.tcl
 	@cd $(SRCDIR)
 	$(TCL) charconv.tcl -r -p marc8r codetables.xml -o marc8r.c
 
-$(SRCDIR)\iso5426.c: $(SRCDIR)\codetables-iso5426.xml $(SRCDIR)\charconv.tcl
+# Regenerate when the conversion direction in this recipe changes.
+$(SRCDIR)\iso5426.c: $(SRCDIR)\codetables-iso5426.xml $(SRCDIR)\charconv.tcl $(WINDIR)\makefile
 	@cd $(SRCDIR)
 	$(TCL) charconv.tcl -p iso5426 codetables-iso5426.xml -o iso5426.c
 
@@ -999,6 +1000,7 @@ clean:
 
 realclean: clean
 	-del $(SRCDIR)\marc8.c
+	-del $(SRCDIR)\iso5426.c
 	-del $(SRCDIR)\cql.c
 	-del $(SRCDIR)\z-*.c
 	-del $(SRCDIR)\ill-core.c
