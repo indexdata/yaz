@@ -271,7 +271,6 @@ static zoom_ret handle_srw_response(ZOOM_connection c,
     ZOOM_resultset resultset = 0;
     Odr_int *start, *count;
     int i;
-    NMEM nmem;
     ZOOM_Event event;
     const char *syntax, *elementSetName, *schema;
 
@@ -293,7 +292,9 @@ static zoom_ret handle_srw_response(ZOOM_connection c,
         event = ZOOM_Event_create(ZOOM_EVENT_RECV_SEARCH);
         ZOOM_connection_put_event(c, event);
     }
-    if (res->facetList)
+    /* facets are copied to the result set; take them once only, not
+       one copy for each response */
+    if (res->facetList && !resultset->res_facets)
         ZOOM_handle_facet_list(resultset, res->facetList);
 
     resultset->size = 0;
@@ -358,26 +359,34 @@ static zoom_ret handle_srw_response(ZOOM_connection c,
                 *res->records[i].recordPosition <= *start + *count)
                 pos = *res->records[i].recordPosition - 1;
 
-            if (pos >= INT_MAX ||
+            /* only store records in the range that was asked for */
+            if (pos >= *start + *count)
+                continue;
+
+            if (pos <= INT_MAX &&
                 !ZOOM_record_cache_lookup(resultset, (int) pos,
                                           syntax, elementSetName, schema))
             {
+                /* the record is copied to the result set. The response
+                   itself is left in odr_in and is released when next
+                   response is decoded */
+                ODR o = resultset->odr;
                 Z_NamePlusRecord *npr = (Z_NamePlusRecord *)
-                    odr_malloc(c->odr_in, sizeof(Z_NamePlusRecord));
+                    odr_malloc(o, sizeof(Z_NamePlusRecord));
                 sru_rec = &res->records[i];
 
                 npr->databaseName = 0;
                 npr->which = Z_NamePlusRecord_databaseRecord;
                 npr->u.databaseRecord = (Z_External *)
-                    odr_malloc(c->odr_in, sizeof(Z_External));
+                    odr_malloc(o, sizeof(Z_External));
                 npr->u.databaseRecord->descriptor = 0;
                 npr->u.databaseRecord->direct_reference =
-                    odr_oiddup(c->odr_in, yaz_oid_recsyn_xml);
+                    odr_oiddup(o, yaz_oid_recsyn_xml);
                 npr->u.databaseRecord->indirect_reference = 0;
                 npr->u.databaseRecord->which = Z_External_octet;
 
                 npr->u.databaseRecord->u.octet_aligned =
-                    odr_create_Odr_oct(c->odr_in,
+                    odr_create_Odr_oct(o,
                                        sru_rec->recordData_buf,
                                    sru_rec->recordData_len);
                 if (sru_rec->recordSchema
@@ -389,18 +398,14 @@ static zoom_ret handle_srw_response(ZOOM_connection c,
                                                      &diag, &num_diag,
                                                      resultset->odr);
                 }
-                if (pos <= INT_MAX)
-                    ZOOM_record_cache_add(resultset, npr, (int) pos, syntax,
-                        elementSetName, schema, diag);
+                ZOOM_record_cache_add(resultset, npr, (int) pos, syntax,
+                                      elementSetName, schema, diag);
             }
         }
         *count -= i;
         if (*count < 0)
             *count = 0;
         *start += i;
-        nmem = odr_extract_mem(c->odr_in);
-        nmem_transfer(odr_getmem(resultset->odr), nmem);
-        nmem_destroy(nmem);
 
         /* no records in response: start and count are unchanged, so
            asking for the rest would send the very same request again */
