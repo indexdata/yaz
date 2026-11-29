@@ -59,6 +59,60 @@ xmlDocPtr yaz_xml_parse_memory_no_dtd(const char *buf, size_t len)
     xmlFreeParserCtxt(ctxt);
     return doc;
 }
+
+static int has_entity_ref(const xmlNode *ptr)
+{
+    const xmlAttr *attr;
+    const xmlNode *c;
+
+    if (!ptr)
+        return 0;
+    if (ptr->type == XML_ENTITY_REF_NODE)
+        return 1;
+    if (ptr->type != XML_ELEMENT_NODE)
+        return 0;
+    for (attr = ptr->properties; attr; attr = attr->next)
+        for (c = attr->children; c; c = c->next)
+            if (has_entity_ref(c))
+                return 1;
+    for (c = ptr->children; c; c = c->next)
+        if (has_entity_ref(c))
+            return 1;
+    return 0;
+}
+/* Check the serialized root without its DTD. In particular, namespace
+   values can serialize badly even when there are no entity-ref nodes. */
+int yaz_xml_is_standalone(xmlNodePtr root)
+{
+    xmlBufferPtr buf;
+    xmlParserCtxtPtr ctxt;
+    xmlDocPtr doc;
+    int ok = 0;
+
+    if (!root || has_entity_ref(root))
+        return 0;
+    buf = xmlBufferCreate();
+    if (!buf)
+        return 0;
+    if (xmlNodeDump(buf, root->doc, root, 0, 0) >= 0)
+    {
+        ctxt = xmlNewParserCtxt();
+        if (ctxt)
+        {
+            /* Do not expand entities or load external DTDs. */
+            doc = xmlCtxtReadMemory(ctxt, (const char *) xmlBufferContent(buf),
+                                    xmlBufferLength(buf), 0, 0,
+                                    XML_PARSE_NONET | XML_PARSE_NOERROR |
+                                    XML_PARSE_NOWARNING);
+            ok = doc && ctxt->wellFormed && ctxt->nsWellFormed;
+            xmlFreeDoc(doc);
+            xmlFreeParserCtxt(ctxt);
+        }
+    }
+    xmlBufferFree(buf);
+    return ok;
+}
+
 #endif
 
 /*

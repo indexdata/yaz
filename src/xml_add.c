@@ -20,6 +20,7 @@
 #if YAZ_HAVE_XML2
 #include <libxml/chvalid.h>
 #include "sru-p.h"
+#include "xml_util.h"
 
 void add_XML_n(xmlNodePtr ptr, const char *elem, char *val, int len,
                xmlNsPtr ns_ptr)
@@ -29,9 +30,13 @@ void add_XML_n(xmlNodePtr ptr, const char *elem, char *val, int len,
         xmlDocPtr doc = xmlParseMemory(val,len);
         if (doc)
         {
-            xmlNodePtr c = xmlNewChild(ptr, ns_ptr, BAD_CAST elem, 0);
             xmlNodePtr t = xmlDocGetRootElement(doc);
-            xmlAddChild(c, xmlDocCopyNode(t, ptr->doc, 1));
+            /* The embedded root must remain valid without its DTD. */
+            if (yaz_xml_is_standalone(t))
+            {
+                xmlNodePtr c = xmlNewChild(ptr, ns_ptr, BAD_CAST elem, 0);
+                xmlAddChild(c, xmlDocCopyNode(t, ptr->doc, 1));
+            }
             xmlFreeDoc(doc);
         }
     }

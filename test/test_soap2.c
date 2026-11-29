@@ -900,6 +900,75 @@ static void tst_srw_bad_text(void)
     check_srw_text(o, sr, ">&lt;t&gt;Caf\xef\xbf\xbd&lt;/t&gt;\xef\xbf\xbd</");
     odr_destroy(o);
 }
+
+/* recordData with packing XML is a copy of the root element only: a record
+   with references to entities of its DTD is left out */
+static void tst_srw_record_xml(void)
+{
+    static const char *data[] = {
+        "<!DOCTYPE r SYSTEM \"r.dtd\"><r>a &amp; &#228;</r>",
+        "<!DOCTYPE r SYSTEM \"r.dtd\"><r>a &any;</r>",
+        "<!DOCTYPE r [<!ENTITY e \"x\">]><r>a &e;</r>",
+        "<!DOCTYPE r [<!ENTITY e \"x\">]><r><b c=\"&e;\"/></r>",
+        "<!DOCTYPE r [<!ENTITY e \"x\">]><r xmlns=\"http://&e;\"/>",
+        "<r xmlns=\"http://h/&lt;\"/>",
+        "<r><y:a/></r>",
+        0
+    };
+    int i;
+
+    for (i = 0; data[i]; i++)
+    {
+        char *buf = 0;
+        int len = 0;
+        ODR o = odr_createmem(ODR_ENCODE);
+        Z_SOAP_Handler h[2] = {
+            { YAZ_XMLNS_SRU_v1_1, 0, (Z_SOAP_fun) yaz_srw_codec },
+            { 0, 0, 0 }
+        };
+        Z_SRW_PDU *sr = yaz_srw_get(o, Z_SRW_searchRetrieve_response);
+        Z_SOAP *p = (Z_SOAP *) odr_malloc(o, sizeof(*p));
+
+        sr->u.response->records = yaz_srw_get_records(o, 1);
+        sr->u.response->num_records = 1;
+        sr->u.response->records[0].recordPacking = Z_SRW_recordPacking_XML;
+        sr->u.response->records[0].recordData_buf = odr_strdup(o, data[i]);
+        sr->u.response->records[0].recordData_len = (int) strlen(data[i]);
+
+        p->which = Z_SOAP_generic;
+        p->u.generic = (Z_SOAP_Generic *) odr_malloc(o, sizeof(*p->u.generic));
+        p->u.generic->no = 0;
+        p->u.generic->ns = 0;
+        p->u.generic->p = sr;
+        p->ns = "http://schemas.xmlsoap.org/soap/envelope/";
+
+        YAZ_CHECK_EQ(z_soap_codec_enc(o, &p, &buf, &len, h, 0), 0);
+        if (buf)
+            buf = odr_strdupn(o, buf, len);   /* is not 0-terminated */
+        YAZ_CHECK(buf && strstr(buf, "recordXMLEscaping>xml</"));
+        if (buf && i == 0)
+        {
+            YAZ_CHECK(strstr(buf, "recordData><r>a &amp; &#xE4;</r></"));
+        }
+        else if (buf && i != 4)
+        {
+            YAZ_CHECK(!strstr(buf, "recordData"));
+        }
+        /* Some libxml2 versions resolve the namespace entity to http://x.
+           Keeping that standalone root is safe; the full response must
+           always be well-formed, including its namespace bindings. */
+        if (buf)
+        {
+            xmlParserCtxtPtr ctxt = xmlNewParserCtxt();
+            xmlDocPtr doc = xmlCtxtReadMemory(ctxt, buf, len, 0, 0,
+                                             XML_PARSE_NONET);
+            YAZ_CHECK(doc && ctxt->wellFormed && ctxt->nsWellFormed);
+            xmlFreeDoc(doc);
+            xmlFreeParserCtxt(ctxt);
+        }
+        odr_destroy(o);
+    }
+}
 #endif
 
 static void tst_array_to_uri(void)
@@ -1076,6 +1145,7 @@ int main(int argc, char **argv)
     tst_scan_request();
     tst_stylesheet();
     tst_srw_bad_text();
+    tst_srw_record_xml();
 #endif
     tst_array_to_uri();
     YAZ_CHECK_TERM;

@@ -373,6 +373,21 @@ int main(int argc, char **argv)
 "  </datafield>\n"
 "</record></my>\n"));
 
+    /* embedded XML record with a reference to an entity of its DTD */
+    YAZ_CHECK(test_render(
+                  "xml; base64=/my/text()", 0,
+                  "<my>PCFET0NUWVBFIHIgU1lTVEVNICJyLmR0ZCI+PHI+aCAmYW55Ozwvcj4="
+                  "</my>",
+                  "<?xml version=\"1.0\"?>\n"
+                  "<my>&lt;!DOCTYPE r SYSTEM \"r.dtd\"&gt;&lt;r&gt;h &amp;any;"
+                  "&lt;/r&gt;</my>\n"));
+
+    /* A namespace that cannot be serialized safely stays text. */
+    YAZ_CHECK(test_render(
+        "xml; base64=/my/text()", 0,
+        "<my>PHIgeG1sbnM9Imh0dHA6Ly9oLyZsdDsiLz4=</my>",
+        "<?xml version=\"1.0\"?>\n<my>&lt;r xmlns=\"http://h/&amp;lt;\"/&gt;</my>\n"));
+
 #endif
     YAZ_CHECK_TERM;
 }
