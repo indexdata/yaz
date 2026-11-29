@@ -725,6 +725,7 @@ ZOOM_resultset ZOOM_resultset_create(void)
     r->refcount = 1;
     r->size = 0;
     r->odr = odr_createmem(ODR_DECODE);
+    r->record_odr = odr_createmem(ODR_DECODE);
     r->piggyback = 1;
     r->setname = 0;
     r->step = 0;
@@ -929,6 +930,7 @@ static void resultset_destroy(ZOOM_resultset r)
         ZOOM_query_destroy(r->query);
         ZOOM_options_destroy(r->options);
         odr_destroy(r->odr);
+        odr_destroy(r->record_odr);
         yaz_mutex_destroy(&r->mutex);
 #if SHPTR
         YAZ_SHPTR_DEC(r->record_wrbuf, wrbuf_destroy);

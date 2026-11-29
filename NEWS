@@ -1,3 +1,7 @@
+ZOOM: release cached record memory on sort and cache reset. Temporary
+record references become invalid after either operation; use ZOOM_record_clone
+to retain a record independently of its result set.
+
 yaz-marcdump: add -i jsonlines for streaming MARC-in-JSON input, with a
 1 MiB limit per record line and line-numbered error reporting.
 

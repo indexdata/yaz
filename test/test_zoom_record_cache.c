@@ -77,6 +77,63 @@ static void check_many_records(void)
     ZOOM_connection_destroy(c);
 }
 
+/* Repeated retrieval/reset must release records while preserving metadata
+   and independent clones. Decoded response memory can be discarded first. */
+static void check_cache_memory(void)
+{
+    ZOOM_connection c = ZOOM_connection_create(0);
+    ZOOM_resultset r = search_response(c, 1, 1, 1, 0);
+    size_t metadata_size = odr_total(r->odr);
+    int round;
+
+    for (round = 0; round < 10; round++)
+    {
+        static const char response[] =
+            "<searchRetrieveResponse xmlns=\"http://www.loc.gov/zing/srw/\">"
+            "<numberOfRecords>1</numberOfRecords><records><record>"
+            "<recordPacking>string</recordPacking>"
+            "<recordData>cached text</recordData>"
+            "<recordPosition>1</recordPosition></record></records>"
+            "</searchRetrieveResponse>";
+        Z_HTTP_Response *hres;
+        zoom_ret cret = zoom_pending;
+        char *addinfo = 0;
+        ZOOM_record rec, clone;
+        const char *data;
+        int len;
+
+        ZOOM_resultset_cache_reset(r);
+        YAZ_CHECK_EQ(odr_total(r->record_odr), 0);
+        odr_reset(c->odr_in);
+        c->tasks->u.search.start = 0;
+        c->tasks->u.search.count = 1;
+        hres = z_get_HTTP_Response(c->odr_in, 200)->u.HTTP_Response;
+        z_HTTP_header_add_content_type(c->odr_in, &hres->headers,
+                                      "text/xml", 0);
+        hres->content_buf = odr_strdup(c->odr_in, response);
+        hres->content_len = sizeof(response) - 1;
+        YAZ_CHECK_EQ(ZOOM_handle_sru(c, hres, &cret, &addinfo), 0);
+        YAZ_CHECK_EQ(cret, zoom_complete);
+        odr_reset(c->odr_in);
+        rec = ZOOM_resultset_record_immediate(r, 0);
+        YAZ_CHECK(rec);
+        data = ZOOM_record_get(rec, "raw", &len);
+        YAZ_CHECK(data && len == 11 && !memcmp(data, "cached text", 11));
+        clone = rec ? ZOOM_record_clone(rec) : 0;
+        YAZ_CHECK(clone);
+        YAZ_CHECK(odr_total(r->record_odr) > 0);
+        ZOOM_resultset_cache_reset(r);
+        YAZ_CHECK_EQ(odr_total(r->record_odr), 0);
+        YAZ_CHECK_EQ(odr_total(r->odr), metadata_size);
+        YAZ_CHECK(!ZOOM_resultset_record_immediate(r, 0));
+        data = ZOOM_record_get(clone, "raw", &len);
+        YAZ_CHECK(data && len == 11 && !memcmp(data, "cached text", 11));
+        ZOOM_record_destroy(clone);
+    }
+    ZOOM_resultset_destroy(r);
+    ZOOM_connection_destroy(c);
+}
+
 /* The server must not decide where in the cache its records go: a
    recordPosition is only used if it is one of the positions asked for. */
 static void check_record_positions(void)
@@ -105,16 +162,15 @@ static void check_record_positions(void)
     ZOOM_resultset_destroy(r);
     ZOOM_connection_destroy(c);
 
-    /* no records asked for, and all positions offered are in the same
-       chain of the initial hash table */
+    /* Unsolicited records must not populate the cache. */
     c = ZOOM_connection_create(0);
     r = search_response(c, 0, num, RECORD_HASH_SIZE, 0);
     for (i = 0; i < (size_t) num; i++)
         if (!ZOOM_resultset_record_immediate(r, i))
             break;
-    YAZ_CHECK_EQ(i, num);
+    YAZ_CHECK_EQ(i, 0);
     YAZ_CHECK(!ZOOM_resultset_record_immediate(r, num));
-    YAZ_CHECK_EQ(r->record_hash_count, num);
+    YAZ_CHECK_EQ(r->record_hash_count, 0);
     ZOOM_resultset_destroy(r);
     ZOOM_connection_destroy(c);
 }
@@ -126,6 +182,7 @@ int main(int argc, char **argv)
     YAZ_CHECK_LOG();
 #if YAZ_HAVE_XML2
     check_many_records();
+    check_cache_memory();
     check_record_positions();
 #endif
     YAZ_CHECK_TERM;

@@ -2453,6 +2453,12 @@
     If the record could not be copied <literal>NULL</literal> is returned.
    </para>
    <para>
+    A temporary record is valid until its result set is destroyed,
+    sorted with <function>ZOOM_resultset_sort</function> /
+    <function>ZOOM_resultset_sort1</function> or has its record cache
+    reset with <function>ZOOM_resultset_cache_reset</function>.
+   </para>
+   <para>
     A single record is returned by function
     <function>ZOOM_resultset_record</function> that takes a
     position as argument. First record has position zero.

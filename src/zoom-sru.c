@@ -370,7 +370,7 @@ static zoom_ret handle_srw_response(ZOOM_connection c,
                 /* the record is copied to the result set. The response
                    itself is left in odr_in and is released when next
                    response is decoded */
-                ODR o = resultset->odr;
+                ODR o = resultset->record_odr;
                 Z_NamePlusRecord *npr = (Z_NamePlusRecord *)
                     odr_malloc(o, sizeof(Z_NamePlusRecord));
                 sru_rec = &res->records[i];
@@ -396,7 +396,7 @@ static zoom_ret handle_srw_response(ZOOM_connection c,
                     sru_decode_surrogate_diagnostics(sru_rec->recordData_buf,
                                                      sru_rec->recordData_len,
                                                      &diag, &num_diag,
-                                                     resultset->odr);
+                                                     resultset->record_odr);
                 }
                 ZOOM_record_cache_add(resultset, npr, (int) pos, syntax,
                                       elementSetName, schema, diag);

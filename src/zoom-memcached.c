@@ -579,8 +579,8 @@ Z_NamePlusRecord *ZOOM_memcached_lookup(ZOOM_resultset r, int pos,
                 char *v_buf = reply2->str;
                 int v_len = reply2->len;
 
-                odr_setbuf(r->odr, v_buf, v_len, 0);
-                if (!z_NamePlusRecord(r->odr, &npr, 0, 0))
+                odr_setbuf(r->record_odr, v_buf, v_len, 0);
+                if (!z_NamePlusRecord(r->record_odr, &npr, 0, 0))
                     npr = 0; /* partially decoded; treat as cache miss */
                 if (npr)
                     yaz_log(YLOG_LOG, "returned redis copy");
@@ -627,8 +627,8 @@ Z_NamePlusRecord *ZOOM_memcached_lookup(ZOOM_resultset r, int pos,
             {
                 Z_NamePlusRecord *npr = 0;
 
-                odr_setbuf(r->odr, v_buf, v_len, 0);
-                if (!z_NamePlusRecord(r->odr, &npr, 0, 0))
+                odr_setbuf(r->record_odr, v_buf, v_len, 0);
+                if (!z_NamePlusRecord(r->record_odr, &npr, 0, 0))
                     npr = 0; /* partially decoded; treat as cache miss */
                 free(v_buf);
                 if (npr)

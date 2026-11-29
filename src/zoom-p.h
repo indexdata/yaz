@@ -144,6 +144,7 @@ struct ZOOM_resultset_p {
     int piggyback;
     char *setname;
     ODR odr;
+    ODR record_odr; /* cache entries and the records they refer to */
     ZOOM_record_cache *record_hash;
     size_t record_hash_size; /* buckets; initially RECORD_HASH_SIZE */
     size_t record_hash_count; /* records in all buckets */
