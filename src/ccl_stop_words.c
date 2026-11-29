@@ -25,6 +25,9 @@ struct ccl_stop_words {
     char *blank_chars;
     NMEM nmem; /* memory for removed items */
     struct ccl_stop_info *removed_items;
+    struct ccl_stop_info **last_item; /* where next removed item goes */
+    struct ccl_stop_info *info_item; /* item of last ccl_stop_words_info */
+    int info_idx; /* index of info_item */
 };
 
 static void append_removed_item(ccl_stop_words_t csw,
@@ -33,7 +36,6 @@ static void append_removed_item(ccl_stop_words_t csw,
 {
     struct ccl_stop_info *csi = (struct ccl_stop_info *)
         nmem_malloc(csw->nmem, sizeof(*csi));
-    struct ccl_stop_info **csip = &csw->removed_items;
     if (qname)
         csi->qualname = nmem_strdup(csw->nmem, qname);
     else
@@ -44,10 +46,16 @@ static void append_removed_item(ccl_stop_words_t csw,
     csi->term[len] = '\0';
     csi->next = 0;
 
-    while (*csip)
-        csip = &(*csip)->next;
+    *csw->last_item = csi;
+    csw->last_item = &csi->next;
+}
 
-    *csip = csi;
+static void reset_removed_items(ccl_stop_words_t csw)
+{
+    csw->removed_items = 0;
+    csw->last_item = &csw->removed_items;
+    csw->info_item = 0;
+    csw->info_idx = 0;
 }
 
 ccl_stop_words_t ccl_stop_words_create(void)
@@ -55,7 +63,7 @@ ccl_stop_words_t ccl_stop_words_create(void)
     NMEM nmem = nmem_create();
     ccl_stop_words_t csw = (ccl_stop_words_t) xmalloc(sizeof(*csw));
     csw->nmem = nmem;
-    csw->removed_items = 0;
+    reset_removed_items(csw);
     csw->blank_chars = xstrdup(" \r\n\t");
     return csw;
 }
@@ -103,40 +111,37 @@ struct ccl_rpn_node *ccl_remove_stop_r(ccl_stop_words_t csw,
     case CCL_RPN_TERM:
         if (p->u.t.term)
         {
-            int found = 1;
-            while (found)
+            char *cp = p->u.t.term;
+            char *dst = cp;
+
+            /* Compact in one pass. Keep blanks before a removed word,
+               but discard the word and its following blanks, as before. */
+            while (*cp)
             {
-                char *cp = p->u.t.term;
-                found = 0;
-                while (1)
+                char *word;
+                size_t len;
+
+                while (*cp && strchr(csw->blank_chars, *cp))
+                    *dst++ = *cp++;
+                word = cp;
+                while (*cp && !strchr(csw->blank_chars, *cp))
+                    cp++;
+                len = cp - word;
+                if (!len)
+                    break;
+                if (ccl_search_stop(bibset, p->u.t.qual, word, len))
                 {
+                    append_removed_item(csw, p->u.t.qual, word, len);
                     while (*cp && strchr(csw->blank_chars, *cp))
                         cp++;
-                    if (!*cp)
-                        break;
-                    else
-                    {
-                        char *cp0 = cp;
-                        while (*cp && !strchr(csw->blank_chars, *cp))
-                            cp++;
-                        if (cp != cp0)
-                        {
-                            size_t len = cp - cp0;
-                            if (ccl_search_stop(bibset, p->u.t.qual,
-                                                cp0, len))
-                            {
-                                append_removed_item(csw, p->u.t.qual,
-                                                    cp0, len);
-                                while (*cp && strchr(csw->blank_chars, *cp))
-                                    cp++;
-                                memmove(cp0, cp, strlen(cp)+1);
-                                found = 1;
-                                break;
-                            }
-                        }
-                    }
+                }
+                else
+                {
+                    memmove(dst, word, len);
+                    dst += len;
                 }
             }
+            *dst = '\0';
         }
         /* chop right blanks .. and see if term it gets empty */
         if (p->u.t.term && csw->removed_items)
@@ -167,7 +172,7 @@ int ccl_stop_words_tree(ccl_stop_words_t csw,
 {
     /* remove list items */
     nmem_reset(csw->nmem);
-    csw->removed_items = 0;
+    reset_removed_items(csw);
 
     struct ccl_rpn_node *r = ccl_remove_stop_r(csw, bibset, *t);
     *t = r;
@@ -181,6 +186,12 @@ int ccl_stop_words_info(ccl_stop_words_t csw, int idx,
 {
     struct ccl_stop_info *csi = csw->removed_items;
     int i = 0;
+    if (csw->info_item && idx >= csw->info_idx)
+    {
+        /* continue from the item of the last call */
+        csi = csw->info_item;
+        i = csw->info_idx;
+    }
     while (csi && i < idx)
     {
         csi = csi->next;
@@ -188,6 +199,8 @@ int ccl_stop_words_info(ccl_stop_words_t csw, int idx,
     }
     if (csi)
     {
+        csw->info_item = csi;
+        csw->info_idx = i;
         *qualname = csi->qualname;
         *term = csi->term;
         return 1;
