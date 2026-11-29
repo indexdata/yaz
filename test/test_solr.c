@@ -126,6 +126,28 @@ void tst_encoding(void)
                       "Host: localhost\r\n\r\n"));
     }
 
+    {
+        /* facet field is part of parameter names; must be URI encoded */
+        Z_SRW_PDU *sr = yaz_srw_get_pdu(odr, Z_SRW_searchRetrieve_request,
+                                        "1.2");
+
+        sr->u.request->query = "title:solr";
+        sr->u.request->facetList = yaz_pqf_parse_facet_list(
+            odr, "@attr 1=a&b=c#d @attr 2=1 @attr 3=17 @attr 4=3");
+
+        YAZ_CHECK(compare_solr_req(
+                      odr, sr, 0,
+                      "GET Default/select?defType=lucene&q=title%3Asolr"
+                      "&facet=true&facet.mincount=1"
+                      "&facet.field=a%26b%3Dc%23d"
+                      "&f.a%26b%3Dc%23d.facet.limit=17"
+                      "&f.a%26b%3Dc%23d.facet.offset=2"
+                      "&f.a%26b%3Dc%23d.facet.sort=index"
+                      " HTTP/1.1\r\n"
+                      "User-Agent: YAZ/" YAZ_VERSION "\r\n"
+                      "Host: localhost\r\n\r\n"));
+    }
+
     odr_destroy(odr);
 /* YAZ_HAVE_XML2 */
 #endif
