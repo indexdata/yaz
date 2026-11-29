@@ -10,6 +10,7 @@
 #include <yaz/ccl_xml.h>
 #include <yaz/log.h>
 #include <yaz/test.h>
+#include <yaz/xmalloc.h>
 #include <yaz/zoom.h>
 
 #include "xml_util.h"
@@ -663,6 +664,142 @@ static void check_complexity(CCL_parser parser, const char *query, int error)
     ccl_rpn_delete(rpn);
 }
 
+static void tst_stop_words1(void)
+{
+    static const char *removed[] = { "the", "of", "a", "the" };
+    static const int order[] = { 0, 1, 2, 3, 1, 3, 0, 2 };
+    CCL_bibset bibset = ccl_qual_mk();
+    ccl_stop_words_t csw = ccl_stop_words_create();
+    struct ccl_rpn_node *rpn;
+    const char *qname, *term;
+    WRBUF w = wrbuf_alloc();
+    int error, pos;
+    size_t i;
+
+    ccl_qual_fitem(bibset, "u=4 s=pw", "ti");
+    ccl_qual_add_special(bibset, "stop.*", "the of a");
+
+    rpn = ccl_find_str(bibset, "ti=\"the cat of a dog the\"", &error, &pos);
+    YAZ_CHECK(rpn);
+    YAZ_CHECK_EQ(ccl_stop_words_tree(csw, bibset, &rpn), 1);
+    YAZ_CHECK(rpn);
+    if (rpn)
+    {
+        ccl_pquery(w, rpn);
+        YAZ_CHECK(!strcmp(wrbuf_cstr(w), "@attr 4=1 @attr 1=4 \"cat dog\" "));
+    }
+    /* removed words are listed in order; any index may be asked for */
+    for (i = 0; i < sizeof(order) / sizeof(*order); i++)
+    {
+        qname = term = 0;
+        YAZ_CHECK_EQ(ccl_stop_words_info(csw, order[i], &qname, &term), 1);
+        YAZ_CHECK(qname && !strcmp(qname, "ti"));
+        YAZ_CHECK(term && !strcmp(term, removed[order[i]]));
+    }
+    YAZ_CHECK_EQ(ccl_stop_words_info(csw, 4, &qname, &term), 0);
+    YAZ_CHECK_EQ(ccl_stop_words_info(csw, 3, &qname, &term), 1);
+    ccl_rpn_delete(rpn);
+
+    /* the list starts again for each tree */
+    rpn = ccl_find_str(bibset, "cat of", &error, &pos);
+    YAZ_CHECK(rpn);
+    YAZ_CHECK_EQ(ccl_stop_words_tree(csw, bibset, &rpn), 1);
+    YAZ_CHECK_EQ(ccl_stop_words_info(csw, 3, &qname, &term), 0);
+    YAZ_CHECK_EQ(ccl_stop_words_info(csw, 1, &qname, &term), 0);
+    qname = term = "";
+    YAZ_CHECK_EQ(ccl_stop_words_info(csw, 0, &qname, &term), 1);
+    YAZ_CHECK(!qname);
+    YAZ_CHECK(term && !strcmp(term, "of"));
+    ccl_rpn_delete(rpn);
+
+    rpn = ccl_find_str(bibset, "cat", &error, &pos);
+    YAZ_CHECK(rpn);
+    YAZ_CHECK_EQ(ccl_stop_words_tree(csw, bibset, &rpn), 0);
+    YAZ_CHECK_EQ(ccl_stop_words_info(csw, 0, &qname, &term), 0);
+    ccl_rpn_delete(rpn);
+
+    wrbuf_destroy(w);
+    ccl_stop_words_destroy(csw);
+    ccl_qual_rm(&bibset);
+}
+
+/* Build terms directly to exercise removal independently of parser cost. */
+static void tst_stop_words_compact(void)
+{
+    static const char *input[] = {
+        "  the \tcat  of\n a dog the  ", "cat  dog\t", "the of a",
+        "cat the dog of bird", "a cat of", " \t\n"
+    };
+    static const char *expect[] = {
+        "  cat  dog", "cat  dog\t", 0, "cat dog bird", "cat", " \t\n"
+    };
+    CCL_bibset bibset = ccl_qual_mk();
+    ccl_stop_words_t csw = ccl_stop_words_create();
+    WRBUF text = wrbuf_alloc();
+    WRBUF kept = wrbuf_alloc();
+    size_t i;
+    int mode, j, error, pos;
+
+    ccl_qual_add_special(bibset, "stop.*", "the of a");
+    for (i = 0; i < sizeof(input) / sizeof(*input); i++)
+    {
+        struct ccl_rpn_node *r = ccl_find_str(bibset, "cat", &error, &pos);
+        YAZ_CHECK(r);
+        if (!r)
+            continue;
+        xfree(r->u.t.term);
+        r->u.t.term = xstrdup(input[i]);
+        ccl_stop_words_tree(csw, bibset, &r);
+        if (expect[i])
+        {
+            YAZ_CHECK(r && !strcmp(r->u.t.term, expect[i]));
+        }
+        else
+        {
+            YAZ_CHECK(!r);
+        }
+        ccl_rpn_delete(r);
+    }
+    /* Exercise rescanning a large retained prefix, repeated suffix moves,
+       and alternating retained/removed words. */
+    for (mode = 0; mode < 3; mode++)
+    {
+        struct ccl_rpn_node *r = ccl_find_str(bibset, "cat", &error, &pos);
+        const char *qname, *term;
+        YAZ_CHECK(r);
+        if (!r)
+            continue;
+        wrbuf_rewind(text);
+        wrbuf_rewind(kept);
+        for (j = 0; j < 20000; j++)
+        {
+            wrbuf_puts(kept, "cat ");
+            wrbuf_puts(text, mode == 0 ? "cat " :
+                       mode == 1 ? "a " : "cat a ");
+        }
+        if (mode != 2)
+            for (j = 0; j < 20000; j++)
+                wrbuf_puts(text, mode == 0 ? "a " : "cat ");
+        wrbuf_puts(text, "dog");
+        wrbuf_puts(kept, "dog");
+        xfree(r->u.t.term);
+        r->u.t.term = xstrdup(wrbuf_cstr(text));
+        YAZ_CHECK_EQ(ccl_stop_words_tree(csw, bibset, &r), 1);
+        YAZ_CHECK(r && !strcmp(r->u.t.term, wrbuf_cstr(kept)));
+        for (j = 0; j < 20000; j++)
+        {
+            YAZ_CHECK(ccl_stop_words_info(csw, j, &qname, &term));
+            YAZ_CHECK(term && !strcmp(term, "a"));
+        }
+        YAZ_CHECK(!ccl_stop_words_info(csw, 20000, &qname, &term));
+        ccl_rpn_delete(r);
+    }
+    wrbuf_destroy(text);
+    wrbuf_destroy(kept);
+    ccl_stop_words_destroy(csw);
+    ccl_qual_rm(&bibset);
+}
+
 static void tst_complexity(void)
 {
     CCL_bibset bibset = ccl_qual_mk();
@@ -1026,6 +1163,8 @@ int main(int argc, char **argv)
     tst_addinfo();
     tst_stop_words();
     tst_field_or();
+    tst_stop_words1();
+    tst_stop_words_compact();
     YAZ_CHECK_TERM;
 }
 /*
