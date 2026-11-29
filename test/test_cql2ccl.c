@@ -402,6 +402,52 @@ static void tst_xcql_buf(void)
     cql_parser_destroy(cp);
 }
 
+/* clauses or'ed: index of index_len octets, relation, term of num words */
+static int tst_convert(const char *relation, int index_len, int num,
+                       int clauses)
+{
+    CQL_parser cp = cql_parser_create();
+    WRBUF w = wrbuf_alloc();
+    int i, j, r;
+
+    for (j = 0; j < clauses; j++)
+    {
+        wrbuf_puts(w, j ? " or " : "");
+        for (i = 0; i < index_len; i++)
+            wrbuf_puts(w, "a");
+        wrbuf_printf(w, " %s \"", relation);
+        for (i = 0; i < num; i++)
+            wrbuf_puts(w, "b ");
+        wrbuf_puts(w, "\"");
+    }
+    r = cql_parser_string(cp, wrbuf_cstr(w));
+    YAZ_CHECK_EQ(r, 0);
+    wrbuf_rewind(w);
+    if (r == 0)
+        r = cql_to_ccl(cql_parser_result(cp), wrbuf_vp_puts, w);
+    wrbuf_destroy(w);
+    cql_parser_destroy(cp);
+    return r;
+}
+
+static void tst_repeat(void)
+{
+    int len = 1024;
+    int max = CQL_TO_CCL_MAX_REPEAT / len + 1; /* words within the limit */
+
+    /* index is written for each word of all/any: limited for the query */
+    YAZ_CHECK(tst_convert("all", len, max, 1) == 0);
+    YAZ_CHECK(tst_convert("any", len, max, 1) == 0);
+    YAZ_CHECK(tst_convert("all", len, max + 1, 1) != 0);
+    YAZ_CHECK(tst_convert("any", len, max + 1, 1) != 0);
+    YAZ_CHECK(tst_convert("all", len, max / 2 + 1, 2) == 0);
+    YAZ_CHECK(tst_convert("all", len, max / 2 + 2, 2) != 0);
+    YAZ_CHECK(tst_convert("all", 48000, 24000, 1) != 0);
+    /* .. and once otherwise */
+    YAZ_CHECK(tst_convert("adj", len, max + 1, 1) == 0);
+    YAZ_CHECK(tst_convert("all", CQL_TO_CCL_MAX_REPEAT + 1, 1, 2) == 0);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -413,6 +459,7 @@ int main(int argc, char **argv)
     tst_reuse();
     tst_sortkeys();
     tst_xcql_buf();
+    tst_repeat();
     YAZ_CHECK_TERM;
 }
 /*
