@@ -5234,7 +5234,9 @@ static int cmd_register_tab(const char* arg)
 }
 
 /* Match the command dispatcher, including abbreviations. Inspect nested
- * push_command arguments iteratively so they cannot persist credentials. */
+ * push_command arguments iteratively so they cannot persist credentials.
+ * An address may hold the login for a CONNECT proxy as user:password@proxy,
+ * so commands taking an address are not persisted when it has a '@'. */
 static int history_may_persist(const char *line)
 {
     /* One readline entry must not become multiple on-disk history records. */
@@ -5254,9 +5256,12 @@ static int history_may_persist(const char *line)
             return 1;
         if (cmd_array[i].fun == cmd_authentication)
             return 0;
+        line += no_read;
+        if (cmd_array[i].fun == cmd_open || cmd_array[i].fun == cmd_init
+            || cmd_array[i].fun == cmd_proxy || cmd_array[i].fun == cmd_url)
+            return strchr(line, '@') ? 0 : 1;
         if (cmd_array[i].fun != cmd_push_command)
             return 1;
-        line += no_read;
     }
 }
 

@@ -48,11 +48,22 @@ static void check_history(void)
         "pu a user secret", "push_command push_command auth user secret",
         "push_command find ordinary\nauth user secret",
         "find ordinary\na user secret", "\n auth user secret",
-        "unknown\nauth user secret", "find ordinary\nlist_all"
+        "unknown\nauth user secret", "find ordinary\nlist_all",
+        "open connect:user:secret@proxy:8080,tcp:host:210/db",
+        "o connect:user:secret@proxy:8080,https://host:443/db",
+        "open connect:user:se,cret@proxy:8080,tcp:host:210/db",
+        "init connect:user:secret@proxy:8080,tcp:host:210/db",
+        "proxy http://user:secret@proxy:8080", "pr user:secret@proxy:8080",
+        "url connect:user:secret@proxy:8080,http://host:80/",
+        "push_command proxy http://user:secret@proxy:8080",
+        "pu push_command o connect:user:secret@proxy:8080,tcp:host:210"
     };
     const char *ordinary[] = {
         "", "   ", "find title", "open localhost", "attributes",
-        "push_command find title", "push_command", "list_all"
+        "push_command find title", "push_command", "list_all",
+        "open connect:proxy:8080,tcp:host:210/db", "proxy http://proxy:8080",
+        "proxy", "init", "url http://host:80/", "find @attr 1=4 title",
+        "push_command open tcp:host:210/db"
     };
     size_t i;
     file_history_t fh = file_history_new(history_may_persist);
