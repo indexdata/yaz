@@ -8,6 +8,7 @@
 
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 
 #include <yaz/wrbuf.h>
 #include <yaz/querytowrbuf.h>
@@ -255,10 +256,66 @@ static void tst(void)
 #endif
 }
 
+#if YAZ_HAVE_XML2
+/* returns error code from yaz_xml2query; -1 if XML could not be parsed */
+static int xml2query_error(const char *xml)
+{
+    int error_code = 0;
+    const char *addinfo = 0;
+    Z_Query *query = 0;
+    ODR odr = odr_createmem(ODR_ENCODE);
+    xmlDocPtr doc = xmlParseMemory(xml, strlen(xml));
+
+    if (!doc)
+        error_code = -1;
+    else
+    {
+        yaz_xml2query(xmlDocGetRootElement(doc), &query, odr,
+                      &error_code, &addinfo);
+        xmlFreeDoc(doc);
+    }
+    odr_destroy(odr);
+    return error_code;
+}
+#endif
+
+static void tst_diagnostic(void)
+{
+#if YAZ_HAVE_XML2
+    YAZ_CHECK_EQ(xml2query_error("<query><rpn><rset>a</rset></rpn></query>"),
+                 0);
+    YAZ_CHECK_EQ(xml2query_error("<diagnostic code=\"114\" addinfo=\"x\"/>"),
+                 114);
+    YAZ_CHECK_EQ(xml2query_error(
+                     "<query><rpn><operator type=\"and\">"
+                     "<diagnostic code=\"114\"/><rset>b</rset>"
+                     "</operator></rpn></query>"), 114);
+    /* diagnostic is always an error, even if code is not a positive number */
+    YAZ_CHECK_EQ(xml2query_error("<diagnostic code=\"0\"/>"), 1);
+    YAZ_CHECK_EQ(xml2query_error("<diagnostic code=\"x\"/>"), 1);
+    YAZ_CHECK_EQ(xml2query_error("<diagnostic code=\"-2\"/>"), 1);
+    YAZ_CHECK_EQ(xml2query_error(
+                     "<query><rpn><diagnostic code=\"0\"/></rpn></query>"), 1);
+    YAZ_CHECK_EQ(xml2query_error(
+                     "<query><rpn><operator type=\"and\">"
+                     "<diagnostic code=\"0\"/><rset>b</rset>"
+                     "</operator></rpn></query>"), 1);
+    YAZ_CHECK_EQ(xml2query_error(
+                     "<query><rpn><apt><diagnostic code=\"0\"/></apt>"
+                     "</rpn></query>"), 1);
+    /* must not reset an earlier error */
+    YAZ_CHECK_EQ(xml2query_error(
+                     "<query><rpn><operator type=\"bad\">"
+                     "<rset>a</rset><diagnostic code=\"0\"/>"
+                     "</operator></rpn></query>"), 1);
+#endif
+}
+
 int main (int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
     tst();
+    tst_diagnostic();
     YAZ_CHECK_TERM;
 }
 
