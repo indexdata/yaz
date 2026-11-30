@@ -84,6 +84,13 @@ static void tst(void)
     YAZ_CHECK(expect_pqf("@not @attr 1=4 \"@1=4 a @and b\" @attr 1=1018 c",
                          "@attrset Bib-1 @not @attr 1=4 \"@1=4 a @and b\" @attr 1=1018 c",
                          YAZ_PQF_ERROR_NONE));
+    /* a null term is separated from the operand that follows it */
+    YAZ_CHECK(expect_pqf("@and @term null a @term general \"b c\"",
+                         "@attrset Bib-1 @and @term null x \"b c\"",
+                         YAZ_PQF_ERROR_NONE));
+    YAZ_CHECK(expect_pqf("@and @term null a @attr 1=4 @term string b",
+                         "@attrset Bib-1 @and @term null x @attr 1=4 @term string b",
+                         YAZ_PQF_ERROR_NONE));
 }
 
 static void tst_term_create(void)
@@ -244,10 +251,42 @@ static void tst_scan(void)
     yaz_pqf_destroy(parser);
 }
 
+/* An operand that PQF cannot express is written as one operand */
+static void tst_result_attr(void)
+{
+    ODR odr = odr_createmem(ODR_ENCODE);
+    WRBUF w = wrbuf_alloc();
+    Z_RPNQuery *rpn = p_query_rpn(odr, "@and @set 1 \"b c\"");
+
+    YAZ_CHECK(rpn);
+    if (rpn)
+    {
+        Z_Operand *zo = rpn->RPNStructure->u.complex->s1->u.simple;
+        Z_ResultSetPlusAttributes *ra = (Z_ResultSetPlusAttributes *)
+            odr_malloc(odr, sizeof(*ra));
+
+        ra->resultSet = zo->u.resultSetId;
+        ra->attributes = (Z_AttributeList *)
+            odr_malloc(odr, sizeof(*ra->attributes));
+        ra->attributes->num_attributes = 0;
+        ra->attributes->attributes = 0;
+        zo->which = Z_Operand_resultAttr;
+        zo->u.resultAttr = ra;
+
+        yaz_rpnquery_to_wrbuf(w, rpn);
+        YAZ_CHECK(!strcmp(wrbuf_cstr(w), "@attrset Bib-1 @and "
+                          "\"(unknown simple structure)\" \"b c\""));
+        YAZ_CHECK(p_query_rpn(odr, wrbuf_cstr(w)) != 0);
+    }
+    wrbuf_destroy(w);
+    odr_destroy(odr);
+}
+
 int main (int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
     tst();
+    tst_result_attr();
     tst_term_create();
     tst_complexity();
     tst_scan();

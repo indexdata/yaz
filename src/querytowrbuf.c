@@ -137,7 +137,7 @@ static void yaz_apt_to_wrbuf(WRBUF b, const Z_AttributesPlusTerm *zapt)
                      *zapt->term->u.numeric);
         break;
     case Z_Term_null:
-        wrbuf_puts(b, "@term null x");
+        wrbuf_puts(b, "@term null x ");
         break;
     default:
         wrbuf_printf(b, "@term null unknown%d ", zapt->term->which);
@@ -194,10 +194,10 @@ static void yaz_rpnstructure_to_wrbuf(WRBUF b, const Z_RPNStructure *zs)
                                  strlen(zs->u.simple->u.resultSetId));
         }
         else
-            wrbuf_puts(b, "(unknown simple structure)");
+            wrbuf_puts(b, "\"(unknown simple structure)\" ");
     }
     else
-        wrbuf_puts(b, "(unknown structure)");
+        wrbuf_puts(b, "\"(unknown structure)\" ");
 }
 
 void yaz_rpnquery_to_wrbuf(WRBUF b, const Z_RPNQuery *rpn)
