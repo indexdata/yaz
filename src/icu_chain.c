@@ -367,6 +367,7 @@ struct icu_iter {
     size_t utf8_base;
     int32_t utf16_base;
     struct icu_chain_step *steps;
+    struct icu_chain_step *org_step; /* tokenize step that org is text of */
 };
 
 void icu_utf16_print(struct icu_buf_utf16 *src16)
@@ -397,6 +398,8 @@ struct icu_buf_utf16 *icu_iter_invoke(yaz_icu_iter_t iter,
     else
     {
         struct icu_buf_utf16 *dst = icu_iter_invoke(iter, step->previous, src);
+        int32_t start, len; /* for offsets that are not in iter->org */
+        int32_t *start_p = &start, *len_p = &len;
 
         switch (step->type)
         {
@@ -424,12 +427,20 @@ struct icu_buf_utf16 *icu_iter_invoke(yaz_icu_iter_t iter,
                 {   /* no need to copy if it's already the same */
                     iter->utf8_base = iter->utf16_base = 0;
                     icu_buf_utf16_copy(iter->org, src);
+                    iter->org_start = 0;
+                    iter->org_len = iter->org->utf16_len;
                 }
+                iter->org_step = step;
                 icu_buf_utf16_destroy(src);
             }
             dst = icu_buf_utf16_create(0);
+            if (iter->org_step == step)
+            {   /* org is the text of this tokenizer */
+                start_p = &iter->org_start;
+                len_p = &iter->org_len;
+            }
             if (!icu_tokenizer_next_token(step->u.tokenizer, dst, &iter->status,
-                                          &iter->org_start, &iter->org_len))
+                                          start_p, len_p))
             {
                 icu_buf_utf16_destroy(dst);
                 dst = 0;
@@ -500,6 +511,7 @@ yaz_icu_iter_t icu_iter_create(struct icu_chain *chain)
     iter->org8 = 0;
     iter->last = 0; /* no last returned string (yet) */
     iter->steps = icu_chain_step_clone(chain->csteps);
+    iter->org_step = 0;
     iter->token_count = 0;
 
     return iter;
@@ -524,6 +536,7 @@ void icu_iter_first(yaz_icu_iter_t iter, const char *src8cstr)
     }
     icu_utf16_from_utf8_cstr(src, src8cstr, &iter->status);
     icu_buf_utf16_copy(iter->org, src);
+    iter->org_step = 0;
     iter->token_count = 0;
     iter->org_start = 0;
     iter->utf8_base = iter->utf16_base = 0;
