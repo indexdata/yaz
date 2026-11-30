@@ -16,10 +16,15 @@
 
 #include <yaz/cql.h>
 
+/* indentation is cosmetic; cap it so that output is linear in query size */
+#define XCQL_MAX_INDENT 32
+
 static void pr_n(const char *buf,
                 void (*pr)(const char *buf, void *client_data),
                 void *client_data, int n)
 {
+    if (n > XCQL_MAX_INDENT)
+        n = XCQL_MAX_INDENT;
     for (int i = 0; i<n; i++)
         (*pr)(" ", client_data);
     (*pr)(buf, client_data);
@@ -217,15 +222,15 @@ static void cql_to_xml_r(struct cql_node *cn,
         }
         if (cn->u.boolean.left)
         {
-            printf ("%*s<leftOperand>\n", level+2, "");
+            pr_n("<leftOperand>\n", pr, client_data, level+2);
             cql_to_xml_r(cn->u.boolean.left, pr, client_data, level+4, 0);
-            printf ("%*s</leftOperand>\n", level+2, "");
+            pr_n("</leftOperand>\n", pr, client_data, level+2);
         }
         if (cn->u.boolean.right)
         {
-            printf ("%*s<rightOperand>\n", level+2, "");
+            pr_n("<rightOperand>\n", pr, client_data, level+2);
             cql_to_xml_r(cn->u.boolean.right, pr, client_data, level+4, 0);
-            printf ("%*s</rightOperand>\n", level+2, "");
+            pr_n("</rightOperand>\n", pr, client_data, level+2);
         }
         cql_sort_to_xml(sort_node, pr, client_data, level+2);
         pr_n("</triple>\n", pr, client_data, level);
