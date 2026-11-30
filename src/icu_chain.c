@@ -579,26 +579,32 @@ void icu_iter_get_org_info2(yaz_icu_iter_t iter, size_t *start, size_t *len,
 {
     int32_t len1 = 0, len2 = 0;
     UErrorCode status = U_ZERO_ERROR;
+    int failed = 0;
 
     if (iter->org_start < iter->utf16_base)
     {
         iter->utf8_base = 0;
         iter->utf16_base = 0;
     }
-    u_strToUTF8(0, 0, &len1,
-                iter->org->utf16 + iter->utf16_base,
-                iter->org_start - iter->utf16_base,
-                &status);
+    u_strToUTF8WithSub(0, 0, &len1,
+                       iter->org->utf16 + iter->utf16_base,
+                       iter->org_start - iter->utf16_base,
+                       0xFFFD, 0, &status);
+    /* only measuring, so overflow is expected; anything else is an error */
+    if (U_FAILURE(status) && status != U_BUFFER_OVERFLOW_ERROR)
+        failed = 1;
 
     status = U_ZERO_ERROR;
 
     iter->utf8_base = len1 + iter->utf8_base;
     *start = iter->utf8_base;
 
-    u_strToUTF8(0, 0, &len2,
-                iter->org->utf16 + iter->utf16_base,
-                iter->org_start - iter->utf16_base + iter->org_len,
-                &status);
+    u_strToUTF8WithSub(0, 0, &len2,
+                       iter->org->utf16 + iter->utf16_base,
+                       iter->org_start - iter->utf16_base + iter->org_len,
+                       0xFFFD, 0, &status);
+    if (U_FAILURE(status) && status != U_BUFFER_OVERFLOW_ERROR)
+        failed = 1;
 
     *len = len2 - len1;
 
@@ -608,7 +614,19 @@ void icu_iter_get_org_info2(yaz_icu_iter_t iter, size_t *start, size_t *len,
             iter->org8 = icu_buf_utf8_create(0);
         status = U_ZERO_ERROR;
         icu_utf16_to_utf8(iter->org8, iter->org, &status);
+        if (U_FAILURE(status))
+            failed = 1;
         *cstr = icu_buf_utf8_to_cstr(iter->org8);
+    }
+    if (failed)
+    {
+        /* Offsets and string would not agree, so return an empty range
+           of an empty string */
+        *start = *len = 0;
+        if (cstr)
+            *cstr = "";
+        iter->utf8_base = iter->utf16_base = 0;
+        return;
     }
     iter->utf16_base = iter->org_start;
 }

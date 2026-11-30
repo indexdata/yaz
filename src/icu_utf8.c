@@ -145,9 +145,10 @@ UErrorCode icu_utf16_to_utf8(struct icu_buf_utf8 *dest8,
 {
     int32_t utf8_len = 0;
 
-    u_strToUTF8((char *) dest8->utf8, dest8->utf8_cap,
-                &utf8_len,
-                src16->utf16, src16->utf16_len, status);
+    /* unpaired surrogates have no UTF-8 form; substitute U+FFFD */
+    u_strToUTF8WithSub((char *) dest8->utf8, dest8->utf8_cap,
+                       &utf8_len,
+                       src16->utf16, src16->utf16_len, 0xFFFD, 0, status);
 
     /* check for buffer overflow, resize and retry */
     if (*status == U_BUFFER_OVERFLOW_ERROR)
@@ -155,9 +156,10 @@ UErrorCode icu_utf16_to_utf8(struct icu_buf_utf8 *dest8,
         if (icu_buf_utf8_resize(dest8, (size_t) utf8_len))
         {
             *status = U_ZERO_ERROR;
-            u_strToUTF8((char *) dest8->utf8, dest8->utf8_cap,
-                        &utf8_len,
-                        src16->utf16, src16->utf16_len, status);
+            u_strToUTF8WithSub((char *) dest8->utf8, dest8->utf8_cap,
+                               &utf8_len,
+                               src16->utf16, src16->utf16_len, 0xFFFD, 0,
+                               status);
         }
     }
 
