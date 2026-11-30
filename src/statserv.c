@@ -347,7 +347,10 @@ int control_association(association *assoc, const char *host, int force_open)
                     statserv_setcontrol(assoc->last_control);
                     if (assoc->backend && assoc->init)
                     {
-                        gfs_server_chdir(gfs);
+                        /* Close in the directory of the backend being
+                           closed, not that of the newly selected server. */
+                        if (previous_server)
+                            gfs_server_chdir(previous_server);
                         (assoc->last_control->bend_close)(assoc->backend);
                     }
                     assoc->backend = 0;
