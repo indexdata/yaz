@@ -56,6 +56,7 @@ static void yaz_attribute_element_to_wrbuf(WRBUF b,
                                            const Z_AttributeElement *element)
 {
     int i;
+    WRBUF w = wrbuf_alloc();
 
     wrbuf_puts(b, "@attr ");
     if (element->attributeSet)
@@ -69,30 +70,32 @@ static void yaz_attribute_element_to_wrbuf(WRBUF b,
             wrbuf_puts(b, " ");
         }
     }
-    wrbuf_printf(b, ODR_INT_PRINTF "=", *element->attributeType);
+    wrbuf_printf(w, ODR_INT_PRINTF "=", *element->attributeType);
     switch (element->which)
     {
     case Z_AttributeValue_numeric:
-        wrbuf_printf(b, ODR_INT_PRINTF, *element->value.numeric);
+        wrbuf_printf(w, ODR_INT_PRINTF, *element->value.numeric);
         break;
     case Z_AttributeValue_complex:
         for (i = 0; i < element->value.complex->num_list; i++)
         {
             if (i)
-                wrbuf_puts(b, ",");
+                wrbuf_puts(w, ",");
             if (element->value.complex->list[i]->which ==
                 Z_StringOrNumeric_string)
-                wrbuf_puts(b, element->value.complex->list[i]->u.string);
+                wrbuf_puts(w, element->value.complex->list[i]->u.string);
             else if (element->value.complex->list[i]->which ==
                      Z_StringOrNumeric_numeric)
-                wrbuf_printf(b, ODR_INT_PRINTF,
+                wrbuf_printf(w, ODR_INT_PRINTF,
                              *element->value.complex->list[i]->u.numeric);
         }
         break;
     default:
-        wrbuf_puts(b, "@attr 1=unknown");
+        wrbuf_puts(w, "@attr 1=unknown");
     }
-    wrbuf_puts(b, " ");
+    /* type=value is one PQF token, whatever a string value holds */
+    yaz_encode_pqf_term2(b, wrbuf_buf(w), wrbuf_len(w));
+    wrbuf_destroy(w);
 }
 
 static const char *complex_op_name(const Z_Operator *op)
