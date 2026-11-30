@@ -96,6 +96,43 @@ static void tst(void)
                          YAZ_PQF_ERROR_NONE));
 }
 
+static void tst_term_type(void)
+{
+    YAZ_PQF_Parser parser = yaz_pqf_create();
+    ODR odr = odr_createmem(ODR_ENCODE);
+    Odr_oid *set = 0;
+    Z_AttributesPlusTerm *apt;
+    Z_RPNQuery *rpn;
+
+    /* @term applies to the query that follows it and nothing else */
+    YAZ_CHECK(expect_pqf("@not @attr 1=4 @term numeric 2026 @attr 1=1044 office",
+                         "@attrset Bib-1 @not @attr 1=4 @term numeric 2026 "
+                         "@attr 1=1044 office", YAZ_PQF_ERROR_NONE));
+    YAZ_CHECK(expect_pqf("@and @term string a b",
+                         "@attrset Bib-1 @and @term string a b",
+                         YAZ_PQF_ERROR_NONE));
+    YAZ_CHECK(expect_pqf("@and @term numeric @or 1 @term general a b",
+                         "@attrset Bib-1 @and @or @term numeric 1 a b",
+                         YAZ_PQF_ERROR_NONE));
+    YAZ_CHECK(expect_pqf("@term numeric @and 1 2",
+                         "@attrset Bib-1 @and @term numeric 1 @term numeric 2",
+                         YAZ_PQF_ERROR_NONE));
+
+    /* .. and does not carry over to the next query of the same parser */
+    apt = yaz_pqf_scan(parser, odr, &set, "@attr 1=4 @term numeric 7");
+    YAZ_CHECK(apt && apt->term && apt->term->which == Z_Term_numeric);
+    apt = yaz_pqf_scan(parser, odr, &set, "@attr 1=4 a");
+    YAZ_CHECK(apt && apt->term && apt->term->which == Z_Term_general);
+    YAZ_CHECK(!yaz_pqf_parse(parser, odr, "@term numeric @and 1"));
+    rpn = yaz_pqf_parse(parser, odr, "a");
+    YAZ_CHECK(rpn && rpn->RPNStructure->which == Z_RPNStructure_simple &&
+              rpn->RPNStructure->u.simple->u.attributesPlusTerm->term->which
+              == Z_Term_general);
+
+    odr_destroy(odr);
+    yaz_pqf_destroy(parser);
+}
+
 static void tst_term_create(void)
 {
     ODR o = odr_createmem(ODR_ENCODE);
@@ -293,6 +330,7 @@ int main (int argc, char **argv)
     tst_term_create();
     tst_complexity();
     tst_scan();
+    tst_term_type();
     YAZ_CHECK_TERM;
 }
 

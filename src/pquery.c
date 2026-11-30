@@ -595,6 +595,7 @@ static Z_RPNStructure *rpn_structure_impl(struct yaz_pqf_parser *li, ODR o,
                                      Odr_oid **attr_set)
 {
     Z_RPNStructure *sz;
+    int old_term_type;
 
     sz = (Z_RPNStructure *)odr_malloc(o, sizeof(*sz));
     switch (li->query_look)
@@ -638,11 +639,14 @@ static Z_RPNStructure *rpn_structure_impl(struct yaz_pqf_parser *li, ODR o,
             rpn_structure(li, o, num_attr, max_attr, attr_list,
                           attr_clist,  attr_set);
     case 'y':
+        /* like @attr, @term applies to the query that follows it only */
+        old_term_type = li->term_type;
         lex(li);
         rpn_term_type(li);
-        return
-            rpn_structure(li, o, num_attr, max_attr, attr_list,
-                          attr_clist, attr_set);
+        sz = rpn_structure(li, o, num_attr, max_attr, attr_list,
+                           attr_clist, attr_set);
+        li->term_type = old_term_type;
+        return sz;
     case 0:                /* operator/operand expected! */
         li->error = YAZ_PQF_ERROR_MISSING;
         return 0;
@@ -720,6 +724,7 @@ static void pqf_parser_begin(struct yaz_pqf_parser *li, const char *buf)
     li->error = 0;
     li->depth = 0;
     li->nodes = 0;
+    li->term_type = Z_Term_general;
     li->query_buf = li->query_ptr = buf;
     li->lex_buf = 0;
 }
