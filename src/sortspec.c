@@ -19,6 +19,7 @@
 #include <yaz/sortspec.h>
 #include <yaz/oid_db.h>
 #include <yaz/wrbuf.h>
+#include <yaz/querytowrbuf.h>
 
 Z_SortKeySpecList *yaz_sort_spec(ODR out, const char *arg)
 {
@@ -218,8 +219,15 @@ int yaz_sort_spec_to_type7(Z_SortKeySpecList *sksl, WRBUF pqf)
         }
         else if (sk->which == Z_SortKey_sortField)
         {
-            wrbuf_puts(pqf, " @attr 1=");
-            wrbuf_puts(pqf, sk->u.sortField);
+            /* sortField is any string; keep it a single PQF token */
+            WRBUF w = wrbuf_alloc();
+
+            wrbuf_puts(w, "1=");
+            wrbuf_puts(w, sk->u.sortField);
+            wrbuf_puts(pqf, " @attr ");
+            yaz_encode_pqf_term2(pqf, wrbuf_buf(w), wrbuf_len(w));
+            wrbuf_cut_right(pqf, 1); /* blank after the token */
+            wrbuf_destroy(w);
         }
         switch (*sks->sortRelation)
         {
@@ -229,6 +237,8 @@ int yaz_sort_spec_to_type7(Z_SortKeySpecList *sksl, WRBUF pqf)
         case Z_SortKeySpec_descending:
             wrbuf_puts(pqf, " @attr 7=2 ");
             break;
+        default:
+            return -1; /* no type-7 equivalent */
         }
         wrbuf_printf(pqf, "%d", i);
     }

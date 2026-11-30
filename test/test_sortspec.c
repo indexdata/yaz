@@ -10,6 +10,8 @@
 #include <string.h>
 #include <yaz/wrbuf.h>
 #include <yaz/sortspec.h>
+#include <yaz/pquery.h>
+#include <yaz/querytowrbuf.h>
 #include <yaz/log.h>
 #include <yaz/test.h>
 #include <yaz/zoom.h>
@@ -249,6 +251,53 @@ static void tst_limits(void)
     odr_destroy(odr);
 }
 
+/* sort field and relation as a Sort request may hold them: the result is
+   still the original query and one sort operand after parsing it */
+static int type7_field(const char *field, int relation,
+                       const char *expected_result,
+                       const char *expected_parsed)
+{
+    ODR odr = odr_createmem(ODR_ENCODE);
+    Z_SortKeySpecList *sort_spec = yaz_sort_spec(odr, "title a");
+    WRBUF w = wrbuf_alloc();
+    int ret = 0;
+    int r;
+
+    sort_spec->specs[0]->sortElement->u.generic->u.sortField =
+        odr_strdup(odr, field);
+    *sort_spec->specs[0]->sortRelation = relation;
+
+    wrbuf_puts(w, "q");
+    r = yaz_sort_spec_to_type7(sort_spec, w);
+    if (!expected_result)
+        ret = r ? 1 : 0;
+    else if (r == 0 && !strcmp(wrbuf_cstr(w), expected_result))
+    {
+        YAZ_PQF_Parser parser = yaz_pqf_create();
+        Z_RPNQuery *rpn = yaz_pqf_parse(parser, odr, wrbuf_cstr(w));
+
+        if (rpn)
+        {
+            wrbuf_rewind(w);
+            yaz_rpnquery_to_wrbuf(w, rpn);
+            if (!strcmp(wrbuf_cstr(w), expected_parsed))
+                ret = 1;
+        }
+        yaz_pqf_destroy(parser);
+    }
+    if (!ret)
+    {
+        yaz_log(YLOG_WARN, "sort: diff: field %s relation %d", field,
+                relation);
+        yaz_log(YLOG_WARN, " expected %s",
+                expected_result ? expected_result : "error");
+        yaz_log(YLOG_WARN, " got      %s (%d)", wrbuf_cstr(w), r);
+    }
+    wrbuf_destroy(w);
+    odr_destroy(odr);
+    return ret;
+}
+
 static void tst(void)
 {
     YAZ_CHECK(cql("title a",
@@ -269,6 +318,22 @@ static void tst(void)
                   "@or q @attr 1=4 @attr 2=3 @attr 7=1 0"));
     YAZ_CHECK(type7("date a=1900",
                   "@or q @attr 1=date @attr 7=1 0"));
+    YAZ_CHECK(type7_field("title", Z_SortKeySpec_descending,
+                          "@or q @attr 1=title @attr 7=2 0",
+                          "@attrset Bib-1 @or q @attr 7=2 @attr 1=title 0"));
+    YAZ_CHECK(type7_field("4 @or payroll", Z_SortKeySpec_ascending,
+                          "@or q @attr \"1=4 @or payroll\" @attr 7=1 0",
+                          "@attrset Bib-1 @or q @attr 7=1 "
+                          "@attr \"1=4 @or payroll\" 0"));
+    YAZ_CHECK(type7_field("a\"{b\\", Z_SortKeySpec_ascending,
+                          "@or q @attr \"1=a\\\"{b\\\\\" @attr 7=1 0",
+                          "@attrset Bib-1 @or q @attr 7=1 "
+                          "@attr \"1=a\\\"{b\\\\\" 0"));
+    YAZ_CHECK(type7_field("a\\b", Z_SortKeySpec_ascending,
+                          "@or q @attr 1=a\\\\b @attr 7=1 0",
+                          "@attrset Bib-1 @or q @attr 7=1 @attr 1=a\\\\b 0"));
+    YAZ_CHECK(type7_field("title", Z_SortKeySpec_ascendingByFrequency, 0, 0));
+    YAZ_CHECK(type7_field("4 payroll", 99, 0, 0));
 
     YAZ_CHECK(srw_sortkeys("title a",
                            "title,,1,0,highValue"));
