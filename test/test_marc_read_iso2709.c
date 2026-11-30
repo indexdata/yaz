@@ -318,6 +318,31 @@ static void tst_write_terminators(void)
     yaz_marc_destroy(mt);
 }
 
+/* Leader and directory must describe the converted data as written. */
+static void tst_write(void)
+{
+    /* subfield data that the UTF-8 decoder may take for a byte order mark */
+    const char body[] = "  \037\357\274\277X\037\357\273\277X\036";
+    yaz_marc_t mt = yaz_marc_create();
+    yaz_iconv_t cd = yaz_iconv_open("UTF-8", "UTF-8");
+    WRBUF wr = wrbuf_alloc();
+    int len;
+    char *buf = record("245", body, sizeof(body) - 1, &len);
+
+    YAZ_CHECK(cd != 0);
+    yaz_marc_iconv(mt, cd);
+    YAZ_CHECK_EQ(yaz_marc_read_iso2709(mt, buf, len), len);
+    YAZ_CHECK_EQ(yaz_marc_write_iso2709(mt, wr), 0);
+    YAZ_CHECK(wrbuf_len(wr) > 24);
+    YAZ_CHECK_EQ(atoi_n(wrbuf_buf(wr), 5), (int) wrbuf_len(wr));
+    YAZ_CHECK_EQ(yaz_marc_read_iso2709(mt, wrbuf_buf(wr), (int) wrbuf_len(wr)),
+                 (int) wrbuf_len(wr));
+    xfree(buf);
+    wrbuf_destroy(wr);
+    yaz_marc_destroy(mt);
+    yaz_iconv_close(cd);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -327,5 +352,6 @@ int main(int argc, char **argv)
     tst_overlap();
     tst_xml_comment();
     tst_write_terminators();
+    tst_write();
     YAZ_CHECK_TERM;
 }
