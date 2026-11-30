@@ -407,6 +407,7 @@ static int process_Z3950_initResponse(Z_InitResponse *res)
 {
     int ver = 0;
     /* save session parameters for later use */
+    nmem_destroy(session_mem); /* a target may send init response again */
     session_mem = odr_extract_mem(in);
     session_initResponse = res;
 
