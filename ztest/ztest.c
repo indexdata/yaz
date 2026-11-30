@@ -473,7 +473,7 @@ int ztest_esrequest(void *handle, bend_esrequest_rr *rr)
                 if (k->contact->email)
                     yaz_log(log_level, "contact email %s", k->contact->email);
             }
-            if (k->addlBilling)
+            if (k && k->addlBilling)
             {
                 yaz_log(log_level, "Billing info (not shown)");
             }
@@ -526,7 +526,18 @@ int ztest_esrequest(void *handle, bend_esrequest_rr *rr)
                                 item_req = 0;
                             }
                             else
+                            {
                                 yaz_log(log_level, "Decode ItemRequest OK");
+                                if (rr->print)
+                                {
+                                    ill_ItemRequest(rr->print, &item_req, 0,
+                                                    "ItemRequest");
+                                    odr_reset(rr->print);
+                                }
+                                yaz_log(log_level, "ILL protocol version = "
+                                        ODR_INT_PRINTF,
+                                        *item_req->protocol_version_num);
+                            }
                             if (item_req && rr->print)
                             {
                                 ill_ItemRequest(rr->print, &item_req, 0,
@@ -567,12 +578,6 @@ int ztest_esrequest(void *handle, bend_esrequest_rr *rr)
                             }
                         }
                     }
-                }
-                if (item_req)
-                {
-                    yaz_log(log_level, "ILL protocol version = "
-                            ODR_INT_PRINTF,
-                            *item_req->protocol_version_num);
                 }
             }
             if (k)
