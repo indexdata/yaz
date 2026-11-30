@@ -200,6 +200,18 @@ static void tst(void)
                      "RPN @attrset Bib-1 @term numeric 32"
                      ), XML_MATCH);
 
+    /* integers are 64-bit and must survive the round trip */
+    YAZ_CHECK_EQ(pqf2xml_text(
+                     "@attr 4294967297=4294976297 @term numeric 4294967328",
+                     "<?xml version=\"1.0\"?>\n"
+                     "<query><rpn set=\"Bib-1\">"
+                     "<apt><attr type=\"4294967297\" value=\"4294976297\"/>"
+                     "<term type=\"numeric\">4294967328</term></apt>"
+                     "</rpn></query>\n",
+                     "RPN @attrset Bib-1 @attr 4294967297=4294976297 "
+                     "@term numeric 4294967328"
+                     ), XML_MATCH);
+
     YAZ_CHECK_EQ(pqf2xml_text(
                      "@term string computer",
                      "<?xml version=\"1.0\"?>\n"
