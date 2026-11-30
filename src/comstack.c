@@ -505,9 +505,9 @@ static int cs_complete_http(const char *buf, int len, int head_only,
                 ++j;
                 if (buf[j] == '1') /* 1XX */
                     head_only = 1;
-                else if (!memcmp(buf + j, "204", 3))
+                else if (i - j >= 3 && !memcmp(buf + j, "204", 3))
                     head_only = 1;
-                else if (!memcmp(buf + j, "304", 3))
+                else if (i - j >= 3 && !memcmp(buf + j, "304", 3))
                     head_only = 1;
                 else
                     content_len = -1;
