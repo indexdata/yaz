@@ -306,6 +306,9 @@ static int rpn2solr_simple(solr_transform_t ct,
      const char *relation2 = 0;
      const char *relation1 = solr_lookup_reverse(ct, "relation.",
                                                  apt->attributes);
+
+     /* w may hold the previous operand; it must not become addinfo */
+     wrbuf_rewind(w);
      /* Attempt to fix bug #2978: Look for a relation attribute */
      if (!relation1)
          relation1 = lookup_relation_index_from_attr(apt->attributes);
@@ -320,7 +323,6 @@ static int rpn2solr_simple(solr_transform_t ct,
          if (!relation2)
              relation2 = lookup_relation_index_from_attr(apt2->attributes);
      }
-     wrbuf_rewind(w);
      ret = rpn2solr_attr(ct, apt->attributes, w);
      if (ret)
          return ret;
@@ -380,7 +382,10 @@ static int rpn2solr_structure(solr_transform_t ct,
     if (q->which == Z_RPNStructure_simple)
     {
         if (q->u.simple->which != Z_Operand_APT)
+        {
+            wrbuf_rewind(w);
             return YAZ_BIB1_RESULT_SET_UNSUPP_AS_A_SEARCH_TERM;
+        }
         else
             return rpn2solr_simple(ct, pr, client_data,
                                    q->u.simple->u.attributesPlusTerm, w, 0);
@@ -410,6 +415,7 @@ static int rpn2solr_structure(solr_transform_t ct,
             pr(" AND NOT ", client_data);
             break;
         case Z_Operator_prox:
+            wrbuf_rewind(w);
             return YAZ_BIB1_UNSUPP_SEARCH;
         }
         r = rpn2solr_structure(ct, pr, client_data, q->u.complex->s2, 1, w);

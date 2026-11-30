@@ -50,6 +50,30 @@ static int compare(solr_transform_t ct, const char *pqf, const char *solr)
     return ret;
 }
 
+/* query must fail without additional info */
+static int no_addinfo(solr_transform_t ct, const char *pqf)
+{
+    int ret = 0;
+    ODR odr = odr_createmem(ODR_ENCODE);
+    WRBUF w = wrbuf_alloc();
+    Z_RPNQuery *q = p_query_rpn(odr, pqf);
+
+    if (q)
+    {
+        const char *addinfo = "";
+        int r = solr_transform_rpn2solr_wrbuf(ct, w, q);
+
+        if (r != 0 && solr_transform_error(ct, &addinfo) == r && !addinfo)
+            ret = 1;
+        else
+            yaz_log(YLOG_WARN, "%s -> %d addinfo: %s", pqf, r,
+                    addinfo ? addinfo : "null");
+    }
+    wrbuf_destroy(w);
+    odr_destroy(odr);
+    return ret;
+}
+
 static void tst1(void)
 {
     solr_transform_t ct = solr_transform_create();
@@ -76,6 +100,11 @@ static void tst1(void)
     YAZ_CHECK(compare(ct, "@attr \"1=a:b OR c\" abc", 0));
     YAZ_CHECK(compare(ct, "@attr 1=a:b abc", 0));
     YAZ_CHECK(compare(ct, "@attr 1=-a abc", 0));
+
+    /* operand before the one that fails is not part of addinfo */
+    YAZ_CHECK(no_addinfo(ct, "@and @attr 1=field secret @attr 2=100 abc"));
+    YAZ_CHECK(no_addinfo(ct, "@and @attr 1=field secret @set 1"));
+    YAZ_CHECK(no_addinfo(ct, "@prox 0 1 0 2 k 2 secret abc"));
 
     solr_transform_define_pattern(ct, "index.title", "1=4");
     YAZ_CHECK(compare(ct, "@attr 1=4 abc", "title:abc"));
