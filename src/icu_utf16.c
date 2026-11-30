@@ -87,7 +87,8 @@ struct icu_buf_utf16 *icu_buf_utf16_copy(struct icu_buf_utf16 *dest16,
         !icu_buf_utf16_resize(dest16, (size_t) src16->utf16_len))
         return NULL;
 
-    u_strncpy(dest16->utf16, src16->utf16, src16->utf16_len);
+    if (src16->utf16_len > 0)
+        u_memcpy(dest16->utf16, src16->utf16, src16->utf16_len);
     dest16->utf16_len = src16->utf16_len;
 
     return dest16;
@@ -113,8 +114,8 @@ struct icu_buf_utf16 *icu_buf_utf16_append(struct icu_buf_utf16 *dest16,
         !icu_buf_utf16_resize(dest16, required))
         return NULL;
 
-    u_strncpy(dest16->utf16 + dest16->utf16_len,
-              src16->utf16, src16->utf16_len);
+    u_memcpy(dest16->utf16 + dest16->utf16_len,
+             src16->utf16, src16->utf16_len);
     dest16->utf16_len = (int32_t) required;
 
     return dest16;

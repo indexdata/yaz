@@ -948,6 +948,45 @@ static void check_icu_iter5(void)
     icu_chain_destroy(chain);
 }
 
+static void check_chain_nul(void)
+{
+    UErrorCode status = U_ZERO_ERROR;
+    struct icu_chain *chain = 0;
+    xmlNode *xml_node;
+
+    /* U+0000 produced by a transform must not end copying of the buffer */
+    const char *xml_str = "<icu locale=\"en\">"
+        "<transform rule=\"Hex-Any/XML\"/>"
+        "<tokenize rule=\"l\"/>"
+        "<join rule=\"\"/>"
+        "<transform rule=\"[[:Control:][:WhiteSpace:]] Remove\"/>"
+        "<casemap rule=\"l\"/>"
+        "</icu>";
+
+    xmlDoc *doc = yaz_xml_parse_memory(xml_str, strlen(xml_str));
+    YAZ_CHECK(doc);
+    if (!doc)
+        return;
+    xml_node = xmlDocGetRootElement(doc);
+    YAZ_CHECK(xml_node);
+    if (!xml_node)
+        return ;
+
+    chain = icu_chain_xml_config(xml_node, 1, &status);
+
+    xmlFreeDoc(doc);
+    YAZ_CHECK(chain);
+    if (!chain)
+        return;
+
+    YAZ_CHECK(test_iter(chain, "&#x0;ABCD", "[abcd]"));
+
+    YAZ_CHECK(test_iter(chain, "EF&#x0;GH IJ&#x0;KL", "[efghijkl]"));
+
+    icu_chain_destroy(chain);
+}
+
+
 static void check_norm(void)
 {
     UErrorCode status = U_ZERO_ERROR;
@@ -1032,6 +1071,7 @@ int main(int argc, char **argv)
 
     check_bug_1140();
     check_norm();
+    check_chain_nul();
 
     u_cleanup();
 #else /* YAZ_HAVE_ICU */

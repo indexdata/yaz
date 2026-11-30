@@ -229,8 +229,9 @@ int32_t icu_tokenizer_next_token(struct icu_tokenizer *tokenizer,
     /* copying into token buffer if it exists */
     if (tkn16)
     {
-        u_strncpy(tkn16->utf16, &(tokenizer->buf16->utf16)[tkn_start],
-                  tkn_len);
+        if (tkn_len > 0)
+            u_memcpy(tkn16->utf16, &(tokenizer->buf16->utf16)[tkn_start],
+                     tkn_len);
 
         tkn16->utf16_len = tkn_len;
     }
