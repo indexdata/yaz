@@ -1125,6 +1125,47 @@ static void tst_surrogate_diagnostics(void)
     odr_destroy(o);
 }
 
+static void tst_sru_surrogate(void)
+{
+    /* details is plain text and must not become markup in the record */
+    const char *details = "x</details><script xmlns=\"http://www.w3.org/"
+        "1999/xhtml\">alert(1)</script><details>R&D";
+    ODR o = odr_createmem(ODR_ENCODE);
+    Z_SRW_record record;
+
+    yaz_mk_sru_surrogate(o, &record, 1, 66, details);
+    YAZ_CHECK(record.recordData_buf != 0);
+    if (record.recordData_buf)
+    {
+        YAZ_CHECK_EQ(record.recordData_len,
+                     (int) strlen(record.recordData_buf));
+        YAZ_CHECK(strstr(record.recordData_buf, " <details>x&lt;/details&gt;"
+                         "&lt;script xmlns=&quot;http://www.w3.org/1999/xhtml"
+                         "&quot;&gt;alert(1)&lt;/script&gt;&lt;details&gt;"
+                         "R&amp;D</details>\n") != 0);
+        YAZ_CHECK(strstr(record.recordData_buf, "<script") == 0);
+#if YAZ_HAVE_XML2
+        {
+            Z_SRW_diagnostic *diag = 0;
+            int num = 0;
+
+            sru_decode_surrogate_diagnostics(record.recordData_buf,
+                                             record.recordData_len,
+                                             &diag, &num, o);
+            YAZ_CHECK_EQ(num, 1);
+            if (num == 1)
+            {
+                YAZ_CHECK(diag[0].uri &&
+                          !strcmp(diag[0].uri, "info:srw/diagnostic/1/66"));
+                YAZ_CHECK(diag[0].details &&
+                          !strcmp(diag[0].details, details));
+            }
+        }
+#endif
+    }
+    odr_destroy(o);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -1148,6 +1189,7 @@ int main(int argc, char **argv)
     tst_srw_record_xml();
 #endif
     tst_array_to_uri();
+    tst_sru_surrogate();
     YAZ_CHECK_TERM;
 }
 /*
