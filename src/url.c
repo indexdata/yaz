@@ -346,6 +346,8 @@ Z_HTTP_Response *yaz_url_exec(yaz_url_t p, const char *uri,
                         Z_GDU *gdu;
                         if (p->verbose)
                             fwrite(netbuffer, 1, ret, stdout);
+                        /* release response of previous yaz_url_exec */
+                        odr_reset(p->odr_in);
                         odr_setbuf(p->odr_in, netbuffer, ret, 0);
                         if (!z_GDU(p->odr_in, &gdu, 0, 0)
                             || gdu->which != Z_GDU_HTTP_Response)
