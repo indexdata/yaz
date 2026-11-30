@@ -93,7 +93,8 @@ int cql_parser_string(CQL_parser cp, const char *str);
     functions to read each query character from a stream.
 
     The functions pointers getbytes, ungetbyte are similar to
-    that known from stdios getc, ungetc.
+    that known from stdios getc, ungetc. The query ends when getbyte
+    returns 0. Newline is white space and does not end it.
 */
 YAZ_EXPORT
 int cql_parser_stream(CQL_parser cp,
@@ -108,7 +109,7 @@ int cql_parser_stream(CQL_parser cp,
     \retval !=0 failure
 
     This function is similar to cql_parser_string but reads from
-    stdio FILE handle instead.
+    stdio FILE handle instead. The query is one line of the file.
 */
 YAZ_EXPORT
 int cql_parser_stdio(CQL_parser cp, FILE *f);

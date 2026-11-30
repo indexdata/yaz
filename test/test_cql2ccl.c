@@ -113,6 +113,14 @@ static void tst(void)
     YAZ_CHECK(tst_query("a b", "\"a\" \"b\""));
     YAZ_CHECK(tst_query("ab bc", "\"ab\" \"bc\""));
 
+    /* any white space separates tokens, not only space */
+    YAZ_CHECK(tst_query("a\tb", "\"a\" \"b\""));
+    YAZ_CHECK(tst_query("a\tor\tb", "(\"a\") or (\"b\")"));
+    YAZ_CHECK(tst_query("a\r\nor\r\nb", "(\"a\") or (\"b\")"));
+    YAZ_CHECK(tst_query("a\vor\fb\n", "(\"a\") or (\"b\")"));
+    YAZ_CHECK(tst_query("x=a\nor\ny=b", "(x=\"a\") or (y=\"b\")"));
+    YAZ_CHECK(tst_query("\"a\tb\"", "\"a\tb\""));
+
     YAZ_CHECK(tst_query("\\\\", "\"\\\\\""));
     YAZ_CHECK(tst_query("\\\"", "\"\\\"\""));
     YAZ_CHECK(tst_query("\\x" , "\"x\""));

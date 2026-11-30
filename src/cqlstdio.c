@@ -12,28 +12,46 @@
 
 #include <yaz/cql.h>
 
+struct cql_stdio_info {
+    FILE *f;
+    int eol;
+};
+
+/* the query is one line of the file. For the parser a newline is white
+   space, so the line has to end here */
 static int getbyte_stream(void *client_data)
 {
-    FILE *f = (FILE*) client_data;
+    struct cql_stdio_info *si = (struct cql_stdio_info *) client_data;
+    int c;
 
-    int c = fgetc(f);
-    if (c == EOF)
+    if (si->eol)
         return 0;
+    c = fgetc(si->f);
+    if (c == EOF || c == '\n')
+    {
+        si->eol = 1;
+        return 0;
+    }
     return c;
 }
 
 static void ungetbyte_stream(int c, void *client_data)
 {
-    FILE *f = (FILE*) client_data;
+    struct cql_stdio_info *si = (struct cql_stdio_info *) client_data;
 
     if (c == 0)
         c = EOF;
-    ungetc(c, f);
+    ungetc(c, si->f);
 }
 
 int cql_parser_stdio(CQL_parser cp, FILE *f)
 {
-    return cql_parser_stream(cp, getbyte_stream, ungetbyte_stream, f);
+    struct cql_stdio_info si;
+
+    si.f = f;
+    si.eol = 0;
+
+    return cql_parser_stream(cp, getbyte_stream, ungetbyte_stream, &si);
 }
 
 
