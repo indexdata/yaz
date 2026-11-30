@@ -20,6 +20,7 @@
 #include <yaz/wrbuf.h>
 #include <yaz/logrpn.h> /* For yaz_prox_unit_name() */
 #include <yaz/snprintf.h>
+#include <yaz/yaz-iconv.h> /* For yaz_isspace() */
 
 static const char *lookup_index_from_string_attr(Z_AttributeList *attributes,
                                                  Odr_int *numeric_value)
@@ -244,7 +245,7 @@ static int rpn2cql_simple(cql_transform_t ct,
         {
             int quote_it = 0;
             for (i = 0 ; i < lterm; i++)
-                if (strchr(" ()=></", sterm[i]))
+                if (yaz_isspace(sterm[i]) || strchr("()=></", sterm[i]))
                 {
                     quote_it = 1;
                     break;
