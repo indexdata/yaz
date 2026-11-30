@@ -400,6 +400,31 @@ static const char *cql_lookup_property(cql_transform_t ct,
     return 0;
 }
 
+/* Emits a string from the CQL query as (part of) one PQF token. Escape
+   sequences in the string are kept. The characters in special (those
+   that end the token) and a backslash with nothing after it are escaped,
+   so that the string can not end the PQF token it is written in. */
+static void cql_pr_str(const char *str, size_t length, const char *special,
+                       void (*pr)(const char *buf, void *client_data),
+                       void *client_data)
+{
+    size_t i;
+    for (i = 0; i < length; i++)
+    {
+        char x[2]; /* temp buffer */
+        if (str[i] == '\\' && i < length - 1)
+        {
+            pr("\\", client_data);
+            i++;
+        }
+        else if (str[i] == '\\' || strchr(special, str[i]))
+            pr("\\", client_data);
+        x[0] = str[i];
+        x[1] = '\0';
+        pr(x, client_data);
+    }
+}
+
 int cql_pr_attr_uri(cql_transform_t ct, WRBUF addinfo, const char *category,
                    const char *uri, const char *val, const char *default_val,
                    void (*pr)(const char *buf, void *client_data),
@@ -461,7 +486,7 @@ int cql_pr_attr_uri(cql_transform_t ct, WRBUF addinfo, const char *category,
             for (int i = 0; buf[i]; i++)
             {
                 if (buf[i] == '*')
-                    (*pr)(eval, client_data);
+                    cql_pr_str(eval, strlen(eval), " ", pr, client_data);
                 else
                 {
                     char tmp[2];
@@ -798,7 +823,7 @@ static int emit_term(cql_transform_t ct,
             }
             else
             {
-                if (term[i] == '\"')
+                if (strchr("\"\\", term[i]))
                     pr("\\", client_data);
                 if (z3958_mode && strchr("#?", term[i]))
                     pr("\\\\", client_data); /* dbl \\ to survive PQF parse */
@@ -808,15 +833,7 @@ static int emit_term(cql_transform_t ct,
             }
         }
     else
-    {
-        for (i = 0; i < length; i++)
-        {
-            char x[2];
-            x[0] = term[i];
-            x[1] = '\0';
-            pr(x, client_data);
-        }
-    }
+        cql_pr_str(term, length, "\"", pr, client_data);
     (*pr)("\" ", client_data);
     return 0;
 }
@@ -908,7 +925,8 @@ static int emit_node(cql_transform_t ct, struct cql_node *cn,
                 && cn->u.st.index && !cql_strcmp(cn->u.st.index, "resultSet"))
             {
                 (*pr)("@set \"", client_data);
-                (*pr)(cn->u.st.term, client_data);
+                cql_pr_str(cn->u.st.term, strlen(cn->u.st.term), "\"",
+                           pr, client_data);
                 (*pr)("\" ", client_data);
                 return 0;
             }
@@ -966,8 +984,10 @@ static int emit_node(cql_transform_t ct, struct cql_node *cn,
                                         pr, client_data, YAZ_SRW_UNSUPP_INDEX);
                     if (r)
                         return r;
-                    pr(mod->u.st.term, client_data);
-                    pr(" ", client_data);
+                    pr("\"", client_data);
+                    cql_pr_str(mod->u.st.term, strlen(mod->u.st.term), "\"",
+                               pr, client_data);
+                    pr("\" ", client_data);
                 }
             }
         }

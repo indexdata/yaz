@@ -58,3 +58,10 @@ a prox/distance < 3 b
 a prox/distance<3/ordered b
 a prox/unit=paragraph b
 a prox/unit b
+# Quotes, backslashes and spaces that could end a PQF token
+cql.resultSet = x"{
+cql.resultSet = x\\
+dc.title = a\\
+dc.title all "a\\ b"
+dc.title=/regexp x"{
+dc.title=/dc.language="dk {" a
