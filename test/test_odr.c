@@ -951,6 +951,44 @@ static void tst_charneg_proposal_unnamed(void)
     odr_destroy(odr);
 }
 
+static void tst_sequence_of(void)
+{
+    ODR encode = odr_createmem(ODR_ENCODE);
+    ODR decode = odr_createmem(ODR_DECODE);
+    static const int sizes[] = { 0, 1, 4, 5, 1000 };
+    size_t i, empty = 0;
+
+    for (i = 0; i < sizeof(sizes) / sizeof(*sizes); i++)
+    {
+        int num = sizes[i], ret_num = -1, len, j;
+        Odr_int **list = (Odr_int **)
+            odr_malloc(encode, (num + 1) * sizeof(*list));
+        Odr_int **ret_list = 0;
+        char *buf;
+
+        for (j = 0; j < num; j++)
+            list[j] = odr_intdup(encode, j);
+        YAZ_CHECK(odr_sequence_of(encode, (Odr_fun) odr_integer, &list,
+                                  &num, 0));
+        buf = odr_getbuf(encode, &len, 0);
+        odr_setbuf(decode, buf, len, 0);
+        YAZ_CHECK(odr_sequence_of(decode, (Odr_fun) odr_integer, &ret_list,
+                                  &ret_num, 0));
+        YAZ_CHECK_EQ(ret_num, num);
+        for (j = 0; j < ret_num && j < num; j++)
+            YAZ_CHECK(ret_list[j] && *ret_list[j] == j);
+        /* Memory must be proportional to the number of elements. */
+        if (num == 0)
+            empty = odr_total(decode);
+        YAZ_CHECK(odr_total(decode) - empty <=
+                  num * (sizeof(Odr_int) + 8 * sizeof(void *)));
+        odr_reset(encode);
+        odr_reset(decode);
+    }
+    odr_destroy(encode);
+    odr_destroy(decode);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -967,6 +1005,7 @@ int main(int argc, char **argv)
     tst_odr_setprint_log();
     tst_constructed_string();
     tst_charneg_proposal_unnamed();
+    tst_sequence_of();
     YAZ_CHECK_TERM;
 }
 
