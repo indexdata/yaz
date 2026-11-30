@@ -20,6 +20,7 @@
 #include <yaz/base64.h>
 #include <yaz/yaz-iconv.h>
 #include <yaz/snprintf.h>
+#include <yaz/wrbuf.h>
 #include "sru-p.h"
 
 #define MAX_SRU_PARAMETERS 30
@@ -209,28 +210,29 @@ void yaz_mk_sru_surrogate(ODR o, Z_SRW_record *record, int pos,
                           int code, const char *details)
 {
     const char *message = yaz_diag_srw_str(code);
-    size_t len = 200;
-    if (message)
-        len += strlen(message);
+    WRBUF w = wrbuf_alloc();
+
+    wrbuf_printf(w, "<diagnostic "
+                 "xmlns=\"http://www.loc.gov/zing/srw/diagnostic/\">\n"
+                 " <uri>info:srw/diagnostic/1/%d</uri>\n", code);
     if (details)
-        len += strlen(details);
-
-    record->recordData_buf = (char *) odr_malloc(o, len);
-
-    yaz_snprintf(record->recordData_buf, len, "<diagnostic "
-            "xmlns=\"http://www.loc.gov/zing/srw/diagnostic/\">\n"
-            " <uri>info:srw/diagnostic/1/%d</uri>\n", code);
-    if (details)
-        yaz_snprintf(record->recordData_buf + strlen(record->recordData_buf),
-                len - strlen(record->recordData_buf), " <details>%s</details>\n", details);
+    {
+        wrbuf_puts(w, " <details>");
+        wrbuf_xmlputs(w, details);
+        wrbuf_puts(w, "</details>\n");
+    }
     if (message)
-        yaz_snprintf(record->recordData_buf + strlen(record->recordData_buf),
-                len - strlen(record->recordData_buf), " <message>%s</message>\n", message);
-    yaz_snprintf(record->recordData_buf + strlen(record->recordData_buf),
-            len - strlen(record->recordData_buf), "</diagnostic>\n");
+    {
+        wrbuf_puts(w, " <message>");
+        wrbuf_xmlputs(w, message);
+        wrbuf_puts(w, "</message>\n");
+    }
+    wrbuf_puts(w, "</diagnostic>\n");
 
-    len = strlen(record->recordData_buf);
-    record->recordData_len = len > INT_MAX ? INT_MAX : (int) len;
+    record->recordData_buf = odr_strdupn(o, wrbuf_buf(w), wrbuf_len(w));
+    record->recordData_len = wrbuf_len(w) > INT_MAX ?
+        INT_MAX : (int) wrbuf_len(w);
+    wrbuf_destroy(w);
     record->recordPosition = odr_intdup(o, pos);
     record->recordSchema = "info:srw/schema/1/diagnostics-v1.1";
 }
