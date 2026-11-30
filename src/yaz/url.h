@@ -89,6 +89,8 @@ YAZ_EXPORT void yaz_url_set_timeout(yaz_url_t p, int sec, int ns);
     \returns HTTP response; NULL on ERROR.
 
     Use yaz_url_get_error to get details if NULL is returned.
+    The response is owned by the handle and is only valid until the next
+    yaz_url_exec or yaz_url_destroy on it.
     Request targets and Host values cannot contain raw spaces or control
     characters; encode URI data with percent escapes. Methods and header
     names must be HTTP tokens. Header values cannot contain control

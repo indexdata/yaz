@@ -289,6 +289,33 @@ static void tst_decode_failure(void)
     yaz_url_destroy(url);
 }
 
+static void tst_response_release(void)
+{
+    yaz_url_t url = yaz_url_create();
+    char first[200], last[200];
+    int i;
+
+    /* A handle that keeps the responses of earlier calls needs more
+       NMEM blocks as it is reused. */
+    *first = *last = 0;
+    chain = 0;
+    for (i = 0; i < 200; i++)
+    {
+        Z_HTTP_Response *res;
+
+        connections = 1; /* 200 response right away */
+        res = yaz_url_exec(url, "http://example.org/sru", "GET", 0, 0, 0);
+        YAZ_CHECK(res);
+        if (res)
+            YAZ_CHECK_EQ(res->code, 200);
+        xfree(requests[1]);
+        requests[1] = 0;
+        nmem_get_status(i ? last : first, sizeof(first));
+    }
+    YAZ_CHECK(!strcmp(first, last));
+    yaz_url_destroy(url);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -300,5 +327,6 @@ int main(int argc, char **argv)
     for (response_code = 301; response_code <= 307; response_code++)
         if (response_code == 301 || response_code == 302 || response_code == 307)
             tst_redirects();
+    tst_response_release();
     YAZ_CHECK_TERM;
 }
