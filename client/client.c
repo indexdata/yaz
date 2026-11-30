@@ -1363,6 +1363,9 @@ static int send_srw_host_path(Z_SRW_PDU *sr, const char *host_port,
 
     Z_GDU *gdu = z_get_HTTP_Request_uri(out, host_port, path, proxy_mode);
 
+    /* sr may be the saved srw_sr, which outlives both out and nmem_auth */
+    sr->username = 0;
+    sr->password = 0;
     if (auth)
     {
         if (auth->which == Z_IdAuthentication_open)
