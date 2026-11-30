@@ -100,6 +100,13 @@
      109: "Database unavailable".
    </para>
    <para>
+     <command>yaz-ztest</command> keeps at most 100 result sets per session.
+     When a search would create one more, the oldest result set is removed.
+     A result set is also removed when the client deletes it. Searches with
+     a result set name longer than 200 characters or a database name longer
+     than 1000 characters are rejected.
+   </para>
+   <para>
      Options for search may be included in the form or URL get arguments
      included as part of the Z39.50 database name. The following
      database options are present: <literal>search-delay</literal>,

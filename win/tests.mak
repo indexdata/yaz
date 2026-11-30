@@ -62,6 +62,7 @@ TEST_PROGRAMS = \
     $(BINDIR)\test_marc_read_sax.exe \
     $(BINDIR)\test_present_limits.exe \
     $(BINDIR)\test_requestq.exe \
+    $(BINDIR)\test_result_sets.exe \
     $(BINDIR)\test_sru_update.exe \
     $(BINDIR)\test_zoom_facet.exe \
     $(BINDIR)\test_zoom_record.exe \
