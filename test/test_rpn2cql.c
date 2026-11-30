@@ -142,6 +142,8 @@ static void tst2(void)
 
     YAZ_CHECK(compare(ct, "@attr 5=102 wat.er", "wat?er"));
     YAZ_CHECK(compare(ct, "@attr 5=104 wat#er", "wat?er"));
+    YAZ_CHECK(compare(ct, "@attr 5=102 water.", "water?"));
+    YAZ_CHECK(compare(ct, "@attr 5=102 water.*", "water*"));
     YAZ_CHECK(compare(ct, "@attr 5=102 wat?er", "wat\\?er"));
     YAZ_CHECK(compare(ct, "@attr 5=104 wat*er", "wat\\*er"));
     YAZ_CHECK(compare(ct, "@attr 5=102 wat#er", "wat#er"));
@@ -418,6 +420,33 @@ static void tst_cql2pqf_whitespace(void)
     cql_transform_close(ct);
 }
 
+/* general term is counted, not NUL-terminated: must not look beyond it */
+static void tst_cql2pqf_null_termination(void)
+{
+    cql_transform_t ct = cql_transform_create();
+    ODR odr = odr_createmem(ODR_ENCODE);
+    WRBUF w = wrbuf_alloc();
+    Z_RPNQuery *q = p_query_rpn(odr, "@attr 5=102 water.*");
+
+    YAZ_CHECK(q);
+    if (q)
+    {
+        Z_Term *term = q->RPNStructure->u.simple->u.attributesPlusTerm->term;
+
+        YAZ_CHECK_EQ(term->which, Z_Term_general);
+        YAZ_CHECK_EQ(cql_transform_rpn2cql_wrbuf(ct, w, q), 0);
+        YAZ_CHECK(!strcmp(wrbuf_cstr(w), "water*"));
+
+        term->u.general->len--; /* "water." followed by '*' */
+        wrbuf_rewind(w);
+        YAZ_CHECK_EQ(cql_transform_rpn2cql_wrbuf(ct, w, q), 0);
+        YAZ_CHECK(!strcmp(wrbuf_cstr(w), "water?"));
+    }
+    wrbuf_destroy(w);
+    odr_destroy(odr);
+    cql_transform_close(ct);
+}
+
 int main (int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -428,6 +457,7 @@ int main (int argc, char **argv)
     tst_cql2pqf_limits();
     tst_cql2pqf_tokens();
     tst_cql2pqf_whitespace();
+    tst_cql2pqf_null_termination();
     YAZ_CHECK_TERM;
 }
 

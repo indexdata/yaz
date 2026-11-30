@@ -273,7 +273,8 @@ static int rpn2cql_simple(cql_transform_t ct,
                         wrbuf_putc(w, sterm[i]);
                     }
                 }
-                else if (trunc == 102 && sterm[i] == '.' && sterm[i+1] == '*')
+                else if (trunc == 102 && sterm[i] == '.' && i < lterm - 1
+                         && sterm[i+1] == '*')
                 {
                     wrbuf_putc(w, '*');
                     i++;
