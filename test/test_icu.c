@@ -835,6 +835,7 @@ static void check_icu_iter2(void)
 {
     UErrorCode status = U_ZERO_ERROR;
     struct icu_chain *chain = 0;
+    yaz_icu_iter_t iter;
 
     const char *xml_str = "<icu locale=\"en\">"
         "<transform rule=\"[:Control:] Any-Remove\"/>"
@@ -868,6 +869,39 @@ static void check_icu_iter2(void)
                         "[νόταρης][γιάννης][σωτ]"));
 
     check_iter_threads(chain);
+
+    /* reuse of iterator: tokens not read from one string must not be
+       returned for the next one */
+    iter = icu_iter_create(chain);
+    YAZ_CHECK(iter);
+    if (iter)
+    {
+        icu_iter_first(iter, "Adobe Acrobat Reader, 1991-1999.");
+        YAZ_CHECK(icu_iter_next(iter));
+        YAZ_CHECK(!strcmp(icu_iter_get_norm(iter), "adobe"));
+
+        icu_iter_first(iter, "");
+        YAZ_CHECK(!icu_iter_next(iter));
+
+        icu_iter_first(iter, "Adobe Acrobat Reader, 1991-1999.");
+        YAZ_CHECK(icu_iter_next(iter));
+        YAZ_CHECK(!strcmp(icu_iter_get_norm(iter), "adobe"));
+
+        icu_iter_first(iter, "\xff"); /* not UTF-8 */
+        YAZ_CHECK(!icu_iter_next(iter));
+
+        icu_iter_first(iter, "Adobe Acrobat Reader, 1991-1999.");
+        YAZ_CHECK(icu_iter_next(iter));
+        YAZ_CHECK(!strcmp(icu_iter_get_norm(iter), "adobe"));
+
+        icu_iter_first(iter, "\x01"); /* removed by first transform */
+        YAZ_CHECK(!icu_iter_next(iter));
+
+        icu_iter_first(iter, "Acrobat Reader");
+        YAZ_CHECK(icu_iter_next(iter));
+        YAZ_CHECK(!strcmp(icu_iter_get_norm(iter), "acrobat"));
+        icu_iter_destroy(iter);
+    }
 
     icu_chain_destroy(chain);
 }
@@ -1011,7 +1045,6 @@ static void check_chain_nul(void)
     UErrorCode status = U_ZERO_ERROR;
     struct icu_chain *chain = 0;
     xmlNode *xml_node;
-    yaz_icu_iter_t iter;
 
     /* U+0000 produced by a transform must not end copying of the buffer */
     const char *xml_str = "<icu locale=\"en\">"
@@ -1042,38 +1075,6 @@ static void check_chain_nul(void)
 
     YAZ_CHECK(test_iter(chain, "EF&#x0;GH IJ&#x0;KL", "[efghijkl]"));
 
-    /* reuse of iterator: tokens not read from one string must not be
-       returned for the next one */
-    iter = icu_iter_create(chain);
-    YAZ_CHECK(iter);
-    if (iter)
-    {
-        icu_iter_first(iter, "Adobe Acrobat Reader, 1991-1999.");
-        YAZ_CHECK(icu_iter_next(iter));
-        YAZ_CHECK(!strcmp(icu_iter_get_norm(iter), "adobe"));
-
-        icu_iter_first(iter, "");
-        YAZ_CHECK(!icu_iter_next(iter));
-
-        icu_iter_first(iter, "Adobe Acrobat Reader, 1991-1999.");
-        YAZ_CHECK(icu_iter_next(iter));
-        YAZ_CHECK(!strcmp(icu_iter_get_norm(iter), "adobe"));
-
-        icu_iter_first(iter, "\xff"); /* not UTF-8 */
-        YAZ_CHECK(!icu_iter_next(iter));
-
-        icu_iter_first(iter, "Adobe Acrobat Reader, 1991-1999.");
-        YAZ_CHECK(icu_iter_next(iter));
-        YAZ_CHECK(!strcmp(icu_iter_get_norm(iter), "adobe"));
-
-        icu_iter_first(iter, "\x01"); /* removed by first transform */
-        YAZ_CHECK(!icu_iter_next(iter));
-
-        icu_iter_first(iter, "Acrobat Reader");
-        YAZ_CHECK(icu_iter_next(iter));
-        YAZ_CHECK(!strcmp(icu_iter_get_norm(iter), "acrobat"));
-        icu_iter_destroy(iter);
-    }
 
     icu_chain_destroy(chain);
 }
@@ -1202,6 +1203,61 @@ static void check_org_info_surrogate(void)
     icu_chain_destroy(chain);
     xmlFreeDoc(doc);
 }
+
+static void check_org_info_tokenize2(void)
+{
+    UErrorCode status = U_ZERO_ERROR;
+    struct icu_chain *chain = 0;
+    xmlNode *xml_node;
+    yaz_icu_iter_t it;
+
+    const char *xml_str =
+        "  <icu_chain locale=\"en\">"
+        "    <tokenize rule=\"l\"/>"
+        "    <transform rule=\"[[:WhiteSpace:][:Punctuation:]] Remove\"/>"
+        "    <tokenize rule=\"w\"/>"
+        "    <join rule=\" \"/>"
+        "  </icu_chain>";
+
+    xmlDoc *doc = yaz_xml_parse_memory(xml_str, strlen(xml_str));
+    YAZ_CHECK(doc);
+    if (!doc)
+        return;
+    xml_node = xmlDocGetRootElement(doc);
+    YAZ_CHECK(xml_node);
+    if (!xml_node)
+        return ;
+    chain = icu_chain_xml_config(xml_node, 1, &status);
+    YAZ_CHECK(chain);
+    if (!chain)
+    {
+        xmlFreeDoc(doc);
+        return;
+    }
+
+    it = icu_iter_create(chain);
+    if (it)
+    {
+        /* last piece is empty when it gets to 2nd tokenize */
+        icu_iter_first(it, "alpha beta ---");
+        while (icu_iter_next(it))
+        {
+            size_t start, len;
+            const char *org_str = 0;
+
+            icu_iter_get_org_info2(it, &start, &len, &org_str);
+            YAZ_CHECK(org_str);
+            if (org_str)
+            {
+                YAZ_CHECK(start <= strlen(org_str));
+                YAZ_CHECK(start + len <= strlen(org_str));
+            }
+        }
+    }
+    icu_iter_destroy(it);
+    icu_chain_destroy(chain);
+    xmlFreeDoc(doc);
+}
 #endif /* YAZ_HAVE_ICU */
 
 int main(int argc, char **argv)
@@ -1229,6 +1285,7 @@ int main(int argc, char **argv)
     check_norm();
     check_chain_nul();
     check_org_info_surrogate();
+    check_org_info_tokenize2();
 
     u_cleanup();
 #else /* YAZ_HAVE_ICU */
