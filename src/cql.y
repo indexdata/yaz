@@ -349,8 +349,6 @@ int yylex(YYSTYPE *lval, void *vp)
         c = cp->getbyte(cp->client_data);
         if (c == 0)
             return 0;
-        if (c == '\n')
-            return 0;
     } while (yaz_isspace(c));
     if (strchr("()=></", c))
     {
@@ -415,7 +413,7 @@ int yylex(YYSTYPE *lval, void *vp)
     else
     {
         int relation_like = 0;
-        while (c != 0 && !strchr(" \n()=<>/", c))
+        while (c != 0 && !yaz_isspace(c) && !strchr("()=<>/", c))
         {
             if (c == '.')
                 relation_like = 1;

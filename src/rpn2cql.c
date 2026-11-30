@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <yaz/rpn2cql.h>
+#include <yaz/yaz-iconv.h>
 #include <yaz/xmalloc.h>
 #include <yaz/diagbib1.h>
 #include <yaz/z-core.h>
