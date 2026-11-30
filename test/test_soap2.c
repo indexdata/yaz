@@ -969,6 +969,54 @@ static void tst_srw_record_xml(void)
         odr_destroy(o);
     }
 }
+
+static void tst_sru_echoed_args(void)
+{
+    ODR o = odr_createmem(ODR_ENCODE);
+    Z_SOAP_Handler h[2] = {
+        {YAZ_XMLNS_SRU_v1_1, 0, (Z_SOAP_fun) yaz_srw_codec},
+        {0, 0, 0}
+    };
+    Z_HTTP_Request *hreq = z_get_HTTP_Request(o)->u.HTTP_Request;
+    Z_SRW_PDU *sr = 0;
+    Z_SOAP *soap = 0;
+    char *charset = 0;
+    Z_SRW_diagnostic *diag = 0;
+    int num_diag = 0;
+    char *content_buf = 0;
+    int content_len = 0;
+    int ret;
+
+    /* x- names are echoed as elements; only proper names may be used */
+    hreq->method = "GET";
+    hreq->path = "/Default?version=1.2&query=a&x-ok=1"
+        "&x-a></zs:a><forged/><zs:a=2&x-3=3&x-=4&x-b:c=5";
+    ret = yaz_sru_decode(hreq, &sr, &soap, o, &charset, &diag, &num_diag);
+    YAZ_CHECK_EQ(ret, 0);
+    YAZ_CHECK(sr && sr->which == Z_SRW_searchRetrieve_request);
+    YAZ_CHECK(soap && soap->which == Z_SOAP_generic);
+    if (ret == 0 && sr && soap && soap->which == Z_SOAP_generic)
+    {
+        soap->u.generic->p =
+            yaz_srw_get_pdu_e(o, Z_SRW_searchRetrieve_response, sr);
+        ret = z_soap_codec_enc(o, &soap, &content_buf, &content_len, h, 0);
+        YAZ_CHECK_EQ(ret, 0);
+        YAZ_CHECK(content_buf != 0);
+        if (ret == 0 && content_buf)
+        {
+            const char *xml = odr_strdupn(o, content_buf, content_len);
+            xmlDocPtr doc = xmlParseMemory(content_buf, content_len);
+            YAZ_CHECK(doc != 0);
+            if (doc)
+                xmlFreeDoc(doc);
+            YAZ_CHECK(strstr(xml, "<zs:query>a</zs:query>") != 0);
+            YAZ_CHECK(strstr(xml, "<zs:extraRequestData><zs:ok>1</zs:ok>"
+                             "</zs:extraRequestData>") != 0);
+            YAZ_CHECK(strstr(xml, "forged") == 0);
+        }
+    }
+    odr_destroy(o);
+}
 #endif
 
 static void tst_array_to_uri(void)
@@ -1187,6 +1235,7 @@ int main(int argc, char **argv)
     tst_stylesheet();
     tst_srw_bad_text();
     tst_srw_record_xml();
+    tst_sru_echoed_args();
 #endif
     tst_array_to_uri();
     tst_sru_surrogate();

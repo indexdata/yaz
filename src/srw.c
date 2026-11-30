@@ -552,6 +552,17 @@ static int yaz_srw_terms(ODR o, xmlNodePtr pptr, Z_SRW_scanTerm **terms,
     return 0;
 }
 
+/* An echoed argument becomes an element named after the argument. The
+   name is supplied by the client and libxml2 writes element names as they
+   are, so only a plain (ASCII) XML name can be echoed. */
+static int echoed_arg_name_ok(const char *name)
+{
+    if (!name || !*name || strchr("-.0123456789", *name))
+        return 0;
+    return name[strspn(name, "abcdefghijklmnopqrstuvwxyz"
+                       "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._")] == '\0';
+}
+
 static void encode_echoed_args(xmlNodePtr ptr, Z_SRW_PDU *p, const char *name)
 {
     Z_SRW_extra_arg *ea = p->extra_args;
@@ -563,14 +574,16 @@ static void encode_echoed_args(xmlNodePtr ptr, Z_SRW_PDU *p, const char *name)
         {
             if (ea->name && ea->name[0] == 'x' && ea->name[1] == '-')
             {
+                /* skip +2: "x-" in element */
+                if (!echoed_arg_name_ok(ea->name + 2))
+                    continue;
                 /* not really according to XSD as of July 2014 */
                 if (!p2)
                     p2 = xmlNewChild(p1, 0,
                                      BAD_CAST "extraRequestData", 0);
-                /* skip +2: "x-" in element */
                 add_xsd_string(p2, ea->name + 2, ea->value);
             }
-            else
+            else if (echoed_arg_name_ok(ea->name))
                 add_xsd_string(p1, ea->name, ea->value);
         }
     }
