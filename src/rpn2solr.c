@@ -144,6 +144,22 @@ static int check_range(solr_transform_t ct, Z_Complex *q,
     return 0;
 }
 
+#define SOLR_SPECIAL "+-&|!(){}[]^\"~*?:\\"
+
+/* A string use attribute is part of the query, not of the configuration.
+   It is only used as SOLR field if it is a plain name: not empty and without
+   white space and SOLR syntax characters ('-' is fine inside a name) */
+static int is_field_name(const char *s)
+{
+    if (!*s || *s == '-')
+        return 0;
+    for (; *s; s++)
+        if ((unsigned char) *s <= ' '
+            || (*s != '-' && strchr(SOLR_SPECIAL "/", *s)))
+            return 0;
+    return 1;
+}
+
 static int rpn2solr_attr(solr_transform_t ct,
                          Z_AttributeList *attributes, WRBUF w)
 {
@@ -152,7 +168,14 @@ static int rpn2solr_attr(solr_transform_t ct,
 
     /* if no real match, try string attribute */
     if (!index)
+    {
         index = lookup_index_from_string_attr(attributes);
+        if (index && !is_field_name(index))
+        {
+            wrbuf_puts(w, index);
+            return YAZ_BIB1_UNSUPP_USE_ATTRIBUTE;
+        }
+    }
     if (!index)
         return YAZ_BIB1_UNSUPP_USE_ATTRIBUTE;
     /* for serverChoice we omit index+relation+structure */
@@ -194,8 +217,6 @@ static Odr_int get_truncation(Z_AttributesPlusTerm *apt)
     /* No truncation given */
     return 0;
 }
-
-#define SOLR_SPECIAL "+-&|!(){}[]^\"~*?:\\"
 
 static int emit_term(solr_transform_t ct, WRBUF w, Z_Term *term, Odr_int trunc)
 {
