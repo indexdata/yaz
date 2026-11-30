@@ -257,12 +257,20 @@ static int rpn2cql_simple(cql_transform_t ct,
                 wrbuf_puts(w, "*");
             for (i = 0; i < lterm; i++)
             {
-                if (sterm[i] == '\\' && i < lterm - 1)
+                if (sterm[i] == '\\')
                 {
                     i++;
-                    if (strchr("*?\"\\", sterm[i]))
+                    if (i == lterm)
+                    {
                         wrbuf_putc(w, '\\');
-                    wrbuf_putc(w, sterm[i]);
+                        wrbuf_putc(w, '\\');
+                    }
+                    else
+                    {
+                        if (strchr("*?\"\\", sterm[i]))
+                            wrbuf_putc(w, '\\');
+                        wrbuf_putc(w, sterm[i]);
+                    }
                 }
                 else if (trunc == 102 && sterm[i] == '.' && sterm[i+1] == '*')
                 {
