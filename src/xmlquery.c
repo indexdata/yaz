@@ -354,7 +354,7 @@ static bool_t *boolVal(ODR odr, const char *str)
 
 static Odr_int *intVal(ODR odr, const char *str)
 {
-    return odr_intdup(odr, atoi(str));
+    return odr_intdup(odr, odr_atoi(str));
 }
 
 static void yaz_xml2query_operator(const xmlNode *ptr, Z_Operator **op,
