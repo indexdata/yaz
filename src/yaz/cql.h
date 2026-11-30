@@ -363,8 +363,9 @@ int cql_transform_define_pattern(cql_transform_t ct, const char *pattern,
 
 
 /** \brief extends transform from a file
+    \param ct CQL transform handle
     \param fname name of where transformation spec is read
-    \returns transform handle or NULL for failure
+    \returns 0 for success; -1 for invalid input; -2 if the file cannot be opened
 */
 YAZ_EXPORT
 int cql_transform_define_fname(cql_transform_t ct, const char *fname);

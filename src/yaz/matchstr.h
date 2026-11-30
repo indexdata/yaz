@@ -60,7 +60,7 @@ YAZ_EXPORT int yaz_strcmp_del(const char *a, const char *b, const char *b_del);
     \param a first buffer
     \param b second buffer
     \param len_a length of first buffer
-    \retval len_b length of second buffer
+    \param len_b length of second buffer
     \retval 0 buffers are equal
     \retval >0 a > b
     \retval <0 a < b

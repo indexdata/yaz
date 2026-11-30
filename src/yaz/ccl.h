@@ -221,7 +221,8 @@ void ccl_qual_add(CCL_bibset b, const char *name, int no, int *attr);
 /** Add qualifier and supply attributes pairs+attribute set for it */
 YAZ_EXPORT
 void ccl_qual_add_set(CCL_bibset b, const char *name, int no,
-                      int *type, int *value, char **svalue, char **attsets);
+                      int *type_ar, int *value_ar, char **svalue_ar,
+                      char **attsets);
 
 /** Add special qualifier */
 YAZ_EXPORT

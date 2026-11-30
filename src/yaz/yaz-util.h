@@ -53,7 +53,7 @@
 
     For a general introduction to YAZ, read the
     YAZ User's Guide and Reference at
-    http://www.indexdata.com/yaz/doc/
+    https://www.indexdata.com/yaz/doc/
     This is also located in the doc directory of the YAZ distribution.
     (This main page is from yaz-util.h)
 

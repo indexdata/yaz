@@ -110,7 +110,7 @@ YAZ_EXPORT Z_HTTP_Response *yaz_url_exec(yaz_url_t p, const char *uri,
 
     Supported user:password@ URL credentials are omitted from URL failure
     diagnostics, including the corresponding warning log messages. So are
-    the credentials for the proxy in connect:user:password@proxy,URL.
+    the credentials for the proxy in <tt>connect:user:password\@proxy,URL</tt>.
 */
 YAZ_EXPORT const char *yaz_url_get_error(yaz_url_t p);
 
