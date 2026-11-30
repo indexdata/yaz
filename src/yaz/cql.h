@@ -272,8 +272,8 @@ void cql_to_xml_stdio(struct cql_node *cn, FILE *f);
 YAZ_EXPORT
 int cql_to_xml_buf(struct cql_node *cn, char *out, int max);
 
-/** Maximum octets of repeated index names in one CQL to CCL conversion. */
-#define CQL_TO_CCL_MAX_REPEAT 65536
+/** Maximum total octets of emitted index names in one CQL to CCL conversion. */
+#define CQL_TO_CCL_MAX_INDEX_BYTES 65536
 
 /** \brief converts CQL tree to CCL and writes to user-defined stream
     \param cn CQL node (tree)
@@ -282,11 +282,11 @@ int cql_to_xml_buf(struct cql_node *cn, char *out, int max);
     \retval 0 OK
     \retval -1 conversion error
 
-    For relations all and any the index is written for each word of the
-    term. Apart from the first one of each clause, at most
-    CQL_TO_CCL_MAX_REPEAT octets of such repeated index names are written
-    per conversion; a query that needs more is a conversion error. This
-    keeps the size of the CCL proportional to the size of the query.
+    At most CQL_TO_CCL_MAX_INDEX_BYTES octets of index names are written
+    per conversion, counting every occurrence, including the first index
+    of each clause. This bounds expansion from all/any terms and grouped
+    queries with an inherited index. Exceeding the limit returns -1;
+    the callback may already have received partial output.
  */
 YAZ_EXPORT
 int cql_to_ccl(struct cql_node *cn,
