@@ -70,6 +70,11 @@ static void tst1(void)
     YAZ_CHECK(compare(ct, "@attr 1=field abc", "field:abc"));
     YAZ_CHECK(compare(ct, "@attr 1=field \"a b c\"", "field:\"a b c\""));
     YAZ_CHECK(compare(ct, "@attr 1=4 abc", 0)); /* should fail */
+    /* string use attribute must be a plain field name */
+    YAZ_CHECK(compare(ct, "@attr 1=dc-title abc", "dc-title:abc"));
+    YAZ_CHECK(compare(ct, "@attr \"1=a:b OR c\" abc", 0));
+    YAZ_CHECK(compare(ct, "@attr 1=a:b abc", 0));
+    YAZ_CHECK(compare(ct, "@attr 1=-a abc", 0));
 
     solr_transform_define_pattern(ct, "index.title", "1=4");
     YAZ_CHECK(compare(ct, "@attr 1=4 abc", "title:abc"));

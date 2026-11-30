@@ -84,6 +84,11 @@ static void tst1(void)
 
     YAZ_CHECK(compare(ct, "@attr 1=field abc", "field=abc"));
     YAZ_CHECK(compare2(ct, "@attr 1=4 abc", "4", 114)); /* should fail */
+    /* string use attribute must be a plain index name */
+    YAZ_CHECK(compare(ct, "@attr 1=dc.title abc", "dc.title = abc"));
+    YAZ_CHECK(compare2(ct, "@attr \"1=a = b or c\" abc", "a = b or c", 114));
+    YAZ_CHECK(compare2(ct, "@attr 1=a=b abc", "a=b", 114));
+    YAZ_CHECK(compare2(ct, "@attr \"1=a\tb\" abc", "a\tb", 114));
 
     cql_transform_define_pattern(ct, "index.title", "1=4");
     YAZ_CHECK(compare(ct, "@attr 1=4 abc", "title=abc"));

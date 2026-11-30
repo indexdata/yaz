@@ -103,6 +103,19 @@ static const char *lookup_relation_index_from_attr(Z_AttributeList *attributes)
     return "=";
 }
 
+/* A string use attribute is part of the query, not of the configuration.
+   It is only used as CQL index if it is a plain name: not empty and without
+   white space and CQL syntax characters */
+static int is_index_name(const char *s)
+{
+    if (!*s)
+        return 0;
+    for (; *s; s++)
+        if ((unsigned char) *s <= ' ' || strchr("()=<>/\"\\", *s))
+            return 0;
+    return 1;
+}
+
 static int rpn2cql_attr(cql_transform_t ct,
                         Z_AttributeList *attributes, WRBUF w)
 {
@@ -121,6 +134,12 @@ static int rpn2cql_attr(cql_transform_t ct,
             wrbuf_rewind(w);
             if (use_attribute != -1)
                 wrbuf_printf(w, ODR_INT_PRINTF, use_attribute);
+            return YAZ_BIB1_UNSUPP_USE_ATTRIBUTE;
+        }
+        if (!is_index_name(index))
+        {
+            wrbuf_rewind(w);
+            wrbuf_puts(w, index);
             return YAZ_BIB1_UNSUPP_USE_ATTRIBUTE;
         }
     }
