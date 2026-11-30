@@ -91,6 +91,13 @@ struct ccl_rpn_node *ccl_remove_stop_r(ccl_stop_words_t csw,
     case CCL_RPN_PROX:
         left = ccl_remove_stop_r(csw, bibset, p->u.p[0]);
         right = ccl_remove_stop_r(csw, bibset, p->u.p[1]);
+        if (!left && p->kind == CCL_RPN_NOT)
+        {
+            /* NOT is not symmetric: with nothing left to exclude from,
+               the excluded operand must not become the query */
+            ccl_rpn_delete(right);
+            right = 0;
+        }
         /* a child may have been deleted or replaced by its own child */
         p->u.p[0] = left;
         p->u.p[1] = right;

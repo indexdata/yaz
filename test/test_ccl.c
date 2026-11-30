@@ -1145,6 +1145,53 @@ static void tst_long_term(void)
     wrbuf_destroy(result);
 }
 
+static void tst_stop_words_not(void)
+{
+    /* query, result after stop word removal (0 if nothing remains) */
+    const char *tests[][2] = {
+        { "the and cat", "@attr 1=4 cat " },
+        { "cat or the", "@attr 1=4 cat " },
+        { "cat not the", "@attr 1=4 cat " },
+        { "cat not dog", "@not @attr 1=4 cat @attr 1=4 dog " },
+        /* the excluded operand must not become the query */
+        { "the not cat", 0 },
+        { "(the or of) not cat", 0 },
+        { "dog and (the not cat)", "@attr 1=4 dog " },
+        { "the", 0 }
+    };
+    CCL_bibset bibset = ccl_qual_mk();
+    ccl_stop_words_t csw = ccl_stop_words_create();
+    size_t i;
+
+    ccl_qual_fitem(bibset, "u=4", "term");
+    ccl_qual_fitem(bibset, "the of a", "@stop.*");
+    for (i = 0; i < sizeof(tests) / sizeof(*tests); i++)
+    {
+        int error, pos;
+        struct ccl_rpn_node *rpn = ccl_find_str(bibset, tests[i][0],
+                                                &error, &pos);
+        WRBUF w = wrbuf_alloc();
+
+        YAZ_CHECK(rpn);
+        if (rpn)
+            ccl_stop_words_tree(csw, bibset, &rpn);
+        if (rpn)
+            ccl_pquery(w, rpn);
+        if (tests[i][1])
+        {
+            YAZ_CHECK(rpn && !strcmp(wrbuf_cstr(w), tests[i][1]));
+        }
+        else
+        {
+            YAZ_CHECK(!rpn);
+        }
+        ccl_rpn_delete(rpn);
+        wrbuf_destroy(w);
+    }
+    ccl_stop_words_destroy(csw);
+    ccl_qual_rm(&bibset);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -1165,6 +1212,7 @@ int main(int argc, char **argv)
     tst_field_or();
     tst_stop_words1();
     tst_stop_words_compact();
+    tst_stop_words_not();
     YAZ_CHECK_TERM;
 }
 /*
