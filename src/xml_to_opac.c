@@ -304,9 +304,13 @@ int yaz_xml_to_opac(yaz_marc_t mt, const char *buf_in, size_t size_in,
     int r = 0;
     if (doc)
     {
+        /* cd belongs to the caller; do not leave it in mt */
+        yaz_iconv_t mt_cd = yaz_marc_get_iconv(mt);
+
         yaz_marc_iconv(mt, cd);
         r = yaz_xml_to_opac_ptr(mt, xmlDocGetRootElement(doc), dst, nmem,
                                 syntax);
+        yaz_marc_iconv(mt, mt_cd);
         xmlFreeDoc(doc);
     }
     return r;

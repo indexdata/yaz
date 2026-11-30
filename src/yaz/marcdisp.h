@@ -476,11 +476,14 @@ YAZ_EXPORT void yaz_opac_decode_wrbuf2(yaz_marc_t mt, Z_OPACRecord *r,
     \param buf_in XML buffer
     \param size_in size of XML buffer
     \param dst Z39.50 OPAC result - allocated by NMEM on marc handle
-    \param cd iconv handle for the OPAC content (not ISO2709 part)
+    \param cd iconv handle for the ISO2709 part (OPAC content is not converted)
     \param nmem memory for OPACRecord (if NULL, mt NMEM memory is used)
     \param syntax OID for embedded MARC (if NULL, USMARC is used)
     \retval 1 conversion OK
     \retval 0 conversion NOT OK
+
+    The supplied handle (cd) is only used during the call. The iconv handle
+    of yaz_marc_t is left unchanged.
     \*/
 YAZ_EXPORT int yaz_xml_to_opac(yaz_marc_t mt,
                                const char *buf_in, size_t size_in,
