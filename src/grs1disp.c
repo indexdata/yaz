@@ -17,12 +17,23 @@
 #include <yaz/proto.h>
 #include <yaz/oid_db.h>
 
+/* The nesting level is chosen by the peer. Keep the indentation bounded,
+   like odr_prname does, so that it cannot dominate the output. */
+static void display_indent(WRBUF w, int level)
+{
+    if (level < 16)
+        wrbuf_printf(w, "%*s", level * 4, "");
+    else
+        wrbuf_printf(w, "level=%-7d%*s", level, 4 * (level % 8), "");
+}
+
 static void display_variant(WRBUF w, Z_Variant *v, int level)
 {
     for (int i = 0; i < v->num_triples; i++)
     {
-        wrbuf_printf(w, "%*sclass=" ODR_INT_PRINTF ",type=" ODR_INT_PRINTF,
-                     level * 4, "", *v->triples[i]->zclass,
+        display_indent(w, level);
+        wrbuf_printf(w, "class=" ODR_INT_PRINTF ",type=" ODR_INT_PRINTF,
+                     *v->triples[i]->zclass,
                      *v->triples[i]->type);
         if (v->triples[i]->which == Z_Triple_internationalString)
             wrbuf_printf(w, ",value=%s\n",
@@ -40,7 +51,7 @@ static void display_grs1(WRBUF w, Z_GenericRecord *r, int level)
     }
     for (int i = 0; i < r->num_elements; i++)
     {
-        wrbuf_printf(w, "%*s", level * 4, "");
+        display_indent(w, level);
         Z_TaggedElement *t = r->elements[i];
         wrbuf_printf(w, "(");
         if (t->tagType)
@@ -104,10 +115,12 @@ static void display_grs1(WRBUF w, Z_GenericRecord *r, int level)
             display_variant(w, t->appliedVariant, level+1);
         if (t->metaData && t->metaData->supportedVariants)
         {
-            wrbuf_printf(w, "%*s---- variant list\n", (level+1)*4, "");
+            display_indent(w, level+1);
+            wrbuf_printf(w, "---- variant list\n");
             for (int c = 0; c < t->metaData->num_supportedVariants; c++)
             {
-                wrbuf_printf(w, "%*svariant #%d\n", (level+1)*4, "", c);
+                display_indent(w, level+1);
+                wrbuf_printf(w, "variant #%d\n", c);
                 display_variant(w, t->metaData->supportedVariants[c], level+2);
             }
         }
