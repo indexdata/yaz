@@ -87,11 +87,11 @@ static int odr_sequence_x (ODR o, Odr_fun type, void *p, int *num)
             while (odr_sequence_more(o))
             {
                 /* outgrown array? */
-                if (*num * (int) sizeof(void*) >= size)
+                if (*num >= size)
                 {
                     /* double the buffer size */
                     tmp = (char **)odr_malloc(o, sizeof(void*) *
-                                              (size += size ? size : 128));
+                                              (size += size ? size : 4));
                     if (*num)
                     {
                         memcpy(tmp, *pp, *num * sizeof(void*));
