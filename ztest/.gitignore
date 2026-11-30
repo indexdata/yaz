@@ -1,4 +1,5 @@
 yaz-ztest
 gfs-example
 test_xml_fetch
+test_result_sets
 *.trs

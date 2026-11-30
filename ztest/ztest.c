@@ -47,6 +47,12 @@ struct delay {
     double d2;
 };
 
+/* A client chooses result set names, database names and how many result
+   sets it creates. Limit what a session keeps on its behalf. */
+#define MAX_RESULT_SETS 100
+#define MAX_SETNAME_LEN 200
+#define MAX_DBNAME_LEN 1000
+
 struct result_set {
     char *name;
     char *db;
@@ -76,18 +82,31 @@ static struct result_set *get_set(struct session_handle *sh, const char *name)
     return 0;
 }
 
+/* removes the set that *setp refers to */
+static void remove_set(struct result_set **setp)
+{
+    struct result_set *set = *setp;
+    *setp = set->next;
+    xfree(set->name);
+    xfree(set->db);
+    xfree(set);
+}
+
 static void remove_sets(struct session_handle *sh)
 {
-    struct result_set *set = sh->result_sets;
-    while (set)
-    {
-        struct result_set *set_next = set->next;
-        xfree(set->name);
-        xfree(set->db);
-        xfree(set);
-        set = set_next;
-    }
-    sh->result_sets = 0;
+    while (sh->result_sets)
+        remove_set(&sh->result_sets);
+}
+
+/* makes room for a new set by removing the oldest ones (last in list) */
+static void limit_sets(struct session_handle *sh)
+{
+    struct result_set **setp = &sh->result_sets;
+    int i;
+    for (i = 1; *setp && i < MAX_RESULT_SETS; i++)
+        setp = &(*setp)->next;
+    while (*setp)
+        remove_set(setp);
 }
 
 /** \brief use term value as hit count
@@ -352,6 +371,16 @@ int ztest_search(void *handle, bend_search_rr *rr)
     }
 
     db = rr->basenames[0];
+    if (strlen(db) > MAX_DBNAME_LEN)
+    {
+        rr->errcode = YAZ_BIB1_DATABASE_UNAVAILABLE;
+        return 0;
+    }
+    if (strlen(rr->setname) > MAX_SETNAME_LEN)
+    {
+        rr->errcode = YAZ_BIB1_ILLEGAL_RESULT_SET_NAME;
+        return 0;
+    }
 
     /* Allow Default, db.* and Slow */
     if (strcmp_prefix(db, "Default"))
@@ -381,6 +410,7 @@ int ztest_search(void *handle, bend_search_rr *rr)
     }
     else
     {
+        limit_sets(sh);
         new_set = xmalloc(sizeof(*new_set));
         new_set->next = sh->result_sets;
         sh->result_sets = new_set;
@@ -810,10 +840,28 @@ int ztest_esrequest(void *handle, bend_esrequest_rr *rr)
 /* result set delete */
 int ztest_delete(void *handle, bend_delete_rr *rr)
 {
-    if (rr->num_setnames == 1 && !strcmp(rr->setnames[0], "1"))
-        rr->delete_status = Z_DeleteStatus_success;
-    else
-        rr->delete_status = Z_DeleteStatus_resultSetDidNotExist;
+    struct session_handle *sh = (struct session_handle*) handle;
+    int i;
+
+    rr->delete_status = Z_DeleteStatus_success;
+    if (rr->function == Z_DeleteResultSetRequest_all)
+    {
+        remove_sets(sh);
+        return 0;
+    }
+    for (i = 0; i < rr->num_setnames; i++)
+    {
+        struct result_set **setp = &sh->result_sets;
+        while (*setp && strcmp(rr->setnames[i], (*setp)->name))
+            setp = &(*setp)->next;
+        if (*setp)
+            remove_set(setp);
+        else
+        {
+            rr->statuses[i] = Z_DeleteStatus_resultSetDidNotExist;
+            rr->delete_status = Z_DeleteStatus_resultSetDidNotExist;
+        }
+    }
     return 0;
 }
 
