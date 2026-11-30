@@ -239,6 +239,9 @@ static int emit_term(solr_transform_t ct, WRBUF w, Z_Term *term, Odr_int trunc)
         return YAZ_BIB1_TERM_TYPE_UNSUPP;
     }
 
+    /* result is a C string; it cannot hold a term with NUL */
+    if (lterm && memchr(sterm, '\0', lterm))
+        return YAZ_BIB1_MALFORMED_SEARCH_TERM;
     if (sterm)
     {
         size_t i;
@@ -347,7 +350,8 @@ static int rpn2solr_simple(solr_transform_t ct,
          wrbuf_puts(w, " TO ");
          if (apt2)
          {
-             emit_term(ct, w, apt2->term, 0);
+             if (ret == 0)
+                 ret = emit_term(ct, w, apt2->term, 0);
              if (!relation2 || !strcmp(relation2, "<=") ||
                  !strcmp(relation2, "le"))
                  wrbuf_puts(w, "]");

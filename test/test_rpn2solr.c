@@ -124,6 +124,10 @@ static void tst1(void)
     YAZ_CHECK(compare(ct, "@attr 1=date @attr 2=2 1980", "date:[* TO 1980]"));
     YAZ_CHECK(compare(ct, "@and @attr 1=date @attr 2=2 234 @attr 1=date @attr 2=4 1990", "date:[1990 TO 234]"));
 
+    /* NUL in term cannot be represented in Solr query */
+    YAZ_CHECK(compare(ct, "\"a b\\x00\"", 0));
+    YAZ_CHECK(compare(ct, "@and @attr 1=date @attr 2=2 23\\x004 @attr 1=date @attr 2=4 1990", 0));
+
     solr_transform_close(ct);
 }
 
