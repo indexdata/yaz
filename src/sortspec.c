@@ -402,6 +402,7 @@ int yaz_solr_sortkeys_to_sort_spec(const char *solr_sortkeys, WRBUF w)
     char **sortspec;
     int num_sortspec = 0;
     NMEM nmem = nmem_create();
+    int ret = 0;
 
     if (solr_sortkeys)
         nmem_strsplit(nmem, ",", solr_sortkeys, &sortspec, &num_sortspec);
@@ -414,14 +415,20 @@ int yaz_solr_sortkeys_to_sort_spec(const char *solr_sortkeys, WRBUF w)
         nmem_strsplitx(nmem, " ", sortspec[i], &arg, &num_arg, 0);
 
         if (num_arg != 2)
-            return -1;
+        {
+            ret = -1;
+            break;
+        }
 
         if (!yaz_matchstr(arg[1], "asc"))
                 order = 'a';
         else if (!yaz_matchstr(arg[1], "desc"))
             order = 'd';
         else
-            return -1;
+        {
+            ret = -1;
+            break;
+        }
 
         if (i)
             wrbuf_puts(w, " ");
@@ -433,7 +440,7 @@ int yaz_solr_sortkeys_to_sort_spec(const char *solr_sortkeys, WRBUF w)
         wrbuf_puts(w, case_sensitive ? "s" : "i");
     }
     nmem_destroy(nmem);
-    return 0;
+    return ret;
 }
 
 
