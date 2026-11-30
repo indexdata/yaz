@@ -13,6 +13,7 @@
 #include <yaz/log.h>
 #include <yaz/charneg.h>
 #include <yaz/proto.h>
+#include <yaz/charneg.h>
 #include "test_odrcodec.h"
 
 #include <yaz/test.h>
@@ -924,6 +925,32 @@ static void tst_external_nested(void)
     odr_destroy(decode);
 }
 
+/* proposed character sets that have no name are not returned */
+static void tst_charneg_proposal_unnamed(void)
+{
+    ODR odr = odr_createmem(ODR_ENCODE);
+    const char *names[] = { "iso-8859-1", "UTF-8", "UCS-2" };
+    Z_External *ext = yaz_set_proposal_charneg(odr, names, 3, 0, 0, 1);
+    Z_OriginProposal *pro = ext->u.charNeg3->u.proposal;
+    char **charsets = 0;
+    int num_charsets = -1;
+
+    /* private, previously agreed upon */
+    pro->proposedCharSets[0]->u.zprivate->which =
+        Z_PrivateCharacterSet_previouslyAgreedUpon;
+    pro->proposedCharSets[0]->u.zprivate->u.previouslyAgreedUpon =
+        odr_nullval();
+    /* ISO 10646 with unknown encoding level */
+    pro->proposedCharSets[2]->u.iso10646->encodingLevel[5] = 9;
+
+    yaz_get_proposal_charneg(odr_getmem(odr), ext->u.charNeg3,
+                             &charsets, &num_charsets, 0, 0, 0);
+    YAZ_CHECK_EQ(num_charsets, 1);
+    YAZ_CHECK(num_charsets == 1 && charsets && charsets[0] &&
+              !strcmp(charsets[0], "UTF-8"));
+    odr_destroy(odr);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -939,6 +966,7 @@ int main(int argc, char **argv)
     tst_oid_arc_range();
     tst_odr_setprint_log();
     tst_constructed_string();
+    tst_charneg_proposal_unnamed();
     YAZ_CHECK_TERM;
 }
 
