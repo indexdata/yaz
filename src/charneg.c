@@ -55,7 +55,7 @@ static int get_form(const char *charset)
 
 static char *set_form(Odr_oid *encoding)
 {
-    static char *charset = 0;
+    char *charset = 0;
     if ( oid_oidlen(encoding) != 6)
         return 0;
     if (encoding[5] == 2)
@@ -333,14 +333,16 @@ void yaz_get_proposal_charneg(NMEM mem, Z_CharSetandLanguageNegotiation *p,
     {
         if (pro->num_proposedCharSets)
         {
-            *num_charsets = pro->num_proposedCharSets;
+            /* only those that have a name: a character set may also be
+               proposed by other means (ISO 2022, private by OID, ..) */
+            *num_charsets = 0;
 
             (*charsets) = (char **)
                 nmem_malloc(mem, pro->num_proposedCharSets * sizeof(char *));
 
             for (int i = 0; i < pro->num_proposedCharSets; i++)
             {
-                (*charsets)[i] = 0;
+                char *charset = 0;
 
                 if (pro->proposedCharSets[i]->which ==
                     Z_OriginProposal_0_private &&
@@ -352,19 +354,21 @@ void yaz_get_proposal_charneg(NMEM mem, Z_CharSetandLanguageNegotiation *p,
 
                     if (pext->which == Z_External_octet)
                     {
-                        (*charsets)[i] = (char *)
+                        charset = (char *)
                             nmem_malloc(mem, (1+pext->u.octet_aligned->len) *
                                         sizeof(char));
 
-                        memcpy((*charsets)[i], pext->u.octet_aligned->buf,
+                        memcpy(charset, pext->u.octet_aligned->buf,
                                pext->u.octet_aligned->len);
-                        (*charsets)[i][pext->u.octet_aligned->len] = 0;
+                        charset[pext->u.octet_aligned->len] = 0;
                     }
                 }
                 else if (pro->proposedCharSets[i]->which ==
                          Z_OriginProposal_0_iso10646)
-                    (*charsets)[i] = set_form(
+                    charset = set_form(
                         pro->proposedCharSets[i]->u.iso10646->encodingLevel);
+                if (charset)
+                    (*charsets)[(*num_charsets)++] = charset;
             }
         }
         else
