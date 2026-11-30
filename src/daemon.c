@@ -141,7 +141,7 @@ static void keepalive(void (*work)(void *data), void *data)
         child_pid = p;
 
         /* wait for child to finish and check status */
-        while ((p1 = waitpid(p, &status, 0) == (pid_t ) (-1)) && errno == EINTR)
+        while ((p1 = waitpid(p, &status, 0)) == (pid_t) (-1) && errno == EINTR)
             ;
 
         if (p1 == (pid_t) (-1))

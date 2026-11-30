@@ -20,6 +20,8 @@
 #if HAVE_PWD_H
 #include <sys/types.h>
 #include <pwd.h>
+#include <unistd.h>
+#include <sys/resource.h>
 #endif
 
 static jmp_buf exit_env;
@@ -29,10 +31,20 @@ static int fail_at;
 static int work_calls;
 
 #if HAVE_PWD_H
+static int restarts;
+
 static void daemon_test_exit(int status)
 {
     exit_status = status;
     longjmp(exit_env, 1);
+}
+
+/* The keepalive supervisor pauses before it starts its worker again. */
+static unsigned int daemon_test_sleep(unsigned int seconds)
+{
+    YAZ_CHECK_EQ(seconds, 1);
+    restarts++;
+    return 0;
 }
 #endif
 
@@ -99,8 +111,12 @@ static int daemon_test_setuid(uid_t user)
 #undef HAVE_CONFIG_H
 #define HAVE_CONFIG_H 0
 #define exit daemon_test_exit
+#if HAVE_PWD_H
+#define sleep daemon_test_sleep
+#endif
 #include "../src/daemon.c"
 #undef exit
+#undef sleep
 
 static void work(void *data)
 {
@@ -126,6 +142,36 @@ static void check_run(const char *user, unsigned int flags, int failure,
     YAZ_CHECK_EQ(exit_status, expected_exit);
 }
 
+#if HAVE_PWD_H
+/* Runs in a child of the keepalive supervisor. It must not return, as that
+   would take the redirected exit back into the test. */
+static void keepalive_work(void *data)
+{
+    if (restarts == 0)
+    {
+        struct rlimit no_core = { 0, 0 };
+        setrlimit(RLIMIT_CORE, &no_core);
+        abort();
+    }
+    _exit(0);
+}
+
+/* A worker that dies of a signal is started again; one that exits is not. */
+static void check_keepalive(void)
+{
+    restarts = 0;
+    exit_status = -1;
+    if (!setjmp(exit_env))
+    {
+        int ret = yaz_daemon("test_daemon", YAZ_DAEMON_KEEPALIVE,
+                             keepalive_work, 0, 0, 0);
+        YAZ_CHECK_EQ(ret, 0);
+    }
+    YAZ_CHECK_EQ(exit_status, -1);
+    YAZ_CHECK_EQ(restarts, 1);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -144,6 +190,9 @@ int main(int argc, char **argv)
     check_run("service", 0, 4, 4, 0, 1);
 #else
     check_run("service", 0, 0, 0, 0, 1);
+#endif
+#if HAVE_PWD_H
+    check_keepalive();
 #endif
     YAZ_CHECK_TERM;
 }
