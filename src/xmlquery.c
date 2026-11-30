@@ -55,6 +55,12 @@ static int check_diagnostic(const xmlNode *ptr, ODR odr,
             return 1;
         }
         *error_code = atoi(code_str);
+        if (*error_code <= 0)
+        {   /* a diagnostic is always an error; 0 would be taken as success */
+            *error_code = 1;
+            *addinfo = "bad @code for diagnostic element";
+            return 1;
+        }
         if (addinfo_str)
             *addinfo = odr_strdup(odr, addinfo_str);
         return 1;
