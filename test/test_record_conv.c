@@ -616,6 +616,27 @@ static void tst_convert4(void)
                               0 /* iconv */, nmem, 0);
     YAZ_CHECK(ret);
     YAZ_CHECK(opac);
+    {
+        /* iconv handle of mt must be left as it was, so that cd can be
+           closed after the call */
+        yaz_iconv_t mt_cd = yaz_iconv_open("ISO-8859-1", "UTF-8");
+        yaz_iconv_t cd = yaz_iconv_open("ISO-8859-1", "UTF-8");
+
+        yaz_marc_iconv(mt, mt_cd);
+        opac = 0;
+        ret = yaz_xml_to_opac(mt, opacxml_rec, strlen(opacxml_rec),
+                              &opac, cd, nmem, 0);
+        YAZ_CHECK(ret);
+        YAZ_CHECK(opac);
+        YAZ_CHECK(yaz_marc_get_iconv(mt) == mt_cd);
+
+        /* not an OPAC record */
+        ret = yaz_xml_to_opac(mt, "<record/>", 9, &opac, cd, nmem, 0);
+        YAZ_CHECK(ret == 0);
+        YAZ_CHECK(yaz_marc_get_iconv(mt) == mt_cd);
+        yaz_iconv_close(cd);
+        yaz_iconv_close(mt_cd);
+    }
     yaz_marc_destroy(mt);
     nmem_destroy(nmem);
 }
