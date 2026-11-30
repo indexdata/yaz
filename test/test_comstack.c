@@ -459,6 +459,16 @@ static void tst_http_response(void)
         YAZ_CHECK_EQ(cs_complete_auto(http_buf, 40), 40);
         YAZ_CHECK_EQ(cs_complete_auto(http_buf, 41), 40);
     }
+    {
+        /* status line ends before a full status code; buffer has no slack */
+        char *http_buf = (char *) xmalloc(11);
+
+        memcpy(http_buf, "HTTP/1.1 \n", 10);
+        YAZ_CHECK_EQ(cs_complete_auto(http_buf, 10), 0);
+        memcpy(http_buf, "HTTP/1.1 2\n", 11);
+        YAZ_CHECK_EQ(cs_complete_auto(http_buf, 11), 0);
+        xfree(http_buf);
+    }
 }
 
 /** \brief COMSTACK synopsis from manual, doc/comstack.xml */
