@@ -113,12 +113,25 @@ void yaz_url_set_cert_fname(yaz_url_t p, const char *fname)
         p->cert_fname = xstrdup(fname);
 }
 
+/* The target of connect:[user:password@]proxy,target; cs_parse_host splits
+   the address in the same way. Otherwise the URI itself. */
+static const char *connect_target(const char *uri)
+{
+    if (!strncmp(uri, "connect:", 8))
+    {
+        const char *cp = strchr(uri + 8, ',');
+        if (cp)
+            return cp + 1;
+    }
+    return uri;
+}
+
 static void extract_user_pass(NMEM nmem,
                               const char *uri,
                               char **uri_lean, char **http_user,
                               char **http_pass)
 {
-    const char *cp1 = strchr(uri, '/');
+    const char *cp1 = strchr(connect_target(uri), '/');
     *uri_lean = 0;
     *http_user = 0;
     *http_pass = 0;
@@ -151,6 +164,26 @@ static void extract_user_pass(NMEM nmem,
         *uri_lean = nmem_strdup(nmem, uri);
 }
 
+/* The credentials in connect:user:password@proxy,target are for the CONNECT
+   proxy. cs_create_host2 takes them from the address, up to the first '@' of
+   the proxy part. Nothing else needs them, and no diagnostic may show them,
+   also not when the target is missing. */
+static const char *strip_proxy_auth(NMEM nmem, const char *uri)
+{
+    if (!strncmp(uri, "connect:", 8))
+    {
+        const char *cp = uri + 8 + strcspn(uri + 8, "@,");
+        if (*cp == '@')
+        {
+            char *res = nmem_malloc(nmem, strlen(uri) + 1);
+            memcpy(res, uri, 8);
+            strcpy(res + 8, cp + 1);
+            return res;
+        }
+    }
+    return uri;
+}
+
 const char *yaz_url_get_error(yaz_url_t p)
 {
     return wrbuf_cstr(p->w_error);
@@ -178,6 +211,7 @@ Z_HTTP_Response *yaz_url_exec(yaz_url_t p, const char *uri,
     Z_HTTP_Response *res;
     int number_of_redirects = 0;
     char *uri_lean, *http_user, *http_pass;
+    const char *uri_conn; /* uri with the credentials for a CONNECT proxy */
     int has_credentials =
         z_HTTP_header_lookup(user_headers, "Authorization") != 0
         || z_HTTP_header_lookup(user_headers, "Cookie") != 0;
@@ -189,7 +223,8 @@ Z_HTTP_Response *yaz_url_exec(yaz_url_t p, const char *uri,
        arena resets. Validate destinations against the credential-free URI. */
     ODR uri_odr = odr_createmem(ODR_ENCODE);
     extract_user_pass(uri_odr->mem, uri, &uri_lean, &http_user, &http_pass);
-    uri = uri_lean;
+    uri_conn = uri_lean;
+    uri = strip_proxy_auth(uri_odr->mem, uri_conn);
     /* Even failures before transport creation must use the stripped URI. */
     if (buf && len > INT_MAX)
     {
@@ -209,7 +244,7 @@ Z_HTTP_Response *yaz_url_exec(yaz_url_t p, const char *uri,
         int cs_flags = p->check_cert ? CS_FLAGS_CHECK_CERT : 0;
 
         res = 0;
-        conn = cs_create_host2(uri, cs_flags, &add, p->proxy, &proxy_mode);
+        conn = cs_create_host2(uri_conn, cs_flags, &add, p->proxy, &proxy_mode);
         if (!conn)
         {
             wrbuf_printf(p->w_error, "Can not resolve URL %s", uri);
@@ -377,7 +412,8 @@ Z_HTTP_Response *yaz_url_exec(yaz_url_t p, const char *uri,
         {
             int host_change = 0;
             int same_origin = 0;
-            const char *nlocation = yaz_check_http_redirect(p->odr_in, uri,
+            const char *nlocation = yaz_check_http_redirect(p->odr_in,
+                                                           uri_conn,
                                                            location,
                                                            &host_change,
                                                            &same_origin);
@@ -396,7 +432,8 @@ Z_HTTP_Response *yaz_url_exec(yaz_url_t p, const char *uri,
             }
 
             odr_reset(p->odr_out);
-            uri = odr_strdup(uri_odr, nlocation);
+            uri_conn = odr_strdup(uri_odr, nlocation);
+            uri = strip_proxy_auth(uri_odr->mem, uri_conn);
         }
         else
             break;

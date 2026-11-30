@@ -188,6 +188,8 @@ static void tst_redirects(void)
                    0, 0, 0, "Cross-origin authenticated redirect refused", 0);
     check_redirect("connect:proxy:8080,https://example.org:443/sru", "HTTPS://example.org/Next", 0, 0,
                    0, 0, 1, "connect:proxy:8080,https://example.org:443/Next", 0);
+    check_redirect("connect:user:pass@proxy:8080,http://example.org:80/sru", "/next", 0, 0,
+                   0, 0, 1, "connect:user:pass@proxy:8080,http://example.org:80/next", 0);
 }
 
 static void tst_invalid_requests(void)
@@ -226,6 +228,11 @@ static void tst_credential_errors(void)
 {
     const char *uris[] = {
         "http://private-user:private-pass@example.org/path",
+        "https://private-user:private-pass@example.org/path",
+        /* credentials for the CONNECT proxy, which may include '/' */
+        "connect:private-user:private-pass@proxy.example:8080,"
+        "http://private-user:private-pass@example.org/path",
+        "connect:private-user:private-pass/@proxy.example:8080,"
         "https://private-user:private-pass@example.org/path"
     };
     const char *errors[] = {
@@ -259,6 +266,10 @@ static void tst_credential_errors(void)
             YAZ_CHECK(strstr(wrbuf_cstr(warnings), "private-user") == 0);
             YAZ_CHECK(strstr(wrbuf_cstr(warnings), "private-pass") == 0);
             YAZ_CHECK_EQ(connections, mode == 0 ? 0 : 1);
+            /* The transport still needs the credentials for the proxy. */
+            if (mode && !strncmp(uris[i], "connect:", 8))
+                YAZ_CHECK(strstr(destinations[0],
+                                 "connect:private-user:private-pass"));
             if (mode == 4)
             {
                 /* Redacting diagnostics must not remove request credentials. */
