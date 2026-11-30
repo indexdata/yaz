@@ -100,6 +100,8 @@ static void parse_field(yaz_marc_t mt, struct json_node *p,
 
 int yaz_marc_read_json_node(yaz_marc_t mt, struct json_node *n)
 {
+    yaz_marc_reset(mt);
+
     if (n && n->type == json_node_object)
     {
         int indicator_length;

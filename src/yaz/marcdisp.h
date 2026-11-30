@@ -495,6 +495,9 @@ struct json_node;
     \retval 0 object processed
     \retval -1 NULL node or non-object root
 
+    Any record already held by the handle is discarded first, as for
+    the other readers.
+
     Empty field and subfield objects are ignored. Empty subfield arrays
     add no subfields; valid neighboring entries are still processed.
 */
