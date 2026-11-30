@@ -19,6 +19,14 @@ static const char *auth_user;
 static char connection[20];
 static const char *peer_address;
 
+static char dirs[2][FILENAME_MAX+1];
+
+static void check_dir(int n)
+{
+    char cwd[FILENAME_MAX+1];
+    YAZ_CHECK(getcwd(cwd, FILENAME_MAX) && !strcmp(cwd, dirs[n]));
+}
+
 static int search_a(void *handle, bend_search_rr *rr)
 {
     YAZ_CHECK(handle == (use_handle ? &servers[0] : 0));
@@ -41,6 +49,7 @@ static bend_initresult *init(bend_initrequest *rr)
 {
     static bend_initresult result;
     int n = statserv_getcontrol() == &servers[1].cb;
+    check_dir(n);
     inits[n]++;
     YAZ_CHECK(rr->peer_name && !strcmp(rr->peer_name, peer_address ?
                                        peer_address : "unknown"));
@@ -55,6 +64,7 @@ static void close_backend(void *handle)
     int n = handle == &servers[1];
     YAZ_CHECK(handle != 0);
     YAZ_CHECK(statserv_getcontrol() == &servers[n].cb);
+    check_dir(n); /* closed in its own directory, not that of the next host */
     closes[n]++;
 }
 
@@ -262,6 +272,14 @@ static void tst_switch(int nonnull)
     }
     servers[0].host = "a.example";
     servers[1].host = "b.example";
+    servers[0].directory = ".";
+    servers[1].directory = "..";
+    for (int i = 0; i < 2; i++)
+    {
+        gfs_server_chdir(&servers[i]);
+        YAZ_CHECK(getcwd(dirs[i], FILENAME_MAX) != 0);
+    }
+    YAZ_CHECK(strcmp(dirs[0], dirs[1]));
     servers[0].next = &servers[1];
     gfs_server_list = servers;
     strcpy(control_block.xml_config, "in-memory");
