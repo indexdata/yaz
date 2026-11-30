@@ -125,6 +125,12 @@ static void tst(void)
     YAZ_CHECK(tst_query("\\\"", "\"\\\"\""));
     YAZ_CHECK(tst_query("\\x" , "\"x\""));
 
+    /* quote that is not escaped in CQL; backslash at end of term */
+    YAZ_CHECK(tst_query("a\"b", "\"a\\\"b\""));
+    YAZ_CHECK(tst_query("title = a\"\\)\\ or\\ x\\=y",
+                        "title=\"a\\\") or x=y\""));
+    YAZ_CHECK(tst_query("a\\", "\"a\\\\\""));
+
     YAZ_CHECK(tst_query("\\*", "\"*\""));
     YAZ_CHECK(tst_query("\"\\*\"", "\"*\""));
     YAZ_CHECK(tst_query("\\#", "\"#\""));
@@ -135,6 +141,14 @@ static void tst(void)
                         "(title=\"x\") or (author=\"y\")"));
     YAZ_CHECK(tst_query("title=x or author=y and date=z",
                         "((title=\"x\") or (author=\"y\")) and (date=\"z\")"));
+
+    /* index that is not a single CCL token */
+    YAZ_CHECK(tst_query("x\" = \"a) or title=b or title=c\"", 0));
+    YAZ_CHECK(tst_query("\"title=a) or (title\" = x", 0));
+    YAZ_CHECK(tst_query("\"a b\" = x", 0));
+    YAZ_CHECK(tst_query("a\\=b = x", 0));
+    YAZ_CHECK(tst_query("a,b = x", 0));
+    YAZ_CHECK(tst_query("a%b = x", 0));
 
     YAZ_CHECK(tst_query("title all \"\"", "title=\"\""));
 
