@@ -53,6 +53,13 @@ struct delay {
 #define MAX_SETNAME_LEN 200
 #define MAX_DBNAME_LEN 1000
 
+/* The number of facets, the number of terms for each of them and the
+   facet name that every generated term starts with are all chosen by the
+   client. Bound them, like ztest_scan bounds the number of entries. */
+#define MAX_FACETS 100
+#define MAX_FACET_TERMS 100
+#define MAX_FACET_NAME 40
+
 struct result_set {
     char *name;
     char *db;
@@ -271,12 +278,18 @@ static void do_delay(const struct delay *delayp)
 static void addterms(ODR odr, Z_FacetField *facet_field, const char *facet_name)
 {
     int freq = 100;
-    size_t length = strlen(facet_name) + 10;
-    char *key = odr_malloc(odr, length);
-    key[0] = '\0';
+    char key[MAX_FACET_NAME + 20];
+    size_t length = strlen(facet_name);
+    if (length > MAX_FACET_NAME)
+    {   /* truncate, but not in the middle of a UTF-8 sequence */
+        length = MAX_FACET_NAME;
+        while (length > 0 && (facet_name[length] & 0xc0) == 0x80)
+            length--;
+    }
     for (int index = 0; index < facet_field->num_terms; index++)
     {
-        yaz_snprintf(key, length, "%s%d", facet_name, index);
+        yaz_snprintf(key, sizeof key, "%.*s%d", (int) length, facet_name,
+                     index);
         yaz_log(YLOG_DEBUG, "facet add term %s %d %s", facet_name, index, key);
 
         Z_FacetTerm *facet_term = facet_term_create_cstr(odr, key, freq);
@@ -289,7 +302,8 @@ Z_OtherInformation *build_facet_response(ODR odr, Z_FacetList *facet_list) {
     int index, new_index = 0;
     Z_FacetList *new_list = facet_list_create(odr, facet_list->num);
 
-    for (index = 0; index < facet_list->num; index++) {
+    for (index = 0; index < facet_list->num && new_index < MAX_FACETS;
+         index++) {
         struct yaz_facet_attr attrvalues;
         yaz_facet_attr_init(&attrvalues);
         attrvalues.limit = 10;
@@ -302,6 +316,8 @@ Z_OtherInformation *build_facet_response(ODR odr, Z_FacetList *facet_list) {
                 attrvalues.sortorder);
         if (attrvalues.errstring)
             yaz_log(YLOG_LOG, "Error parsing attributes: %s", attrvalues.errstring);
+        if (attrvalues.limit > MAX_FACET_TERMS)
+            attrvalues.limit = MAX_FACET_TERMS;
         if (attrvalues.limit > 0 && attrvalues.useattr) {
             new_list->elements[new_index] = facet_field_create(odr, facet_list->elements[index]->attributes, attrvalues.limit);
             addterms(odr, new_list->elements[new_index], attrvalues.useattr);
