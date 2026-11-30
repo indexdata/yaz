@@ -298,6 +298,42 @@ static int type7_field(const char *field, int relation,
     return ret;
 }
 
+/* keys that a conversion cannot express must make it fail; if they are
+   left out, type-7 is left with a plain search term in the query */
+static void tst_unsupported(void)
+{
+    ODR odr = odr_createmem(ODR_ENCODE);
+    WRBUF w = wrbuf_alloc();
+    int i;
+
+    for (i = 0; i < 2; i++)
+    {
+        Z_SortKeySpecList *spec = yaz_sort_spec(odr, "title a");
+
+        YAZ_CHECK(spec != 0);
+        if (!spec)
+            break;
+        if (i == 0)
+            *spec->specs[0]->sortRelation = Z_SortKeySpec_ascendingByFrequency;
+        else
+            spec->specs[0]->sortElement->u.generic->which =
+                Z_SortKey_elementSpec;
+
+        wrbuf_rewind(w);
+        wrbuf_puts(w, "q");
+        YAZ_CHECK_EQ(yaz_sort_spec_to_type7(spec, w), -1);
+        wrbuf_rewind(w);
+        YAZ_CHECK_EQ(yaz_sort_spec_to_cql(spec, w), -1);
+        wrbuf_rewind(w);
+        YAZ_CHECK_EQ(yaz_sort_spec_to_srw_sortkeys(spec, w), -1);
+        wrbuf_rewind(w);
+        YAZ_CHECK_EQ(yaz_sort_spec_to_solr_sortkeys(spec, w), -1);
+        odr_reset(odr);
+    }
+    wrbuf_destroy(w);
+    odr_destroy(odr);
+}
+
 static void tst(void)
 {
     YAZ_CHECK(cql("title a",
@@ -368,6 +404,7 @@ int main(int argc, char **argv)
     YAZ_CHECK_LOG();
     tst();
     tst_limits();
+    tst_unsupported();
     YAZ_CHECK_TERM;
 }
 /*

@@ -157,6 +157,8 @@ int yaz_sort_spec_to_cql(Z_SortKeySpecList *sksl, WRBUF w)
             return -1;
         else if (sk->which == Z_SortKey_sortField)
             wrbuf_puts(w, sk->u.sortField);
+        else
+            return -1;
         switch (*sks->sortRelation)
         {
         case Z_SortKeySpec_ascending:
@@ -165,6 +167,8 @@ int yaz_sort_spec_to_cql(Z_SortKeySpecList *sksl, WRBUF w)
         case Z_SortKeySpec_descending:
             wrbuf_puts(w, "/descending");
             break;
+        default:
+            return -1;
         }
         switch (*sks->caseSensitivity)
         {
@@ -229,6 +233,8 @@ int yaz_sort_spec_to_type7(Z_SortKeySpecList *sksl, WRBUF pqf)
             wrbuf_cut_right(pqf, 1); /* blank after the token */
             wrbuf_destroy(w);
         }
+        else
+            return -1;
         switch (*sks->sortRelation)
         {
         case Z_SortKeySpec_ascending:
@@ -265,6 +271,8 @@ int yaz_sort_spec_to_srw_sortkeys(Z_SortKeySpecList *sksl, WRBUF w)
         {
             wrbuf_puts(w, sk->u.sortField);
         }
+        else
+            return -1;
         wrbuf_puts(w, ",,"); /* path is absent */
         switch (*sks->sortRelation)
         {
@@ -274,6 +282,9 @@ int yaz_sort_spec_to_srw_sortkeys(Z_SortKeySpecList *sksl, WRBUF w)
         case Z_SortKeySpec_descending:
             wrbuf_puts(w, "0");
             break;
+        default:
+            /* without @attr 7 the key would be an ordinary search term */
+            return -1;
         }
         wrbuf_puts(w, ",");
         switch (*sks->caseSensitivity)
@@ -284,6 +295,8 @@ int yaz_sort_spec_to_srw_sortkeys(Z_SortKeySpecList *sksl, WRBUF w)
         case Z_SortKeySpec_caseInsensitive:
             wrbuf_puts(w, "0");
             break;
+        default:
+            return -1;
         }
         wrbuf_puts(w, ",");
         switch (sks->which)
@@ -323,6 +336,8 @@ int yaz_sort_spec_to_solr_sortkeys(Z_SortKeySpecList *sksl, WRBUF w)
         {
             wrbuf_puts(w, sk->u.sortField);
         }
+        else
+            return -1;
         switch (*sks->sortRelation)
         {
         case Z_SortKeySpec_ascending:
@@ -331,6 +346,8 @@ int yaz_sort_spec_to_solr_sortkeys(Z_SortKeySpecList *sksl, WRBUF w)
         case Z_SortKeySpec_descending:
             wrbuf_puts(w, " desc");
             break;
+        default:
+            return -1;
         }
     }
     return 0;

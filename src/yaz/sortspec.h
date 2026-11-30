@@ -80,7 +80,8 @@ YAZ_EXPORT int yaz_sort_spec_to_cql(Z_SortKeySpecList *sksl, WRBUF w);
    \retval -1 failure
 
    If successful, the pqf WRBUF holds the new PQF including the Type-7
-   part.
+   part. Only sort relations ascending and descending can be expressed;
+   a key with any other relation, or of type elementSpec, is a failure.
 */
 YAZ_EXPORT int yaz_sort_spec_to_type7(Z_SortKeySpecList *sksl, WRBUF pqf);
 
