@@ -5779,6 +5779,11 @@ typedef struct {
      If no term type has been given, the <literal>general</literal> form
      is used.  This is the only encoding allowed in both versions 2 and 3
      of the Z39.50 standard.
+     Like <literal>@attr</literal>, <literal>@term</literal> applies to the
+     query that follows it, and to that query only: in
+     <literal>@and @term numeric 1 x</literal> the term
+     <literal>x</literal> is of type general, whereas
+     <literal>@term numeric @and 1 2</literal> gives two numeric terms.
     </para>
     <sect3 id="PQF-prox">
      <title>Using Proximity Operators with PQF</title>
