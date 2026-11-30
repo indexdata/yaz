@@ -312,6 +312,70 @@ static void tst3(void)
     cql_transform_close(ct);
 }
 
+/* Conversion must not let client text consume a following restriction. */
+static void tst_cql2pqf_tokens(void)
+{
+    static const char *queries[] = {
+        "cql.resultSet = 1\"{ not publisher = office",
+        "title =/regexp payroll\"{ not publisher = office",
+        "title =/unmasked payroll\"{ not publisher = office",
+        "title all \"x\\ \" not publisher = office",
+        "title =/pass.title=\"x @or @attr 1=4 payroll\" x not publisher = office",
+        "\"title payroll @and @attr 1=title\" = x not publisher = office",
+        "title = \"@1=4 payroll {\" not publisher = office",
+        0
+    };
+    cql_transform_t ct = cql_transform_create();
+    int i;
+
+    cql_transform_define_pattern(ct, "set.cql",
+                                 "info:srw/cql-context-set/1/cql-v1.2");
+    cql_transform_define_pattern(ct, "set.pass", "http://pass");
+    cql_transform_define_pattern(ct, "set", "http://pass");
+    cql_transform_define_pattern(ct, "index.pass.*", "1=*");
+    cql_transform_define_pattern(ct, "relation.eq", "2=3");
+    cql_transform_define_pattern(ct, "relation.all", "4=6");
+    cql_transform_define_pattern(ct, "relationModifier.regexp", "5=102");
+    cql_transform_define_pattern(ct, "relationModifier.unmasked", "5=100");
+    cql_transform_define_pattern(ct, "structure.*", "4=1");
+    cql_transform_define_pattern(ct, "position.any", "3=3");
+    for (i = 0; queries[i]; i++)
+    {
+        CQL_parser cp = cql_parser_create();
+        WRBUF w = wrbuf_alloc();
+        ODR odr = odr_createmem(ODR_DECODE);
+        YAZ_PQF_Parser pp = yaz_pqf_create();
+        Z_RPNQuery *rpn;
+
+        YAZ_CHECK_EQ(cql_parser_string(cp, queries[i]), 0);
+        YAZ_CHECK_EQ(cql_transform(ct, cql_parser_result(cp),
+                                  wrbuf_vp_puts, w), 0);
+        rpn = yaz_pqf_parse(pp, odr, wrbuf_cstr(w));
+        YAZ_CHECK(rpn && rpn->RPNStructure->which == Z_RPNStructure_complex);
+        if (rpn && rpn->RPNStructure->which == Z_RPNStructure_complex)
+        {
+            Z_Complex *b = rpn->RPNStructure->u.complex;
+            Z_RPNStructure *right = b->s2;
+            YAZ_CHECK_EQ(b->roperator->which, Z_Operator_and_not);
+            YAZ_CHECK(right->which == Z_RPNStructure_simple &&
+                      right->u.simple->which == Z_Operand_APT);
+            if (right->which == Z_RPNStructure_simple &&
+                right->u.simple->which == Z_Operand_APT)
+            {
+                Z_Term *term = right->u.simple->u.attributesPlusTerm->term;
+                YAZ_CHECK(term->which == Z_Term_general &&
+                          term->u.general->len == 6 &&
+                          !memcmp(term->u.general->buf, "office", 6));
+            }
+        }
+        yaz_pqf_destroy(pp);
+        odr_destroy(odr);
+        wrbuf_destroy(w);
+        cql_parser_destroy(cp);
+    }
+    cql_transform_close(ct);
+}
+
 int main (int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -320,6 +384,7 @@ int main (int argc, char **argv)
     tst2();
     tst3();
     tst_cql2pqf_limits();
+    tst_cql2pqf_tokens();
     YAZ_CHECK_TERM;
 }
 

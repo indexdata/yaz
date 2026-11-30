@@ -1,0 +1,2 @@
+Parsing CQL dc.title all "a\ b"
+@attr 6=1 @attr 4=6 @attr 4=2 @and @attr 3=3 @attr 6=1 @attr 5=100 @attr 1=4 "a\\" @attr 3=3 @attr 6=1 @attr 5=100 @attr 1=4 "b" 
