@@ -72,6 +72,9 @@ static void pr_term(const char **cpp, int stop_at_space,
                 pr("\"", client_data);
                 quote_mode = 1;
             }
+            /* unescaped quote, or backslash at end of term */
+            if (*cp == '\"' || *cp == '\\')
+                pr("\\", client_data);
             x[0] = *cp;
             x[1] = '\0';
             pr(x, client_data);
@@ -96,6 +99,10 @@ static int node_st(struct cql_node *cn,
     if (cn->u.st.index && cql_strcmp(cn->u.st.index,
                                      "cql.serverChoice"))
         ccl_field = cn->u.st.index;
+
+    /* a CCL qualifier can not be quoted: it must be a single CCL token */
+    if (ccl_field && ccl_field[strcspn(ccl_field, "\"\\(),%!><= \t\r\n")])
+        return -1;
 
     if (!rel)
         ;
