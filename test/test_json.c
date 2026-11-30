@@ -494,11 +494,57 @@ static void tst_marc_jsonlines(void)
                          "\"subfields\":[]}}]");
 }
 
+/* a handle that is reused must hold the last record read only */
+static void tst_marc_handle_reuse(void)
+{
+    const char *records[] = {
+        "{\"leader\":\"00000nam a22000000a 4500\","
+        "\"fields\":[{\"001\":\"first\"}]}",
+        "{\"leader\":\"00000nam a22000000a 4500\","
+        "\"fields\":[{\"001\":\"second\"}]}"
+    };
+    WRBUF reused = wrbuf_alloc();
+    WRBUF fresh = wrbuf_alloc();
+    yaz_marc_t mt = yaz_marc_create();
+    yaz_marc_t mt_fresh = yaz_marc_create();
+    for (int i = 0; i < 2; i++)
+    {
+        struct json_node *n = json_parse(records[i], 0);
+        YAZ_CHECK(n != 0);
+        if (n)
+        {
+            wrbuf_rewind(reused);
+            YAZ_CHECK_EQ(yaz_marc_read_json_node(mt, n), 0);
+            YAZ_CHECK_EQ(yaz_marc_write_json(mt, reused), 0);
+            if (i == 1)
+            {
+                YAZ_CHECK_EQ(yaz_marc_read_json_node(mt_fresh, n), 0);
+                YAZ_CHECK_EQ(yaz_marc_write_json(mt_fresh, fresh), 0);
+            }
+            json_remove_node(n);
+        }
+    }
+    YAZ_CHECK(strstr(wrbuf_cstr(reused), "second") != 0);
+    YAZ_CHECK(strstr(wrbuf_cstr(reused), "first") == 0);
+    YAZ_CHECK(!strcmp(wrbuf_cstr(reused), wrbuf_cstr(fresh)));
+
+    /* a failed read leaves no earlier record behind either */
+    wrbuf_rewind(reused);
+    YAZ_CHECK_EQ(yaz_marc_read_json_node(mt, 0), -1);
+    YAZ_CHECK_EQ(yaz_marc_write_json(mt, reused), -1);
+
+    wrbuf_destroy(reused);
+    wrbuf_destroy(fresh);
+    yaz_marc_destroy(mt);
+    yaz_marc_destroy(mt_fresh);
+}
+
 int main (int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
     tst_marc_empty_containers();
     tst_marc_jsonlines();
+    tst_marc_handle_reuse();
     tst1();
     tst2();
     tst3();
