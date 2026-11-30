@@ -2564,6 +2564,8 @@
         format. Upon completion, buffer is returned
         (type <literal>const char *</literal>) and length is stored in
         <literal>*len</literal>.
+        OPAC records are returned as XML; the bibliographic record is
+        in MARC line format and XML quoted within that document.
        </para></listitem>
      </varlistentry>
      <varlistentry><term><literal>raw</literal></term>
@@ -2615,6 +2617,8 @@
      <varlistentry><term><literal>json</literal></term>
       <listitem><para>Like xml, but MARC records are converted to
 	<ulink url="&url.marc_in_json;">MARC-in-JSON</ulink>.
+	OPAC records are still returned as XML; the MARC-in-JSON for the
+	bibliographic record is XML quoted within that document.
        </para></listitem>
      </varlistentry>
 

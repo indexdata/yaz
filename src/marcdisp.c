@@ -1438,6 +1438,11 @@ void yaz_marc_xml(yaz_marc_t mt, int xmlmode)
     mt->output_format = xmlmode;
 }
 
+int yaz_marc_get_xml(yaz_marc_t mt)
+{
+    return mt->output_format;
+}
+
 void yaz_marc_debug(yaz_marc_t mt, int level)
 {
     if (mt)

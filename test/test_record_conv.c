@@ -685,6 +685,84 @@ static void tst_convert_r(void)
     }
 }
 
+/* MARC part of OPAC record that is not XML must be XML quoted */
+static void tst_convert5(void)
+{
+    NMEM nmem = nmem_create();
+    int ret;
+
+    const char *opacxml_rec =
+        "<opacRecord>\n"
+        "  <bibliographicRecord>\n"
+        "<record xmlns=\"http://www.loc.gov/MARC21/slim\">\n"
+        "  <leader>00077nam a22000498a 4500</leader>\n"
+        "  <datafield tag=\"245\" ind1=\" \" ind2=\" \">\n"
+        "    <subfield code=\"a\">a &amp; b&lt;/bibliographicRecord&gt;"
+        "</subfield>\n"
+        "  </datafield>\n"
+        "</record>\n"
+        "  </bibliographicRecord>\n"
+        "  <holdings>\n"
+        "   <holding>\n"
+        "    <callNumber>E98.L7L44 1976 </callNumber>\n"
+        "   </holding>\n"
+        "  </holdings>\n"
+        " </opacRecord>\n"
+        ;
+    const char *quoted = "a &amp; b&lt;/bibliographicRecord&gt;";
+    int modes[] = { YAZ_MARC_LINE, YAZ_MARC_JSON, YAZ_MARC_MARCXML,
+                    YAZ_MARC_TURBOMARC, YAZ_MARC_XCHANGE };
+    size_t i;
+    Z_OPACRecord *opac = 0;
+    yaz_marc_t mt =  yaz_marc_create();
+    ret = yaz_xml_to_opac(mt, opacxml_rec, strlen(opacxml_rec),
+                          &opac, 0 /* iconv */, nmem, 0);
+    YAZ_CHECK(ret);
+    YAZ_CHECK(opac);
+    YAZ_CHECK(opac && opac->num_holdingsData == 1);
+    if (opac && opac->num_holdingsData == 1)
+    {
+        WRBUF w = wrbuf_alloc();
+
+        /* same MARC record as holdings record */
+        opac->holdingsData[0]->which = Z_HoldingsRecord_marcHoldingsRecord;
+        opac->holdingsData[0]->u.marcHoldingsRecord =
+            opac->bibliographicRecord;
+        for (i = 0; i < sizeof(modes)/sizeof(*modes); i++)
+        {
+            const char *cp;
+            xmlDocPtr doc;
+
+            yaz_marc_xml(mt, modes[i]);
+            YAZ_CHECK_EQ(yaz_marc_get_xml(mt), modes[i]);
+            wrbuf_rewind(w);
+            yaz_opac_decode_wrbuf(mt, opac, w);
+
+            /* the end tag written by us and no other */
+            cp = strstr(wrbuf_cstr(w), "</bibliographicRecord>");
+            YAZ_CHECK(cp && !strstr(cp + 1, "</bibliographicRecord>"));
+            /* quoted in bibliographicRecord and marcHoldingsRecord */
+            cp = strstr(wrbuf_cstr(w), quoted);
+            YAZ_CHECK(cp && cp < strstr(wrbuf_cstr(w), "<holdings>"));
+            YAZ_CHECK(cp && strstr(cp + 1, quoted));
+
+            doc = yaz_xml_parse_memory(wrbuf_buf(w), wrbuf_len(w));
+            YAZ_CHECK(doc);
+            if (doc)
+                xmlFreeDoc(doc);
+        }
+        /* ISO2709 is binary and not quoted */
+        yaz_marc_xml(mt, YAZ_MARC_ISO2709);
+        wrbuf_rewind(w);
+        yaz_opac_decode_wrbuf(mt, opac, w);
+        YAZ_CHECK(strstr(wrbuf_cstr(w),
+                         "\037aa & b</bibliographicRecord>\036"));
+        wrbuf_destroy(w);
+    }
+    yaz_marc_destroy(mt);
+    nmem_destroy(nmem);
+}
+
 #endif
 
 int main(int argc, char **argv)
@@ -700,6 +778,7 @@ int main(int argc, char **argv)
     tst_convert2();
     tst_convert3();
     tst_convert4();
+    tst_convert5();
 #endif
     YAZ_CHECK_TERM;
 }

@@ -58,6 +58,35 @@ static void opac_element_bool(WRBUF wrbuf, int l, const char *elem, int *data)
     }
 }
 
+/* Writes embedded MARC record. It becomes part of an XML document, so
+   output that is not XML already (line, JSON, ..) is XML quoted. ISO2709
+   is binary and is left as is: quoting would remove its separators */
+static void opac_marc(WRBUF wrbuf, yaz_marc_t mt, Z_External *ext)
+{
+    const char *buf;
+    int len;
+    WRBUF w;
+
+    if (ext->which != Z_External_octet)
+        return;
+    buf = (const char *) ext->u.octet_aligned->buf;
+    len = ext->u.octet_aligned->len;
+    switch (yaz_marc_get_xml(mt))
+    {
+    case YAZ_MARC_MARCXML:
+    case YAZ_MARC_TURBOMARC:
+    case YAZ_MARC_XCHANGE:
+    case YAZ_MARC_ISO2709:
+        yaz_marc_decode_wrbuf(mt, buf, len, wrbuf);
+        break;
+    default:
+        w = wrbuf_alloc();
+        yaz_marc_decode_wrbuf(mt, buf, len, w);
+        wrbuf_xmlputs_n(wrbuf, wrbuf_buf(w), wrbuf_len(w));
+        wrbuf_destroy(w);
+    }
+}
+
 void yaz_opac_decode_wrbuf2(yaz_marc_t mt, Z_OPACRecord *r, WRBUF wrbuf,
                             yaz_iconv_t cd2)
 {
@@ -66,12 +95,8 @@ void yaz_opac_decode_wrbuf2(yaz_marc_t mt, Z_OPACRecord *r, WRBUF wrbuf,
     wrbuf_puts(wrbuf, "<opacRecord>\n");
     if (r->bibliographicRecord)
     {
-        Z_External *ext = r->bibliographicRecord;
-
         wrbuf_puts(wrbuf, "  <bibliographicRecord>\n");
-        if (ext->which == Z_External_octet)
-            yaz_marc_decode_wrbuf(mt, (const char *) ext->u.octet_aligned->buf,
-                                  ext->u.octet_aligned->len, wrbuf);
+        opac_marc(wrbuf, mt, r->bibliographicRecord);
         wrbuf_puts(wrbuf, "  </bibliographicRecord>\n");
     }
     wrbuf_puts(wrbuf, "<holdings>\n");
@@ -83,13 +108,8 @@ void yaz_opac_decode_wrbuf2(yaz_marc_t mt, Z_OPACRecord *r, WRBUF wrbuf,
 
         if (h->which == Z_HoldingsRecord_marcHoldingsRecord)
         {
-            Z_External *ext = h->u.marcHoldingsRecord;
-
             wrbuf_puts(wrbuf, "  <marcHoldingsRecord>\n");
-            if (ext->which == Z_External_octet)
-                yaz_marc_decode_wrbuf(mt, (const char *)
-                                      ext->u.octet_aligned->buf,
-                                      ext->u.octet_aligned->len, wrbuf);
+            opac_marc(wrbuf, mt, h->u.marcHoldingsRecord);
             wrbuf_puts(wrbuf, "  </marcHoldingsRecord>\n");
         }
         else if (h->which == Z_HoldingsRecord_holdingsAndCirc)

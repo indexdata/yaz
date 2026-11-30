@@ -82,6 +82,12 @@ YAZ_EXPORT void yaz_marc_xml(yaz_marc_t mt, int xmlmode);
 /** \brief Output format: one compact JSON record per line */
 #define YAZ_MARC_JSONLINES 9
 
+/** \brief get XML mode as set by yaz_marc_xml
+    \param mt MARC handle
+    \returns mode (YAZ_MARC_LINE, YAZ_MARC_MARCXML, ..)
+*/
+YAZ_EXPORT int yaz_marc_get_xml(yaz_marc_t mt);
+
 /** \brief set iconv handle for character set conversion */
 YAZ_EXPORT void yaz_marc_iconv(yaz_marc_t mt, yaz_iconv_t cd);
 
@@ -429,6 +435,11 @@ void yaz_marc_write_using_libxml2(yaz_marc_t mt, int enable);
 
     This function uses iconv_handle of yaz_marc_t for character set
     conversion of both OPAC + ISO2709 part.
+
+    The result is an XML document. The embedded MARC records are written in
+    the mode given by yaz_marc_xml. For modes that produce text that is not
+    XML (YAZ_MARC_LINE, YAZ_MARC_JSON) they are XML quoted; YAZ_MARC_ISO2709
+    is written as is.
     \*/
 YAZ_EXPORT void yaz_opac_decode_wrbuf(yaz_marc_t mt, Z_OPACRecord *r,
                                       WRBUF wrbuf);
