@@ -514,6 +514,7 @@ void icu_iter_first(yaz_icu_iter_t iter, const char *src8cstr)
     iter->org_start = 0;
     iter->utf8_base = iter->utf16_base = 0;
     iter->org_len = src->utf16_len;
+    icu_buf_utf16_destroy(iter->last);
     iter->last = icu_iter_invoke(iter, iter->steps, src);
 }
 
@@ -521,6 +522,7 @@ void icu_iter_destroy(yaz_icu_iter_t iter)
 {
     if (iter)
     {
+        icu_buf_utf16_destroy(iter->last);
         icu_buf_utf8_destroy(iter->display);
         icu_buf_utf8_destroy(iter->sort8);
         icu_buf_utf8_destroy(iter->result);
@@ -534,7 +536,11 @@ void icu_iter_destroy(yaz_icu_iter_t iter)
 int icu_iter_next(yaz_icu_iter_t iter)
 {
     if (iter->token_count && iter->last)
+    {
+        /* iter->last is owned by iter until replaced or iter is destroyed */
+        icu_buf_utf16_destroy(iter->last);
         iter->last = icu_iter_invoke(iter, iter->steps, 0);
+    }
     if (!iter->last)
         return 0;
     else
@@ -547,7 +553,6 @@ int icu_iter_next(yaz_icu_iter_t iter)
                                     &iter->status);
         }
         icu_utf16_to_utf8(iter->result, iter->last, &iter->status);
-        icu_buf_utf16_destroy(iter->last);
 
         return 1;
     }
