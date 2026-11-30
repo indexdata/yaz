@@ -475,7 +475,10 @@ static long marcdump_read_iso2709(yaz_marc_t mt, const char *from, const char *t
             {
                 if ((i & 15) == 0)
                     fprintf(cfile, "  \"");
-                if (p[i] < 32 || p[i] > 126)
+                /* also escape what is special in a C string literal:
+                   quote, backslash and ? (trigraphs) */
+                if (p[i] < 32 || p[i] > 126 || p[i] == '"' || p[i] == '\\'
+                    || p[i] == '?')
                     fprintf(cfile, "\" \"\\x%02X\" \"", p[i] & 255);
                 else
                     fputc(p[i], cfile);
