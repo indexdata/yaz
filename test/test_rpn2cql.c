@@ -384,6 +384,40 @@ static void tst_cql2pqf_tokens(void)
     cql_transform_close(ct);
 }
 
+/* white space in a term must be quoted, or the CQL lexer ends the
+   term (or, for newline, the query) there. compare does not check the
+   CQL of a successful conversion, so do it here */
+static void tst_cql2pqf_whitespace(void)
+{
+    static const char *pqf[] = {
+        "@and \"a\\nb\" c", "@and a\\n c", "@and a\\t c", "@and a\\r c",
+        "@and a\\f c", "@and a\\x0b c", 0
+    };
+    static const char *cql[] = {
+        "\"a\nb\" and c", "\"a\n\" and c", "\"a\t\" and c", "\"a\r\" and c",
+        "\"a\f\" and c", "\"a\v\" and c", 0
+    };
+    cql_transform_t ct = cql_transform_create();
+    int i;
+
+    for (i = 0; pqf[i]; i++)
+    {
+        ODR odr = odr_createmem(ODR_ENCODE);
+        WRBUF w = wrbuf_alloc();
+        Z_RPNQuery *q = p_query_rpn(odr, pqf[i]);
+
+        YAZ_CHECK(q);
+        if (q)
+        {
+            YAZ_CHECK_EQ(cql_transform_rpn2cql_wrbuf(ct, w, q), 0);
+            YAZ_CHECK(!strcmp(wrbuf_cstr(w), cql[i]));
+        }
+        wrbuf_destroy(w);
+        odr_destroy(odr);
+    }
+    cql_transform_close(ct);
+}
+
 int main (int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -393,6 +427,7 @@ int main (int argc, char **argv)
     tst3();
     tst_cql2pqf_limits();
     tst_cql2pqf_tokens();
+    tst_cql2pqf_whitespace();
     YAZ_CHECK_TERM;
 }
 

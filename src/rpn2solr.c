@@ -18,6 +18,7 @@
 #include <yaz/diagbib1.h>
 #include <yaz/z-core.h>
 #include <yaz/wrbuf.h>
+#include <yaz/yaz-iconv.h> /* For yaz_isspace() */
 
 static const char *lookup_index_from_string_attr(Z_AttributeList *attributes)
 {
@@ -252,7 +253,7 @@ static int emit_term(solr_transform_t ct, WRBUF w, Z_Term *term, Odr_int trunc)
         else
         {
             for (i = 0 ; i < lterm; i++)
-                if (sterm[i] == ' ')
+                if (yaz_isspace(sterm[i]))
                     must_quote = 1;
         }
         if (must_quote)
