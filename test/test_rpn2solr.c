@@ -104,6 +104,14 @@ static void tst1(void)
 
     YAZ_CHECK(compare(ct, "@attr 5=104 \\{:\\}", "\\{\\:\\}"));
 
+    /* slash starts a regular expression or a comment in Solr */
+    YAZ_CHECK(compare(ct, "tcp/ip", "tcp\\/ip"));
+    YAZ_CHECK(compare(ct, "\\\\/x", "\\/x"));
+    YAZ_CHECK(compare(ct, "@attr 5=1 /", "\\/*"));
+    YAZ_CHECK(compare(ct, "@attr 5=2 /x", "*\\/x"));
+    YAZ_CHECK(compare(ct, "@attr 5=104 /?", "\\/*"));
+    YAZ_CHECK(compare(ct, "@attr 1=field \"a /b\"", "field:\"a \\/b\""));
+
     YAZ_CHECK(compare(ct, "@attr 5=104 \\\"\\\\\\\\\\\"",
                       "\\\"" "\\\\" "\\\""));
 

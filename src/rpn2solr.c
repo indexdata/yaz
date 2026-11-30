@@ -145,7 +145,8 @@ static int check_range(solr_transform_t ct, Z_Complex *q,
     return 0;
 }
 
-#define SOLR_SPECIAL "+-&|!(){}[]^\"~*?:\\"
+/* '/' starts a regular expression or, followed by '*', a comment (Solr 4+) */
+#define SOLR_SPECIAL "+-&|!(){}[]^\"~*?:\\/"
 
 /* A string use attribute is part of the query, not of the configuration.
    It is only used as SOLR field if it is a plain name: not empty and without
