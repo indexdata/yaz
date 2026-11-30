@@ -1184,7 +1184,7 @@ static void iso2709_blank_terminators(WRBUF wr, size_t pos)
 
 int yaz_marc_write_iso2709(yaz_marc_t mt, WRBUF wr)
 {
-    struct yaz_marc_node *n, *cap_node = 0;
+    struct yaz_marc_node *n;
     int indicator_length;
     int identifier_length;
     int length_data_entry;
@@ -1192,7 +1192,7 @@ int yaz_marc_write_iso2709(yaz_marc_t mt, WRBUF wr)
     int length_implementation;
     size_t data_offset = 0;
     const char *leader = 0;
-    WRBUF wr_dir, wr_head, wr_data_tmp;
+    WRBUF wr_dir, wr_head, wr_data, wr_data_tmp;
 
     for (n = mt->nodes; n; n = n->next)
         if (n->which == YAZ_MARC_LEADER)
@@ -1211,64 +1211,62 @@ int yaz_marc_write_iso2709(yaz_marc_t mt, WRBUF wr)
     if (!atoi_n_check(leader+22, 1, &length_implementation))
         return -1;
 
+    wr_data = wrbuf_alloc();
     wr_data_tmp = wrbuf_alloc();
     wr_dir = wrbuf_alloc();
     for (n = mt->nodes; n; n = n->next)
     {
-        size_t data_length = 0;
+        size_t data_length;
         const char *tag = 0;
         struct yaz_marc_subfield *s;
 
-        switch(n->which)
+        /* convert each field once, so that the directory and the record
+           length describe exactly the data that is written */
+        wrbuf_rewind(wr_data_tmp);
+        switch (n->which)
         {
         case YAZ_MARC_DATAFIELD:
             tag = n->u.datafield.tag;
-            data_length += strlen(n->u.datafield.indicator);
-            wrbuf_rewind(wr_data_tmp);
+            wrbuf_puts(wr_data_tmp, n->u.datafield.indicator);
             for (s = n->u.datafield.subfields; s; s = s->next)
             {
-                /* write dummy IDFS + content */
-                wrbuf_iconv_putchar(wr_data_tmp, mt->iconv_cd, ' ');
+                wrbuf_putc(wr_data_tmp, ISO2709_IDFS);
                 wrbuf_iconv_puts(wr_data_tmp, mt->iconv_cd, s->code_data);
                 marc_iconv_reset(mt, wr_data_tmp);
             }
-            /* write dummy FS (makes MARC-8 to become ASCII) */
-            wrbuf_iconv_putchar(wr_data_tmp, mt->iconv_cd, ' ');
-            marc_iconv_reset(mt, wr_data_tmp);
-            data_length += wrbuf_len(wr_data_tmp);
+            iso2709_blank_terminators(wr_data_tmp, 0);
+            wrbuf_putc(wr_data_tmp, ISO2709_FS);
             break;
         case YAZ_MARC_CONTROLFIELD:
             tag = n->u.controlfield.tag;
-            wrbuf_rewind(wr_data_tmp);
             wrbuf_iconv_puts(wr_data_tmp, mt->iconv_cd,
                              n->u.controlfield.data);
             marc_iconv_reset(mt, wr_data_tmp);
-            wrbuf_iconv_putchar(wr_data_tmp, mt->iconv_cd, ' ');/* field sep */
-            marc_iconv_reset(mt, wr_data_tmp);
-            data_length += wrbuf_len(wr_data_tmp);
+            iso2709_blank_terminators(wr_data_tmp, 0);
+            wrbuf_putc(wr_data_tmp, ISO2709_FS);
             break;
         case YAZ_MARC_COMMENT:
             break;
         case YAZ_MARC_LEADER:
             break;
         }
+        data_length = wrbuf_len(wr_data_tmp);
         if (data_length && tag)
         {
             if (wrbuf_len(wr_dir) + 40 + data_offset + data_length > 99999)
-            {
-                cap_node = n;
                 break;
-            }
             if (data_length >= pow10i(length_data_entry) || data_offset >= pow10i(length_starting))
             {
                 wrbuf_destroy(wr_dir);
                 wrbuf_destroy(wr_data_tmp);
+                wrbuf_destroy(wr_data);
                 return -1;
             }
             wrbuf_printf(wr_dir, "%3.3s", tag);
             iso2709_blank_terminators(wr_dir, wrbuf_len(wr_dir) - 3);
             wrbuf_printf(wr_dir, "%0*ld", length_data_entry, (long) data_length);
             wrbuf_printf(wr_dir, "%0*ld", length_starting, (long) data_offset);
+            wrbuf_write(wr_data, wrbuf_buf(wr_data_tmp), data_length);
             data_offset += data_length;
         }
     }
@@ -1281,6 +1279,7 @@ int yaz_marc_write_iso2709(yaz_marc_t mt, WRBUF wr)
     {
         wrbuf_destroy(wr_dir);
         wrbuf_destroy(wr_data_tmp);
+        wrbuf_destroy(wr_data);
         return -1;
     }
 
@@ -1297,40 +1296,11 @@ int yaz_marc_write_iso2709(yaz_marc_t mt, WRBUF wr)
 
     wrbuf_write(wr, wrbuf_buf(wr_head), 24);
     wrbuf_write(wr, wrbuf_buf(wr_dir), wrbuf_len(wr_dir));
+    wrbuf_write(wr, wrbuf_buf(wr_data), wrbuf_len(wr_data));
     wrbuf_destroy(wr_head);
     wrbuf_destroy(wr_dir);
     wrbuf_destroy(wr_data_tmp);
-
-    for (n = mt->nodes; n != cap_node; n = n->next)
-    {
-        struct yaz_marc_subfield *s;
-        size_t pos = wrbuf_len(wr);
-
-        switch(n->which)
-        {
-        case YAZ_MARC_DATAFIELD:
-            wrbuf_puts(wr, n->u.datafield.indicator);
-            for (s = n->u.datafield.subfields; s; s = s->next)
-            {
-                wrbuf_putc(wr, ISO2709_IDFS);
-                wrbuf_iconv_puts(wr, mt->iconv_cd, s->code_data);
-                marc_iconv_reset(mt, wr);
-            }
-            iso2709_blank_terminators(wr, pos);
-            wrbuf_putc(wr, ISO2709_FS);
-            break;
-        case YAZ_MARC_CONTROLFIELD:
-            wrbuf_iconv_puts(wr, mt->iconv_cd, n->u.controlfield.data);
-            marc_iconv_reset(mt, wr);
-            iso2709_blank_terminators(wr, pos);
-            wrbuf_putc(wr, ISO2709_FS);
-            break;
-        case YAZ_MARC_COMMENT:
-            break;
-        case YAZ_MARC_LEADER:
-            break;
-        }
-    }
+    wrbuf_destroy(wr_data);
     wrbuf_printf(wr, "%c", ISO2709_RS);
     return 0;
 }
