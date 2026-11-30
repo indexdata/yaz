@@ -33,8 +33,7 @@ static int yaz_query_charset_convert_buf(char *buf_in, int len_in,
     }
     /* conversion OK */
     *len_out = (int) len;
-    *buf_out = (char*) odr_malloc(o, len);
-    memcpy(*buf_out, wrbuf_buf(wrbuf), len);
+    *buf_out = odr_strdupn(o, wrbuf_buf(wrbuf), len);
     return 0;
 }
 
