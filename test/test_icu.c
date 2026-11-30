@@ -674,6 +674,64 @@ static void check_icu_iter1(void)
     icu_chain_destroy(chain);
 }
 
+/* strings that are started and abandoned, before or after the first token */
+static void check_icu_iter_abandon(void)
+{
+    UErrorCode status = U_ZERO_ERROR;
+    struct icu_chain *chain = 0;
+    xmlNode *xml_node;
+    yaz_icu_iter_t iter;
+
+    const char *xml_str = "<icu locale=\"en\">"
+        "<tokenize rule=\"w\"/>"
+        "<transform rule=\"[[:WhiteSpace:][:Punctuation:]] Remove\"/>"
+        "</icu>";
+
+    xmlDoc *doc = yaz_xml_parse_memory(xml_str, strlen(xml_str));
+    YAZ_CHECK(doc);
+    if (!doc)
+        return;
+    xml_node = xmlDocGetRootElement(doc);
+    YAZ_CHECK(xml_node);
+    if (!xml_node)
+        return ;
+
+    chain = icu_chain_xml_config(xml_node, 1, &status);
+
+    xmlFreeDoc(doc);
+    YAZ_CHECK(chain);
+    if (!chain)
+        return;
+
+    iter = icu_iter_create(chain);
+    YAZ_CHECK(iter);
+    if (iter)
+    {
+        icu_iter_first(iter, "no token read");
+        icu_iter_first(iter, "one token read");
+        YAZ_CHECK(icu_iter_next(iter));
+        YAZ_CHECK_EQ(strcmp(icu_iter_get_norm(iter), "one"), 0);
+        icu_iter_first(iter, "all tokens read");
+        YAZ_CHECK(icu_iter_next(iter));
+        YAZ_CHECK(icu_iter_next(iter));
+        YAZ_CHECK_EQ(strcmp(icu_iter_get_norm(iter), ""), 0);
+        YAZ_CHECK(icu_iter_next(iter));
+        YAZ_CHECK(icu_iter_next(iter));
+        YAZ_CHECK(icu_iter_next(iter));
+        YAZ_CHECK_EQ(strcmp(icu_iter_get_norm(iter), "read"), 0);
+        YAZ_CHECK(!icu_iter_next(iter));
+        YAZ_CHECK(!icu_iter_next(iter));
+        icu_iter_first(iter, "no token read");
+        icu_iter_destroy(iter);
+    }
+
+    YAZ_CHECK(icu_chain_assign_cstr(chain, "no token read", &status));
+    YAZ_CHECK(icu_chain_assign_cstr(chain, "one token read", &status));
+    YAZ_CHECK(icu_chain_next_token(chain, &status));
+    YAZ_CHECK(icu_chain_assign_cstr(chain, "no token read", &status));
+    icu_chain_destroy(chain);
+}
+
 static int test_iter(struct icu_chain *chain, const char *input,
                      const char *expected)
 {
@@ -1127,6 +1185,7 @@ int main(int argc, char **argv)
     check_chain_empty_token();
     check_chain_empty_chain();
     check_icu_iter1();
+    check_icu_iter_abandon();
     check_icu_iter2();
     check_icu_iter3();
     check_icu_iter4();
