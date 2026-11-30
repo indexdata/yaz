@@ -357,6 +357,8 @@ static void tst(void)
     YAZ_CHECK(check_solr_sortkeys_to_sort_spec(
                   "date asc",
                   "date ai"));
+    YAZ_CHECK(check_solr_sortkeys_to_sort_spec("date", 0));
+    YAZ_CHECK(check_solr_sortkeys_to_sort_spec("title asc,date asx", 0));
 
 }
 
