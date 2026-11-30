@@ -1011,6 +1011,7 @@ static void check_chain_nul(void)
     UErrorCode status = U_ZERO_ERROR;
     struct icu_chain *chain = 0;
     xmlNode *xml_node;
+    yaz_icu_iter_t iter;
 
     /* U+0000 produced by a transform must not end copying of the buffer */
     const char *xml_str = "<icu locale=\"en\">"
@@ -1040,6 +1041,39 @@ static void check_chain_nul(void)
     YAZ_CHECK(test_iter(chain, "&#x0;ABCD", "[abcd]"));
 
     YAZ_CHECK(test_iter(chain, "EF&#x0;GH IJ&#x0;KL", "[efghijkl]"));
+
+    /* reuse of iterator: tokens not read from one string must not be
+       returned for the next one */
+    iter = icu_iter_create(chain);
+    YAZ_CHECK(iter);
+    if (iter)
+    {
+        icu_iter_first(iter, "Adobe Acrobat Reader, 1991-1999.");
+        YAZ_CHECK(icu_iter_next(iter));
+        YAZ_CHECK(!strcmp(icu_iter_get_norm(iter), "adobe"));
+
+        icu_iter_first(iter, "");
+        YAZ_CHECK(!icu_iter_next(iter));
+
+        icu_iter_first(iter, "Adobe Acrobat Reader, 1991-1999.");
+        YAZ_CHECK(icu_iter_next(iter));
+        YAZ_CHECK(!strcmp(icu_iter_get_norm(iter), "adobe"));
+
+        icu_iter_first(iter, "\xff"); /* not UTF-8 */
+        YAZ_CHECK(!icu_iter_next(iter));
+
+        icu_iter_first(iter, "Adobe Acrobat Reader, 1991-1999.");
+        YAZ_CHECK(icu_iter_next(iter));
+        YAZ_CHECK(!strcmp(icu_iter_get_norm(iter), "adobe"));
+
+        icu_iter_first(iter, "\x01"); /* removed by first transform */
+        YAZ_CHECK(!icu_iter_next(iter));
+
+        icu_iter_first(iter, "Acrobat Reader");
+        YAZ_CHECK(icu_iter_next(iter));
+        YAZ_CHECK(!strcmp(icu_iter_get_norm(iter), "acrobat"));
+        icu_iter_destroy(iter);
+    }
 
     icu_chain_destroy(chain);
 }

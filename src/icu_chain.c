@@ -508,6 +508,20 @@ yaz_icu_iter_t icu_iter_create(struct icu_chain *chain)
 void icu_iter_first(yaz_icu_iter_t iter, const char *src8cstr)
 {
     struct icu_buf_utf16 *src = icu_buf_utf16_create(0);
+    struct icu_chain_step *step;
+
+    /* new string: make all tokenizers forget the previous one (src is
+       still empty). icu_iter_invoke only attaches a tokenizer that gets
+       input; one that gets none would otherwise carry on with what is
+       left of the previous string */
+    for (step = iter->steps; step; step = step->previous)
+    {
+        if (step->type == ICU_chain_step_type_tokenize)
+        {
+            iter->status = U_ZERO_ERROR;
+            icu_tokenizer_attach(step->u.tokenizer, src, &iter->status);
+        }
+    }
     icu_utf16_from_utf8_cstr(src, src8cstr, &iter->status);
     icu_buf_utf16_copy(iter->org, src);
     iter->token_count = 0;
