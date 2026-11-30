@@ -116,3 +116,6 @@ a and
 # sortby
 a sortby title
 a or b sortby title/ascending author
+
+# deep nesting (indentation is capped)
+a or b or c or d or e or f or g or h or i or j
