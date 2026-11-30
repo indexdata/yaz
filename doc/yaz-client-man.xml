@@ -464,6 +464,13 @@
       history file when the client exits normally.
      </para>
      <para>
+      The same applies to <literal>open</literal>, <literal>init</literal>,
+      <literal>proxy</literal> and <literal>url</literal> commands with an
+      address that contains <literal>@</literal>, as in
+      <literal>connect:user:password@proxy:port,target</literal>, since
+      such an address may hold the user and password for a proxy.
+     </para>
+     <para>
       Passwords and OpenStyle authentication strings are displayed as
       <literal>***</literal> in confirmations and settings output. Credentials
       remain visible when typing or recalling a command. This does not redact

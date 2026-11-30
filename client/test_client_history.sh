@@ -19,9 +19,13 @@ run_client() {
 }
 
 # Previously persisted credentials must disappear, including abbreviations,
-# nested history commands, and a final line without a newline.
+# nested history commands, addresses with a proxy login, and a final line
+# without a newline.
 printf '%s\n' 'find ordinary' 'auth user secret' 'a user other-secret' \
-    'push_command pu auth user nested-secret' 'list_all' \
+    'push_command pu auth user nested-secret' \
+    'open connect:user:open-secret@proxy:8080,tcp:host:210/db' \
+    'url connect:user:url-secret@proxy:8080,http://host:80/' \
+    'proxy http://user:proxy-secret@proxy:8080' 'list_all' \
     > "$history_dir/.yazclient.history"
 printf '%s' 'authentication user/final-secret' \
     >> "$history_dir/.yazclient.history"
