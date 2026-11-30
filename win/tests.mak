@@ -117,6 +117,15 @@ $(OBJDIR)\test_client_tabcomplete.obj: $(CLIENTDIR)\tabcomplete.c $(WINDIR)\test
 $(OBJDIR)\test_client_fhistory.obj: $(CLIENTDIR)\fhistory.c $(WINDIR)\tests.mak
 	$(CPP) $(TEST_COPT) /Fo$@ $(CLIENTDIR)\fhistory.c
 
+$(BINDIR)\test_result_sets.exe: $(OBJDIR)\test_result_sets.obj \
+    $(OBJDIR)\read-grs.obj $(OBJDIR)\read-marc.obj $(OBJDIR)\dummy-opac.obj
+	$(LINK_TEST) $(OBJDIR)\test_result_sets.obj \
+	    $(OBJDIR)\read-grs.obj $(OBJDIR)\read-marc.obj $(OBJDIR)\dummy-opac.obj /out:$@
+
+$(OBJDIR)\test_result_sets.obj: $(ZTESTDIR)\test_result_sets.c \
+    $(ZTESTDIR)\ztest.c $(WINDIR)\tests.mak
+	$(CPP) $(TEST_COPT) /Fo$@ $(ZTESTDIR)\test_result_sets.c
+
 $(BINDIR)\test_odr.exe: $(OBJDIR)\test_odr.obj $(OBJDIR)\test_odrcodec.obj
 	$(LINK_TEST) $(OBJDIR)\test_odr.obj $(OBJDIR)\test_odrcodec.obj /out:$@
 
