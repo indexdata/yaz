@@ -8,6 +8,9 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
+/* Match ztest.c's include order: MSVC math.h defines complex, which also
+   occurs as a member name in the YAZ protocol structures. */
+#include <math.h>
 #include <yaz/test.h>
 #include <yaz/pquery.h>
 #include <yaz/snprintf.h>
