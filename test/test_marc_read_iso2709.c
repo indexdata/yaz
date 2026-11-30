@@ -343,6 +343,41 @@ static void tst_write(void)
     yaz_iconv_close(cd);
 }
 
+/* A written record never exceeds 99999 bytes: the last field is left out. */
+static void tst_write_limit(const char *leader, int entry_len)
+{
+    yaz_marc_t mt = yaz_marc_create();
+    WRBUF wr = wrbuf_alloc();
+    char *data = xmalloc(10000);
+    /* leader, 12 directory entries, FS, data of 11 fields, RS */
+    int fixed = 24 + 12 * entry_len + 1 + 2 + 10 * 9001 + 1;
+    int total;
+
+    memset(data, 'x', 10000);
+    for (total = 99990; total <= 100010; total++)
+    {
+        int i, last = total - fixed; /* last field including its FS */
+        int expected = total <= 99999 ? total : total - entry_len - last;
+
+        yaz_marc_reset(mt);
+        yaz_marc_add_leader(mt, leader, 24);
+        yaz_marc_add_controlfield(mt, "001", data, 1);
+        for (i = 0; i < 10; i++)
+            yaz_marc_add_controlfield(mt, "002", data, 9000);
+        yaz_marc_add_controlfield(mt, "003", data, last - 1);
+        wrbuf_rewind(wr);
+        YAZ_CHECK_EQ(yaz_marc_write_iso2709(mt, wr), 0);
+        YAZ_CHECK_EQ(wrbuf_len(wr), expected);
+        YAZ_CHECK_EQ(atoi_n(wrbuf_buf(wr), 5), expected);
+        YAZ_CHECK_EQ(atoi_n(wrbuf_buf(wr) + 12, 5),
+                     24 + (total <= 99999 ? 12 : 11) * entry_len + 1);
+        YAZ_CHECK(wrbuf_buf(wr)[wrbuf_len(wr) - 1] == ISO2709_RS);
+    }
+    xfree(data);
+    wrbuf_destroy(wr);
+    yaz_marc_destroy(mt);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -353,5 +388,7 @@ int main(int argc, char **argv)
     tst_xml_comment();
     tst_write_terminators();
     tst_write();
+    tst_write_limit("00000nam a2200000   4500", 3 + 4 + 5);
+    tst_write_limit("00000nam a2200000   9900", 3 + 9 + 9);
     YAZ_CHECK_TERM;
 }
