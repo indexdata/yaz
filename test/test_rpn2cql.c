@@ -180,6 +180,9 @@ static void tst2(void)
     YAZ_CHECK(compare(ct, "@attr 2=103 @attr 1=_ALLRECORDS 1", "cql.allRecords=1"));
     YAZ_CHECK(compare2(ct, "@attr 1=500 abc", "500", 114));
     YAZ_CHECK(compare2(ct, "@attr 5=99 x", "99", 120));
+    /* NUL in term cannot be represented in CQL */
+    YAZ_CHECK(compare2(ct, "\"x\\x00\"", 0, 125));
+    YAZ_CHECK(compare2(ct, "@and \"x\\x00\" \") or y\\x00\"", 0, 125));
     cql_transform_close(ct);
     wrbuf_destroy(w);
 }

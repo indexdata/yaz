@@ -233,6 +233,13 @@ static int rpn2cql_simple(cql_transform_t ct,
             return YAZ_BIB1_TERM_TYPE_UNSUPP;
         }
 
+        /* result is a C string; it cannot hold a term with NUL */
+        if (lterm && memchr(sterm, '\0', lterm))
+        {
+            wrbuf_rewind(w);
+            return YAZ_BIB1_MALFORMED_SEARCH_TERM;
+        }
+
         if (trunc <= 3 || trunc == 100 || trunc == 102 || trunc == 104)
         {
             int quote_it = 0;
