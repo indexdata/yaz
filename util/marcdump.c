@@ -316,6 +316,7 @@ static long marcdump_read_iso2709(yaz_marc_t mt, const char *from, const char *t
 {
     FILE *inf = fopen(fname, "rb");
     long marc_no;
+    long cfile_no = 0L;
     int split_file_no = -1;
     yaz_iconv_t cd = yaz_marc_get_iconv(mt);
     if (!inf)
@@ -445,7 +446,7 @@ static long marcdump_read_iso2709(yaz_marc_t mt, const char *from, const char *t
             if (cd1)
                 yaz_marc_iconv(mt, cd1);
         }
-        r = yaz_marc_decode_buf(mt, buf, -1, &result, &len_result);
+        int record_len = yaz_marc_decode_buf(mt, buf, -1, &result, &len_result);
 
         if (cd1)
         {
@@ -454,9 +455,9 @@ static long marcdump_read_iso2709(yaz_marc_t mt, const char *from, const char *t
             cd1 = 0;
         }
 
-        if (r == (size_t)-1)
+        if (record_len == -1)
             no_errors++;
-        if (r > 0 && result && len_result && marc_no >= offset)
+        if (record_len > 0 && result && len_result && marc_no >= offset)
         {
             if (fwrite(result, len_result, 1, stdout) != 1)
             {
@@ -465,14 +466,14 @@ static long marcdump_read_iso2709(yaz_marc_t mt, const char *from, const char *t
                 break;
             }
         }
-        if (r > 0 && cfile)
+        if (record_len > 0 && cfile)
         {
-            char *p = buf;
-            if (marc_no)
+            if (cfile_no++)
                 fprintf(cfile, ",");
             fprintf(cfile, "\n");
-            for (size_t i = 0; i < r; i++)
+            for (int i = 0; i < r; i++)
             {
+                const char *p = buf;
                 if ((i & 15) == 0)
                     fprintf(cfile, "  \"");
                 /* also escape what is special in a C string literal:
@@ -483,7 +484,7 @@ static long marcdump_read_iso2709(yaz_marc_t mt, const char *from, const char *t
                 else
                     fputc(p[i], cfile);
 
-                if (i < r - 1 && (i & 15) == 15)
+                if (i < record_len - 1 && (i & 15) == 15)
                     fprintf(cfile, "\"\n");
             }
             fprintf(cfile, "\"\n");
