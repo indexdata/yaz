@@ -428,7 +428,7 @@ void ZOOM_memcached_add(ZOOM_resultset r, Z_NamePlusRecord *npr,
                         Z_SRW_diagnostic *diag)
 {
 #if HAVE_HIREDIS
-    if (r->connection->redis_c &&
+    if (r->connection && r->connection->redis_c &&
         !diag && npr->which == Z_NamePlusRecord_databaseRecord)
     {
         WRBUF k = wrbuf_alloc();
@@ -485,7 +485,7 @@ void ZOOM_memcached_add(ZOOM_resultset r, Z_NamePlusRecord *npr,
     }
 #endif
 #if HAVE_LIBMEMCACHED
-    if (r->connection->mc_st &&
+    if (r->connection && r->connection->mc_st &&
         !diag && npr->which == Z_NamePlusRecord_databaseRecord)
     {
         WRBUF k = wrbuf_alloc();

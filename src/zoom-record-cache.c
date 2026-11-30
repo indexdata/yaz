@@ -85,6 +85,17 @@ static void record_hash_grow(ZOOM_resultset r)
     r->record_hash_size = size;
 }
 
+/* A result set that was released (ZOOM_resultset_release) while a task
+   for it was pending has no connection; its records are still cached */
+static void put_recv_record_event(ZOOM_resultset r)
+{
+    if (r->connection)
+    {
+        ZOOM_Event event = ZOOM_Event_create(ZOOM_EVENT_RECV_RECORD);
+        ZOOM_connection_put_event(r->connection, event);
+    }
+}
+
 static ZOOM_record record_cache_add(ZOOM_resultset r,
                                     Z_NamePlusRecord *npr,
                                     int pos,
@@ -95,8 +106,7 @@ static ZOOM_record record_cache_add(ZOOM_resultset r,
 {
     ZOOM_record_cache rc = 0;
 
-    ZOOM_Event event = ZOOM_Event_create(ZOOM_EVENT_RECV_RECORD);
-    ZOOM_connection_put_event(r->connection, event);
+    put_recv_record_event(r);
 
     for (rc = r->record_hash[record_hash(pos, r->record_hash_size)]; rc;
          rc = rc->next)
@@ -200,8 +210,7 @@ ZOOM_record ZOOM_record_cache_lookup(ZOOM_resultset r, int pos,
                                                  elementSetName, schema);
     if (rec)
     {
-        ZOOM_Event event = ZOOM_Event_create(ZOOM_EVENT_RECV_RECORD);
-        ZOOM_connection_put_event(r->connection, event);
+        put_recv_record_event(r);
         return rec;
     }
     Z_NamePlusRecord *npr =
