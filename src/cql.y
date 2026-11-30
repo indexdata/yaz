@@ -130,6 +130,10 @@ cqlQuery:
  |
   '>' searchTerm '=' searchTerm {
     $$.rel = $0.rel;
+    /* the URI is given once, but is copied to (and in XCQL written for)
+       each search clause in its scope, so bound its length */
+    if (strlen($4.buf) > CQL_MAX_URI_LEN)
+        YYABORT;
     if (++((CQL_parser) parm)->prefixes > CQL_MAX_PREFIXES)
         YYABORT;
   } cqlQuery {
@@ -140,6 +144,8 @@ cqlQuery:
   }
 | '>' searchTerm {
       $$.rel = $0.rel;
+      if (strlen($2.buf) > CQL_MAX_URI_LEN)
+          YYABORT;
       if (++((CQL_parser) parm)->prefixes > CQL_MAX_PREFIXES)
           YYABORT;
   } cqlQuery {

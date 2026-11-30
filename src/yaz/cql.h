@@ -48,6 +48,12 @@ typedef struct cql_parser *CQL_parser;
  */
 #define CQL_MAX_DEPTH 256
 
+/** \brief Maximum length in bytes of the URI of a prefix assignment (>uri,
+    >name=uri). The URI applies to every search clause in the scope of the
+    assignment and cql_to_xml writes it for each of them. Queries exceeding
+    it fail to parse. */
+#define CQL_MAX_URI_LEN 1024
+
 /** \brief creates a CQL parser.
     \returns CCL parser
 

@@ -6580,6 +6580,12 @@ struct ccl_rpn_node *ccl_find_str(CCL_bibset bibset, const char *str,
       <function>ccl_qual_rm</function> function.
      </para>
      <para>
+      The URI of a prefix assignment (<literal>&gt; uri</literal> or
+      <literal>&gt; name = uri</literal>) may be at most 1024
+      (<literal>CQL_MAX_URI_LEN</literal>) bytes long. A query with a
+      longer URI is rejected as a syntax error.
+     </para>
+     <para>
       The token names for the CCL operators may be changed by setting the
       globals (all type <literal>char *</literal>)
       <literal>ccl_token_and</literal>, <literal>ccl_token_or</literal>,

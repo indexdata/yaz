@@ -499,6 +499,37 @@ static void tst_index_bytes(void)
     YAZ_CHECK(tst_grouped(len, max + 1) == -1);
 }
 
+/* parses pre + uri_len octets of URI + post; returns result of parser */
+static int tst_prefix_uri(const char *pre, size_t uri_len, const char *post)
+{
+    CQL_parser cp = cql_parser_create();
+    WRBUF w = wrbuf_alloc();
+    int r;
+
+    wrbuf_puts(w, pre);
+    while (uri_len--)
+        wrbuf_putc(w, 'u');
+    wrbuf_puts(w, post);
+    r = cql_parser_string(cp, wrbuf_cstr(w));
+    wrbuf_destroy(w);
+    cql_parser_destroy(cp);
+    return r;
+}
+
+static void tst_prefix_uri_len(void)
+{
+    YAZ_CHECK(tst_prefix_uri(">", CQL_MAX_URI_LEN, " a or b") == 0);
+    YAZ_CHECK(tst_prefix_uri(">", CQL_MAX_URI_LEN + 1, " a or b") != 0);
+    YAZ_CHECK(tst_prefix_uri(">p=", CQL_MAX_URI_LEN, " p.a=b") == 0);
+    YAZ_CHECK(tst_prefix_uri(">p=", CQL_MAX_URI_LEN + 1, " p.a=b") != 0);
+    YAZ_CHECK(tst_prefix_uri(">p=", CQL_MAX_URI_LEN + 1, " a p.r b") != 0);
+    YAZ_CHECK(tst_prefix_uri(">\"", CQL_MAX_URI_LEN, "\" a") == 0);
+    YAZ_CHECK(tst_prefix_uri(">\"", CQL_MAX_URI_LEN + 1, "\" a") != 0);
+    YAZ_CHECK(tst_prefix_uri("a or (>", CQL_MAX_URI_LEN + 1, " b)") != 0);
+    /* no limit for search terms */
+    YAZ_CHECK(tst_prefix_uri("", CQL_MAX_URI_LEN + 1, "") == 0);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -511,6 +542,7 @@ int main(int argc, char **argv)
     tst_sortkeys();
     tst_xcql_buf();
     tst_index_bytes();
+    tst_prefix_uri_len();
     YAZ_CHECK_TERM;
 }
 /*
