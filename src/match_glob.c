@@ -26,35 +26,40 @@ int yaz_match_glob(const char *glob, const char *text)
 
 int yaz_match_glob2(const char *glob, const char *text, int case_insensitive)
 {
-    while (1)
+    const char *glob_star = 0; /* glob after most recent '*' */
+    const char *text_star = 0; /* text where that '*' currently ends */
+
+    while (*text)
     {
-        if (*glob == '\0')
-            return *text == '\0';
         if (*glob == '*')
         {
-            do
-            {
-                if (yaz_match_glob2(glob+1, text, case_insensitive))
-                    return 1;
-            }
-            while (*text++);
-            return 0;
+            glob_star = ++glob;
+            text_star = text;
         }
-        if (!*text)
-            return 0;
-        if (*glob != '?')
+        else if (*glob && (*glob == '?' ||
+                           (case_insensitive ?
+                            tolower(*(const unsigned char *) glob) ==
+                            tolower(*(const unsigned char *) text) :
+                            *glob == *text)))
         {
-            if (case_insensitive)
-            {
-                if (tolower(*glob) != tolower(*text))
-                    return 0;
-            }
-            else if (*glob != *text)
-                return 0;
+            glob++;
+            text++;
         }
-        glob++;
-        text++;
+        else if (glob_star)
+        {
+            /* mismatch: let the most recent '*' take one more character.
+               Earlier ones need not be retried: what precedes the most
+               recent '*' matched at the earliest possible position, so
+               no other position leaves more text for the rest */
+            glob = glob_star;
+            text = ++text_star;
+        }
+        else
+            return 0;
     }
+    while (*glob == '*')
+        glob++;
+    return *glob == '\0';
 }
 
 /*
