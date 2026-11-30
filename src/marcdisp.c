@@ -1253,7 +1253,10 @@ int yaz_marc_write_iso2709(yaz_marc_t mt, WRBUF wr)
         data_length = wrbuf_len(wr_data_tmp);
         if (data_length && tag)
         {
-            if (wrbuf_len(wr_dir) + 40 + data_offset + data_length > 99999)
+            /* leader, directory including this entry, FS, data, RS */
+            if (24 + wrbuf_len(wr_dir)
+                + 3 + length_data_entry + length_starting + 1
+                + data_offset + data_length + 1 > 99999)
                 break;
             if (data_length >= pow10i(length_data_entry) || data_offset >= pow10i(length_starting))
             {

@@ -286,6 +286,20 @@ int yaz_marc_write_jsonlines(yaz_marc_t mt, WRBUF w);
 */
 YAZ_EXPORT int yaz_marc_leader_spec(yaz_marc_t mt, const char *leader_spec);
 
+/** \brief adds a leader to the MARC structure
+    \param mt handle
+    \param leader leader data (need not be NUL-terminated)
+    \param leader_len length of leader data in bytes (normally 24)
+
+    Copies the leader into the handle and applies any modifications configured
+    by yaz_marc_leader_spec(). The caller retains ownership of the input buffer.
+
+    Appends the leader without clearing existing nodes or validating its
+    contents. Use yaz_marc_reset() before building a new record, and
+    yaz_marc_set_leader() when validation and parsed leader values are needed.
+*/
+YAZ_EXPORT
+void yaz_marc_add_leader(yaz_marc_t mt, const char *leader, size_t leader_len);
 
 /** \brief sets leader, validates it, and returns important values
     \param mt handle
