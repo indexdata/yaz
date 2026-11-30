@@ -894,8 +894,8 @@ static void check_icu_iter4(void)
     icu_chain_destroy(chain);
 }
 
-/* display fails on an unpaired surrogate; the tokenizer that follows must
-   still get the new string and not keep that of the previous icu_iter_first */
+/* Display substitutes U+FFFD for an unpaired surrogate; the tokenizer must
+   get the new string and not keep that of the previous icu_iter_first. */
 static void check_icu_iter5(void)
 {
     UErrorCode status = U_ZERO_ERROR;
@@ -941,7 +941,7 @@ static void check_icu_iter5(void)
     icu_iter_first(iter, "x\\uD800");
     while (icu_iter_next(iter))
         wrbuf_printf(result, "[%s]", icu_iter_get_norm(iter));
-    YAZ_CHECK(!strcmp(wrbuf_cstr(result), "[x][]"));
+    YAZ_CHECK(!strcmp(wrbuf_cstr(result), "[x][\xef\xbf\xbd]"));
 
     wrbuf_destroy(result);
     icu_iter_destroy(iter);
@@ -1047,6 +1047,69 @@ static void check_norm(void)
     icu_chain_destroy(chain);
     xmlFreeDoc(doc);
 }
+
+/* transform yields an unpaired surrogate, which is returned as U+FFFD */
+static void check_org_info_surrogate(void)
+{
+    UErrorCode status = U_ZERO_ERROR;
+    struct icu_chain *chain = 0;
+    xmlNode *xml_node;
+    yaz_icu_iter_t it;
+    int i;
+
+    const char *xml_str =
+        "  <icu_chain locale=\"en\">"
+        "    <transform rule=\"Hex-Any/Java\"/>"
+        "    <tokenize rule=\"w\"/>"
+        "    <casemap rule=\"l\"/>"
+        "  </icu_chain>";
+
+    xmlDoc *doc = yaz_xml_parse_memory(xml_str, strlen(xml_str));
+    YAZ_CHECK(doc);
+    if (!doc)
+        return;
+    xml_node = xmlDocGetRootElement(doc);
+    YAZ_CHECK(xml_node);
+    if (!xml_node)
+        return ;
+    chain = icu_chain_xml_config(xml_node, 1, &status);
+    YAZ_CHECK(chain);
+
+    it = icu_iter_create(chain);
+    for (i = 0; it && i < 2; i++)
+    {
+        int no = 0;
+
+        icu_iter_first(it, i ? "abc \\uD800 def" : "abc \\u00D8 def");
+        while (icu_iter_next(it))
+        {
+            size_t start = 1, len = 1;
+            const char *org = 0;
+
+            icu_iter_get_org_info2(it, &start, &len, &org);
+            YAZ_CHECK(org);
+            if (org)
+            {
+                YAZ_CHECK(start <= strlen(org));
+                YAZ_CHECK(len <= strlen(org) - start);
+                if (no == 0)
+                    YAZ_CHECK(start == 0 && len == 3 &&
+                              !strcmp(org, i ? "abc \xef\xbf\xbd def" :
+                                      "abc \xc3\x98 def"));
+            }
+            icu_iter_get_org_info(it, &start, &len);
+            YAZ_CHECK(start <= 1000);
+            YAZ_CHECK(len <= 1000);
+            no++;
+        }
+        YAZ_CHECK(no > 0);
+        if (i == 0)
+            YAZ_CHECK_EQ(no, 5);
+    }
+    icu_iter_destroy(it);
+    icu_chain_destroy(chain);
+    xmlFreeDoc(doc);
+}
 #endif /* YAZ_HAVE_ICU */
 
 int main(int argc, char **argv)
@@ -1072,6 +1135,7 @@ int main(int argc, char **argv)
     check_bug_1140();
     check_norm();
     check_chain_nul();
+    check_org_info_surrogate();
 
     u_cleanup();
 #else /* YAZ_HAVE_ICU */
