@@ -88,6 +88,7 @@ static void check_history(void)
 
 #if HAVE_READLINE_HISTORY_H
     /* The explicit history command must still recall and replay auth. */
+    using_history();
     clear_history();
     cmd_push_command("auth user session-secret");
     YAZ_CHECK_EQ(history_length, 1);
