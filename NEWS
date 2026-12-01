@@ -1,19 +1,36 @@
-ZOOM: release cached record memory on sort and cache reset. Temporary
-record references become invalid after either operation; use ZOOM_record_clone
-to retain a record independently of its result set.
+--- 5.39.0 2026/12/01
 
-yaz-marcdump: add -i jsonlines for streaming MARC-in-JSON input, with a
-1 MiB limit per record line and line-numbered error reporting.
-
-yaz-marcdump: add -o jsonlines for one compact MARC-in-JSON record per line.
-Add YAZ_MARC_JSONLINES and yaz_marc_write_jsonlines for library output.
-
-CA bundle configuration: yaz-client and yaz-url accept -A/--cacert file;
-ZOOM accepts option cafile. New APIs yaz_url_set_cafile and cs_set_ssl_cafile.
-A nonempty filename enables server certificate and hostname verification using
-only the specified PEM bundle, replacing system trust. Invalid, unreadable, or
-empty bundles fail the TLS connection. Verification defaults remain unchanged.
-The COMSTACK chapter includes OpenSSL commands for configuring private trust.
+- Remove bundled libstemmer; ICU builds now require external libstemmer.
+  Build dependencies: libstemmer-dev (Debian), libstemmer-devel (RPM).
+- Require a C99 compiler and C library.
+- yaz-marcdump: add streaming JSON Lines input/output (-i/-o jsonlines),
+  with a 1 MiB input line limit; add yaz_marc_write_jsonlines.
+- Add CA bundle selection: -A/--cacert in yaz-client/yaz-url, ZOOM cafile,
+  cs_set_ssl_cafile and yaz_url_set_cafile. TLS defaults are unchanged.
+- Deprecate yaz_retrieval_request; use yaz_retrieval_request2 with NMEM
+  to avoid leaks when retrieval schemas use split.
+- Add re-entrant record/OPAC conversion and checked size_t APIs.
+- Bound PQF/CCL/CQL nesting and query expansion; PQF/CCL parsing allows
+  256 nested and 4096 total steps. Previously accepted queries may fail.
+- GFS: default to 100 forked sessions (-N), a 60-second request/initial
+  TLS handshake deadline (-R), and at most 1000 scan terms (-M).
+- Tighten HTTP framing and reject DTDs in SOAP/SRU/Solr protocol XML.
+  Bound BER nesting, response allocations, cookies and cached requests.
+- Prevent credential leaks via redirects, CONNECT proxies, logs and
+  client history; fix XML and query injection and docpath traversal.
+- Fix memory corruption, leaks, overflow and malformed-input handling.
+- ZOOM: fix redirects, reconnects, pending writes and response handling;
+  release cached records on sort/reset. Use ZOOM_record_clone to retain.
+- Fix query conversion quoting, grouping, NOT semantics and sorting.
+- Fix MARC/OPAC conversion, MARCXML streaming, MARC-8/ISO 5426 handling
+  and ICU tokenizer state and offsets.
+- GFS: fix virtual-host lifecycle, threaded retrieval, TCP wrapper
+  checks and daemon worker restart.
+- Reduce quadratic processing in query, XML, MARC and network handling.
+- Windows: stop bundling yaz4j; test VS2022 x86/x64 and VS2026 x64;
+  build NSIS installers for both VS2022 architectures.
+- Expand CI to FreeBSD, Intel/Apple Silicon macOS and Alpine Linux,
+  plus GCC/Clang C23 and shared/static builds.
 
 --- 5.38.1 2026/10/16
 
