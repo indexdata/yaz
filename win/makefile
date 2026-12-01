@@ -55,17 +55,12 @@ all: dirs generate dll client ztest yazicu zoomsh utilprog \
 NSIS="c:\program files (x86)\nsis\makensis.exe"
 HHC="c:\program files (x86)\html help workshop\hhc.exe"
 
-YAZ4J_DIR="..\..\yaz4j"
-
-YAZPATH=$(MAKEDIR)\..
-
-
 dist32: yaz.nsi version.nsi distclean
 	nmake make32
 	nmake BARCH=x86 nsis
 
 dist64: yaz.nsi version.nsi distclean
-	nmake make64 yaz4j
+	nmake make64
 	nmake BARCH=x64 nsis
 
 make32:
@@ -290,15 +285,6 @@ DEBUG_C_OPTIONS=  \
 RELEASE_C_OPTIONS=  \
   /D "NDEBUG"        \
   /MD /O2
-
-MVN_ARGS=-Dyaz.path="$(YAZPATH)" -Dyaz.cflags="-I$(YAZPATH)\src"
-# without >log below, mvn install does NOT work
-yaz4j: $(JAVADIR)
-	copy $(BINDIR)\*.dll $(YAZ4J_DIR)
-	cd $(YAZ4J_DIR)
-	cmd /C mvn $(MVN_ARGS) clean package
-	copy /Y target\native\yaz4j*.dll "$(MAKEDIR)\..\bin"
-	copy /Y target\yaz4j*.jar "$(MAKEDIR)\..\java"
 
 ### Linker options
 LINK=link.exe
