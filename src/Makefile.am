@@ -1,7 +1,7 @@
 ## This file is part of the YAZ toolkit.
 ## Copyright (C) Index Data
 
-YAZ_VERSION_INFO=9:0:4
+YAZ_VERSION_INFO=10:0:5
 
 bin_SCRIPTS = yaz-asncomp yaz-config
 
