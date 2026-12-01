@@ -31,18 +31,16 @@ InstType "Lite (w/o Source)"
 
 InstallDirRegKey HKLM "SOFTWARE\Index Data\YAZ" ""
 
-
 ;----------------------------
 ; Pages
 
+!insertmacro MUI_PAGE_LICENSE "license.txt"
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
 
-  !insertmacro MUI_PAGE_LICENSE "license.txt"
-  !insertmacro MUI_PAGE_COMPONENTS
-  !insertmacro MUI_PAGE_DIRECTORY
-  !insertmacro MUI_PAGE_INSTFILES
-  
-  !insertmacro MUI_UNPAGE_CONFIRM
-  !insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
 ; Page components
 ; Page directory
 ; Page instfiles
@@ -52,7 +50,7 @@ InstallDirRegKey HKLM "SOFTWARE\Index Data\YAZ" ""
 
 ;--------------------------------
 ;Languages
- 
+
 !insertmacro MUI_LANGUAGE "English"
 
 ;--------------------------------
@@ -162,14 +160,6 @@ Section "YAZ Source" YAZ_Source
 	File ..\m4\*.nsi
 SectionEnd
 
-Section "YAZ4J" YAZ4J
-	SectionIn 1 2
-	SetOutPath $INSTDIR\bin
-	File /nonfatal ..\bin\yaz4j*.dll
-	SetOutPath $INSTDIR\java
-	File /nonfatal ..\java\yaz4j*.jar
-SectionEnd
-
 Section "YAZ Path" YAZ_PATH
 	SectionIn 1 2
 	EnVar::SetHKLM
@@ -191,7 +181,7 @@ Section Uninstall
 	EnVar::SetHKLM
 	EnVar::DeleteValue "PATH" "$INSTDIR\bin"
 	Pop $0
-        IfFileExists $INSTDIR 0 Removed 
+        IfFileExists $INSTDIR 0 Removed
 		MessageBox MB_OK|MB_ICONEXCLAMATION \
                  "Note: $INSTDIR could not be removed."
 Removed:
@@ -205,7 +195,6 @@ LangString DESC_YAZ_Runtime ${LANG_ENGLISH} "YAZ runtime files for ${VSARCH} nee
 LangString DESC_YAZ_Development ${LANG_ENGLISH} "Header files and import libraries required for developing software using YAZ."
 LangString DESC_YAZ_Documentation ${LANG_ENGLISH} "YAZ Users' guide and reference in HTML. Describes both YAZ applications and the API."
 LangString DESC_YAZ_Source ${LANG_ENGLISH} "Source code of YAZ. Required if you need to rebuild YAZ (for debugging purposes)."
-LangString DESC_YAZ4J ${LANG_ENGLISH} "Java wrapper for the ZOOM API of YAZ."
 LangString DESC_YAZ_PATH ${LANG_ENGLISH} "Update PATH to include binaries of YAZ."
 
 ;Assign language strings to sections
@@ -214,7 +203,6 @@ LangString DESC_YAZ_PATH ${LANG_ENGLISH} "Update PATH to include binaries of YAZ
 !insertmacro MUI_DESCRIPTION_TEXT ${YAZ_Development} $(DESC_YAZ_Development)
 !insertmacro MUI_DESCRIPTION_TEXT ${YAZ_Documentation} $(DESC_YAZ_Documentation)
 !insertmacro MUI_DESCRIPTION_TEXT ${YAZ_Source} $(DESC_YAZ_Source)
-!insertmacro MUI_DESCRIPTION_TEXT ${YAZ4J} $(DESC_YAZ4J)
 !insertmacro MUI_DESCRIPTION_TEXT ${YAZ_PATH} $(DESC_YAZ_PATH)
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
