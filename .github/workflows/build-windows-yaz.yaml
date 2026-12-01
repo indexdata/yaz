@@ -1,4 +1,4 @@
-# Build and test with MSVC x64; package the installer with VS 2022.
+# Build and test with MSVC; package x86 and x64 installers with VS 2022.
 name: Build YAZ on Windows
 
 on:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build-windows:
-    name: Build and test YAZ (VS ${{ matrix.vs }}, x64)
+    name: Build and test YAZ (VS ${{ matrix.vs }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
@@ -26,11 +26,18 @@ jobs:
           - vs: '2022'
             vs-major: '17'
             os: windows-2022
+            arch: x64
             installer: true
           - vs: '2026'
             vs-major: '18'
             os: windows-2025-vs2026
+            arch: x64
             installer: false
+          - vs: '2022'
+            vs-major: '17'
+            os: windows-2022
+            arch: x86
+            installer: true
     defaults:
       run:
         shell: pwsh
@@ -60,10 +67,10 @@ jobs:
           $tclBin >> $env:GITHUB_PATH
           "YAZ_TCL=$($tcl.Name)" >> $env:GITHUB_ENV
 
-      - name: Set up MSVC x64
+      - name: Set up MSVC ${{ matrix.arch }}
         uses: ilammy/msvc-dev-cmd@v1
         with:
-          arch: x64
+          arch: ${{ matrix.arch }}
           # Discover the latest installation: vsversion caps minor versions at 9.
 
       - name: Verify MSVC version
@@ -91,25 +98,25 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/vcpkg-cache
-          key: ${{ matrix.os }}-x64-vcpkg-${{ steps.vcpkg.outputs.revision }}-${{ hashFiles('.github/workflows/build-windows-yaz.yaml') }}
+          key: ${{ matrix.os }}-${{ matrix.arch }}-vcpkg-${{ steps.vcpkg.outputs.revision }}-${{ hashFiles('.github/workflows/build-windows-yaz.yaml') }}
           restore-keys: |
-            ${{ matrix.os }}-x64-vcpkg-${{ steps.vcpkg.outputs.revision }}-
+            ${{ matrix.os }}-${{ matrix.arch }}-vcpkg-${{ steps.vcpkg.outputs.revision }}-
 
       - name: Install libraries
         run: |
-          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install --triplet x64-windows libxml2 libxslt libiconv icu libstemmer
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install --triplet ${{ matrix.arch }}-windows libxml2 libxslt libiconv icu libstemmer
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build and test with NMAKE
         working-directory: win
         run: |
-          $prefix = Join-Path $env:VCPKG_INSTALLATION_ROOT 'installed\x64-windows'
+          $prefix = Join-Path $env:VCPKG_INSTALLATION_ROOT 'installed\${{ matrix.arch }}-windows'
           $icuHeader = Get-Content "$prefix\include\unicode\uvernum.h" -Raw
           if ($icuHeader -notmatch '(?m)^#define\s+U_ICU_VERSION_SHORT\s+"(\d+)"') {
             throw 'Cannot determine the ICU DLL version'
           }
           $icuVersion = $Matches[1]
-          & nmake /nologo /f makefile BARCH=x64 DEBUG=0 CPP=cl "TCL=$env:YAZ_TCL" `
+          & nmake /nologo /f makefile BARCH=${{ matrix.arch }} DEBUG=0 CPP=cl "TCL=$env:YAZ_TCL" `
             "ICONV_DIR=$prefix" "LIBXML2_DIR=$prefix" "LIBXSLT_DIR=$prefix" `
             "ICU_BASE=$prefix" "ICU_VER=$icuVersion" "LIBSTEMMER_DIR=$prefix" check |
             Tee-Object -FilePath nmake-check.log
@@ -144,13 +151,13 @@ jobs:
         working-directory: win
         run: |
           # Reuse the release binaries built and tested above.
-          & nmake /nologo /f makefile BARCH=x64 "TCL=$env:YAZ_TCL" nsis
+          & nmake /nologo /f makefile BARCH=${{ matrix.arch }} "TCL=$env:YAZ_TCL" nsis
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload Windows installer
         if: matrix.installer
         uses: actions/upload-artifact@v7
         with:
-          name: yaz-installer-vs${{ matrix.vs }}-x64
+          name: yaz-installer-vs${{ matrix.vs }}-${{ matrix.arch }}
           path: win/yaz_*.exe
           if-no-files-found: error
