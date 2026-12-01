@@ -1,4 +1,4 @@
-# Build and test the Windows libraries and tools with MSVC x64.
+# Build and test with MSVC x64; package the installer with VS 2022.
 name: Build YAZ on Windows
 
 on:
@@ -26,9 +26,11 @@ jobs:
           - vs: '2022'
             vs-major: '17'
             os: windows-2022
+            installer: true
           - vs: '2026'
             vs-major: '18'
             os: windows-2025-vs2026
+            installer: false
     defaults:
       run:
         shell: pwsh
@@ -115,3 +117,40 @@ jobs:
           if (!(Select-String -Path nmake-check.log -Pattern '^Tests: [1-9][0-9]*, passed: [0-9]+, skipped: [0-9]+, failed: 0$' -Quiet)) {
             throw 'NMAKE completed without a successful test-suite summary'
           }
+
+      - name: Set up NSIS
+        if: matrix.installer
+        run: |
+          choco install nsis --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $nsisDir = Join-Path ${env:ProgramFiles(x86)} 'NSIS'
+          if (!(Test-Path "$nsisDir\makensis.exe")) {
+            throw 'NSIS compiler not found'
+          }
+          # yaz.nsi uses EnVar for PATH updates. The installer itself is a
+          # Unicode x86 process, even when packaging x64 YAZ binaries.
+          $archive = Join-Path $env:RUNNER_TEMP 'EnVar_plugin.zip'
+          $plugins = Join-Path $env:RUNNER_TEMP 'EnVar_plugin'
+          Invoke-WebRequest 'https://nsis.sourceforge.io/mediawiki/images/7/7f/EnVar_plugin.zip' -OutFile $archive
+          $expectedHash = 'e9aa92de351345ed82795251d838f1ae9041ba35af9d381a5780c7843b01f56a'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expectedHash) {
+            throw 'EnVar plug-in checksum mismatch'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $plugins -Force
+          Copy-Item "$plugins\Plugins\x86-unicode\EnVar.dll" "$nsisDir\Plugins\x86-unicode\EnVar.dll"
+
+      - name: Build NSIS installer
+        if: matrix.installer
+        working-directory: win
+        run: |
+          # Reuse the release binaries built and tested above.
+          & nmake /nologo /f makefile BARCH=x64 "TCL=$env:YAZ_TCL" nsis
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Windows installer
+        if: matrix.installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: yaz-installer-vs${{ matrix.vs }}-x64
+          path: win/yaz_*.exe
+          if-no-files-found: error
