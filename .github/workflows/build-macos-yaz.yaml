@@ -15,7 +15,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-15-intel]
+        include:
+          - os: macos-15
+            readline: libedit
+          - os: macos-15-intel
+            readline: readline
+    name: ${{ matrix.os }} (${{ matrix.readline }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -25,9 +30,12 @@ jobs:
           submodules: recursive
 
       - name: Install dependencies
-        run: >
-          brew install autoconf automake libtool bison pkgconf tcl-tk@8
-          libxml2 libxslt gnutls icu4c snowball readline docbook docbook-xsl
+        run: |
+          brew install autoconf automake libtool bison pkgconf tcl-tk@8 \
+            libxml2 libxslt gnutls icu4c snowball docbook docbook-xsl
+          if test "${{ matrix.readline }}" = readline; then
+            brew install readline
+          fi
 
       - name: Set dependency paths
         run: |
@@ -38,8 +46,15 @@ jobs:
           } >> "$GITHUB_PATH"
           {
             echo "PKG_CONFIG_PATH=$(brew --prefix libxml2)/lib/pkgconfig:$(brew --prefix libxslt)/lib/pkgconfig:$(brew --prefix icu4c)/lib/pkgconfig"
-            echo "CPPFLAGS=-I$(brew --prefix readline)/include"
-            echo "LDFLAGS=-L$(brew --prefix readline)/lib"
+            if test "${{ matrix.readline }}" = readline; then
+              echo "CPPFLAGS=-I$(brew --prefix readline)/include"
+              echo "LDFLAGS=-L$(brew --prefix readline)/lib"
+            else
+              # Prefer the SDK's libedit readline headers and library stubs.
+              sdk_path="$(xcrun --show-sdk-path)"
+              echo "CPPFLAGS=-I$sdk_path/usr/include"
+              echo "LDFLAGS=-L$sdk_path/usr/lib"
+            fi
             echo "XML_CATALOG_FILES=$(brew --prefix)/etc/xml/catalog"
             echo "TCLSH=$(brew --prefix tcl-tk@8)/bin/tclsh8.6"
             echo "YACC=$(brew --prefix bison)/bin/bison"
@@ -62,6 +77,24 @@ jobs:
 
       - name: Build and test
         run: make -j3 check
+
+      - name: Verify readline backend
+        run: |
+          # Ensure the history regression test was compiled with history support.
+          grep -q '^#define HAVE_READLINE_READLINE_H 1' src/config.h
+          grep -q '^#define HAVE_READLINE_HISTORY_H 1' src/config.h
+          for binary in client/.libs/yaz-client client/.libs/test_client_history; do
+            linked_libraries="$(otool -L "$binary")"
+            echo "$linked_libraries"
+            if test "${{ matrix.readline }}" = libedit; then
+              grep -q '/usr/lib/libedit[.]' <<< "$linked_libraries"
+              if grep -q '/libreadline[.]' <<< "$linked_libraries"; then
+                exit 1
+              fi
+            else
+              grep -q '/libreadline[.]' <<< "$linked_libraries"
+            fi
+          done
 
       - name: Show build and test failures
         if: failure()
