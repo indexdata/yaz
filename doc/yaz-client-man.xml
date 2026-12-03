@@ -3,6 +3,9 @@
 [
      <!ENTITY % local SYSTEM "local.ent">
      %local;
+     <!ENTITY reference-facets '<phrase role="reference-facets">section "Facets" in the YAZ manual</phrase>'>
+     <!ENTITY reference-pqf '<phrase role="reference-pqf">Prefix Query Notation (see section "Prefix Query Format" in the YAZ manual)</phrase>'>
+     <!ENTITY reference-ccl '<phrase role="reference-ccl">CCL (see section "CCL" in the YAZ manual)</phrase>'>
      <!ENTITY % entities SYSTEM "entities.ent">
      %entities;
      <!ENTITY % idcommon SYSTEM "common/common.ent">
@@ -117,7 +120,7 @@
        If specified, logging of protocol packages will be appended
        to the file given. If <replaceable>filename</replaceable> is
        specified as <literal>-</literal>, the output is written
-       to <literal>stdout</literal>.
+       to <literal>stderr</literal>.
       </para></listitem>
     </varlistentry>
     <varlistentry>
@@ -126,7 +129,7 @@
        If specified, YAZ will dump BER data in readable notation
        to the file specified. If <replaceable>filename</replaceable>
        is specified as <literal>-</literal> the output is written
-       to <literal>stdout</literal>.
+       to <literal>stderr</literal>.
       </para></listitem>
     </varlistentry>
     <varlistentry>
@@ -261,8 +264,13 @@
       Syntax:
      </para>
      <para>
-      [<literal>(tcp|ssl|unix|http)':'</literal>]<replaceable>host</replaceable>
+      [<literal>(tcp|ssl)':'</literal>]<replaceable>host</replaceable>
       [:<replaceable>port</replaceable>][/<replaceable>base</replaceable>]
+     </para>
+     <para>
+      For HTTP, use <literal>http://</literal> or <literal>https://</literal>
+      followed by the host, optional port, and database path. For a Unix
+      socket, use <literal>unix:</literal> followed by the socket path.
      </para>
     </listitem>
    </varlistentry>
@@ -277,7 +285,8 @@
      <literal>find </literal><replaceable>query</replaceable></term>
     <listitem>
      <para>Sends a Search Request using the <replaceable>query</replaceable>
-      given. By default the query is assumed to be PQF. See command
+      given. The initial query type is PQF; opening an HTTP connection
+      selects CQL. See command
       <link linkend="command-querytype">querytype</link> for more information.
      </para>
     </listitem>
@@ -397,11 +406,12 @@
       is the attribute value.
       If no <literal>=</literal> character is in the criterion, it is treated
       as a sortfield of type InternationalString.
-      The flags word of each sort specification must consist of
+      The flags word of each sort specification may include
       <literal>s</literal>
-      for case sensitive or <literal>i</literal> for case insensitive, and
+      for case sensitive or <literal>i</literal> for case insensitive, and/or
       <literal>&lt;</literal> for ascending order or <literal>&gt;</literal>
-      for descending order.
+      for descending order. Case-insensitive comparison and ascending order
+      are the defaults when their respective flags are omitted.
      </para>
      <para>
       Example using sort criterion with attributes use=local-number
@@ -437,9 +447,9 @@
       <literal>myusername/mysecret</literal>.
      </para>
      <para>
-      If two or more arguments is given Z39.50 v3 authentication is used, in which cased the
-      first argument is used, second argument is group and third argument is password. If only two arguments are given
-      the group is assumed to be empty.
+      With two arguments, Z39.50 v3 authentication uses the first as the
+      user and the second as the password, with no group. With three
+      arguments, they specify the user, group and password, respectively.
      </para>
      <para>
       As for other commands in yaz-client, the arguments are separated by whitespace. A backslash character can be used to include
@@ -583,7 +593,7 @@
     <listitem>
      <para>
        Specifies requested facets to be used in search. The notation
-       is specified in <xref linkend="facets"/>.
+       is specified in &reference-facets;.
      </para>
     </listitem>
    </varlistentry>
@@ -628,23 +638,19 @@
       <link linkend="command-find"><literal>find</literal></link>.
       The following is supported:
       <literal>prefix</literal> for
-      <link linkend="PQF">Prefix Query Notation</link> (Type-1 Query);
+      &reference-pqf; (Type-1 Query);
       <literal>ccl</literal> for CCL search (Type-2 Query),
       <literal>cql</literal> for CQL (Type-104 search with CQL OID),
       <literal>ccl2rpn</literal> for
-      <link linkend="CCL">CCL</link> to RPN conversion (Type-1 Query),
+      &reference-ccl; to RPN conversion (Type-1 Query),
       <literal>cql2rpn</literal> for
       CQL to RPN conversion (Type-1 Query).
      </para>
-    </listitem>
-   </varlistentry>
-   <varlistentry><term>
-     <literal>attributeset</literal> <replaceable>set</replaceable>
-    </term>
-    <listitem>
      <para>
-      Sets attribute set OID for prefix queries (RPN, Type-1).
+      For prefix queries, use <literal>@attrset</literal> to specify the
+      attribute set, for example:
      </para>
+     <screen>find @attrset Bib-1 @attr 1=4 computer</screen>
     </listitem>
    </varlistentry>
    <varlistentry><term>
@@ -658,12 +664,18 @@
    <varlistentry><term>
      <literal>itemorder</literal>
      <replaceable>type</replaceable> <replaceable>no</replaceable>
+     [<replaceable>doc</replaceable>]
     </term>
     <listitem>
-     <para>Sends an Item Order Request using the ILL External.
-      <replaceable>type</replaceable> is either 1 or 2 which corresponds to
-      ILL-Profile 1 and 2 respectively. The <replaceable>no</replaceable>
-      is the Result Set position of the record to be ordered.
+     <para>Sends an Item Order Request. The <replaceable>type</replaceable>
+      selects the embedded request: <literal>ill</literal> (or
+      <literal>1</literal>) for an ILL request, <literal>item</literal>
+      (or <literal>2</literal>) for an item request, or <literal>xml</literal>
+      (or <literal>3</literal>) for an XML request.
+      The <replaceable>no</replaceable> is the Result Set position of the
+      record to be ordered. The optional <replaceable>doc</replaceable>
+      supplies the XML document, either in double quotes or as a filename
+      preceded by <literal>&lt;</literal>.
      </para>
     </listitem>
    </varlistentry>
@@ -856,7 +868,7 @@
     </term>
     <listitem>
      <para>Specifies character set for negotiation (Z39.50). The
-      argument is the same as second argument for command
+      argument is the same as first argument for command
       <link linkend="command-charset"><literal>charset</literal></link>.
      </para>
     </listitem>
@@ -909,7 +921,7 @@
      <replaceable>filename</replaceable>
     </term>
     <listitem>
-     <para>Specifies that CCL fields should be read from file
+     <para>Specifies that CCL fields should be read from
       file <replaceable>filename</replaceable>. This command does the
       same thing as option <literal>-c</literal>.
      </para>
@@ -921,7 +933,7 @@
      <replaceable>filename</replaceable>
     </term>
     <listitem>
-     <para>Specifies that CQL fields should be read from file
+     <para>Specifies that CQL fields should be read from
       file <replaceable>filename</replaceable>. This command does the
       same thing as option <literal>-q</literal>.
      </para>
@@ -942,7 +954,7 @@
       name for the OID, <replaceable>class</replaceable> is the
       class, and <replaceable>OID</replaceable> is the raw OID in
       dot notation. Class is one of: <literal>appctx</literal>,
-      <literal>absyn</literal>, <literal>attet</literal>,
+      <literal>absyn</literal>, <literal>attset</literal>,
       <literal>transyn</literal>, <literal>diagset</literal>,
       <literal>recsyn</literal>, <literal>resform</literal>,
       <literal>accform</literal>, <literal>extserv</literal>,

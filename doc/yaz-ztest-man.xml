@@ -3,13 +3,14 @@
 [
      <!ENTITY % local SYSTEM "local.ent">
      %local;
+     <!ENTITY gfs-synopsis-app "yaz-ztest">
+     <!ENTITY reference-tools-cql-map '<phrase role="reference-tools-cql-map">section "Specification of CQL to RPN mappings" in the YAZ manual</phrase>'>
+     <!ENTITY reference-tools-ccl-qualifiers '<phrase role="reference-tools-ccl-qualifiers">section "CCL Qualifiers" in the YAZ manual</phrase>'>
+     <!ENTITY reference-tools-retrieval '<phrase role="reference-tools-retrieval">section "Retrieval Facility" in the YAZ manual</phrase>'>
      <!ENTITY % entities SYSTEM "entities.ent">
      %entities;
      <!ENTITY % idcommon SYSTEM "common/common.ent">
      %idcommon;
-     <!ENTITY gfs-synopsis-app "yaz-ztest">
-     <!ENTITY reference-tools-cql-map 'section "Specifiction of CQL to RPN mappings"'>
-     <!ENTITY reference-tools-cql-map 'section "CCL Qualifiers"'>
 ]>
 <refentry id="yaz-ztest">
  <refentryinfo>
