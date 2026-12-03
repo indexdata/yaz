@@ -13,5 +13,9 @@
 <!ENTITY gfs-synopsis-app "application">
 <!ENTITY reference-tools-cql-map "<xref linkend='cql.to.rpn'/>">
 <!ENTITY reference-tools-ccl-qualifiers "<xref linkend='ccl.qualifiers'/>">
+<!ENTITY reference-tools-retrieval "<xref linkend='tools.retrieval'/>">
+<!ENTITY reference-facets "<xref linkend='facets'/>">
+<!ENTITY reference-pqf "<link linkend='PQF'>Prefix Query Notation</link>">
+<!ENTITY reference-ccl "<link linkend='CCL'>CCL</link>">
 <!ENTITY copyright-year "1995-2026">
 <!ENTITY soversion "5">

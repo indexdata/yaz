@@ -101,7 +101,8 @@ yazj.pdf:
 	pdfjadetex yazj.tex >/dev/null
 	pdfjadetex yazj.tex >/dev/null
 
-manref.xml: $(REFFILES) $(srcdir)/common/stripref.xsl local.ent
+manref.xml: $(REFFILES) $(srcdir)/common/stripref.xsl local.ent entities.ent \
+ gfs-options.xml gfs-synopsis.xml gfs-virtual.xml
 	rm -f manref.xml
 	for i in $(REFFILES); do \
 		$(XSLTPROC_COMPILE) $(srcdir)/common/stripref.xsl $(srcdir)/$$i | sed 1d >>manref.xml; \

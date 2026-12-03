@@ -17,7 +17,7 @@
 </para>
 <para>
  For the HTTP protocol, the virtual host is specified in the Host header.
- For the Z39.50 protocol, the virtual host is specified as in the
+ For the Z39.50 protocol, the virtual host is specified in the
  Initialize Request in the OtherInfo, OID 1.2.840.10003.10.1000.81.1.
 </para>
 <note>
@@ -84,8 +84,8 @@
   <varlistentry><term>attribute <literal>listenref</literal> (optional)</term>
    <listitem>
     <para>
-     Specifies one or more listeners for this server. Each server ID is
-     separated by a comma.
+     Specifies one or more listeners for this server as a comma-separated
+     list of listener IDs.
      If this attribute is not given, the server is accessible from all
      listeners. In order for the server to be used for real, however, the
      virtual host must match if specified in the configuration.
@@ -109,8 +109,8 @@
      Specifies a working directory for this backend server. If
      specified, the YAZ frontend changes current working directory
      to this directory whenever a backend of this type is
-     started (backend handler bend_start), stopped (backend handler hand_stop)
-     and initialized (bend_init).
+     started (backend handler bend_start) and initialized (bend_init).
+     The frontend does not change directory before calling bend_stop.
     </para>
    </listitem>
   </varlistentry>
@@ -130,7 +130,8 @@
     <para>
      Specifies a filename that includes CQL to RPN conversion for this
      backend server. See &reference-tools-cql-map;.
-     If given, the backend server will only "see" a Type-1/RPN query.
+     If given, CQL queries are converted to Type-1/RPN queries before
+     being passed to the backend server.
     </para>
    </listitem>
   </varlistentry>
@@ -140,7 +141,8 @@
     <para>
      Specifies a filename that includes CCL to RPN conversion for this
      backend server. See &reference-tools-ccl-qualifiers;.
-     If given, the backend server will only "see" a Type-1/RPN query.
+     If given, Z39.50 Type-2/CCL queries are converted to Type-1/RPN queries
+     before being passed to the backend server.
     </para>
    </listitem>
   </varlistentry>
@@ -186,9 +188,10 @@
   <varlistentry><term>element <literal>explain</literal> (optional)</term>
    <listitem>
     <para>
-     Specifies SRW/SRU ZeeRex content for this server. Copied verbatim
-     to the client. As things are now, some of the Explain content
-     seem redundant because host information, etc. is also stored
+     Specifies SRW/SRU ZeeRex content for this server. The default Explain
+     handler removes XML comments and serializes the content for the client.
+     Some of the Explain content seems redundant because host information,
+     etc. is also stored
      elsewhere.
     </para>
    </listitem>
@@ -199,8 +202,8 @@
     <para>
      Specifies maximum record size/message size, in bytes. This
      value also serves as the maximum size of <emphasis>incoming</emphasis>
-     packages (for Record Updates etc). It's the same value as that
-     given by the <literal>-k</literal> option.
+     packages (for Record Updates etc). It controls the same limit as the
+     <literal>-k</literal> option, but that option uses units of 1024 bytes.
     </para>
    </listitem>
   </varlistentry>
@@ -210,7 +213,7 @@
     <para>
      Enables the retrieval facility to support conversions and
      specifications of record formats/types.
-     See <xref linkend="tools.retrieval"/> for
+     See &reference-tools-retrieval; for
      more information.
     </para>
    </listitem>
@@ -221,9 +224,9 @@
 
 <para>
  The XML below configures a server that accepts connections from
- two ports, TCP/IP port 9900 and a local UNIX file socket.
- We name the TCP/IP server <literal>public</literal> and the
- other server <literal>internal</literal>.
+ two listeners, TCP/IP port 9900 and a local UNIX file socket.
+ We name the TCP/IP listener <literal>public</literal> and the
+ other listener <literal>internal</literal>.
  </para>
  <screen>
   <![CDATA[
@@ -267,9 +270,9 @@
  elements.
 </para>
 <para>
- For <literal>"server2"</literal> elements for CQL to RPN conversion
- is supported and explain information has been added (a short one here
- to keep the example small).
+ For <literal>"server2"</literal>, CQL to RPN conversion is configured
+ and Explain information has been added (abbreviated here to keep the
+ example small).
 </para>
 <para>
  The third server, <literal>"server3"</literal> can only be reached
