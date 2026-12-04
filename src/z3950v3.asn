@@ -1,5 +1,5 @@
 Z39-50-APDU-2001 -- OID for this definition, assigned in OID.3.1, is {Z39-50 2 1}
-DEFINITIONS ::=  
+DEFINITIONS ::=
 BEGIN
 -- Tracks ANSI/NISO Z39.50-2003 Appendix 18, with YAZ compatibility extensions.
 -- https://www.loc.gov/z3950/agency/Z39-50-2003.pdf
@@ -55,7 +55,7 @@ PDU ::= CHOICE{
    idAuthentication    [7]    IdAuthentication OPTIONAL, -- see note below
   implementationId    [110]  IMPLICIT InternationalString OPTIONAL,
   implementationName  [111]  IMPLICIT InternationalString OPTIONAL,
-   implementationVersion  [112]  IMPLICIT InternationalString OPTIONAL,   
+   implementationVersion  [112]  IMPLICIT InternationalString OPTIONAL,
   userInformationField  [11]  EXTERNAL OPTIONAL,
   otherInfo        OtherInformation OPTIONAL}
 --Note:
@@ -83,7 +83,7 @@ IdAuthentication ::=
   result        [12]  IMPLICIT BOOLEAN,    -- reject = FALSE; Accept = TRUE
   implementationId    [110]  IMPLICIT InternationalString OPTIONAL,
   implementationName  [111]  IMPLICIT InternationalString OPTIONAL,
-   implementationVersion  [112]  IMPLICIT InternationalString OPTIONAL,   
+   implementationVersion  [112]  IMPLICIT InternationalString OPTIONAL,
   userInformationField  [11]  EXTERNAL OPTIONAL,
   otherInfo        OtherInformation OPTIONAL}
 -- Begin auxiliary definitions for Init PDUs
@@ -98,18 +98,18 @@ IdAuthentication ::=
 -- for use. If there are no versions in common, "Result" in the Init Response should indicate "reject."
 -- Note: Versions 1 and 2 are identical. Systems supporting version 2 should indicate support for version
 -- 1 as well, for interoperability with systems that indicate support for version 1 only (e.g. ISO 10163-1991
--- implementations).  
+-- implementations).
   }
-  Options  ::= [4] IMPLICIT BIT STRING{ 
-      search        (0), 
-      present       (1), 
+  Options  ::= [4] IMPLICIT BIT STRING{
+      search        (0),
+      present       (1),
       delSet        (2),
        resourceReport    (3),
       triggerResourceCtrl    (4),
-      resourceCtrl       (5), 
+      resourceCtrl       (5),
       accessCtrl       (6),
       scan         (7),
-      sort        (8), 
+      sort        (8),
       -- (not used) (9),
       extendedServices    (10),
       level-1Segmentation    (11),
@@ -147,7 +147,7 @@ IdAuthentication ::=
 
 -- Query Definitions
   Query  ::=  CHOICE{
-      type-0  [0]  ANY,  
+      type-0  [0]  ANY,
         type-1    [1]  IMPLICIT RPNQuery,
         type-2      [2]  OCTET STRING,
         type-100  [100]  OCTET STRING,
@@ -162,21 +162,21 @@ IdAuthentication ::=
       rpn      RPNStructure}
 --
   RPNStructure ::= CHOICE{
-    op    [0] Operand, 
+    op    [0] Operand,
      rpnRpnOp  [1] IMPLICIT SEQUENCE{
           rpn1    RPNStructure,
                 rpn2    RPNStructure,
-                op    Operator }} 
+                op    Operator }}
   Operand ::= CHOICE{
-    attrTerm  AttributesPlusTerm, 
-    resultSet  ResultSetId, 
-          -- If version 2 is in force: 
-          --   - If query type is 1, one of the above two must be chosen; 
-          --   - resultAttr (below) may be used only if query type is 101. 
+    attrTerm  AttributesPlusTerm,
+    resultSet  ResultSetId,
+          -- If version 2 is in force:
+          --   - If query type is 1, one of the above two must be chosen;
+          --   - resultAttr (below) may be used only if query type is 101.
     resultAttr  ResultSetPlusAttributes}
 
   AttributesPlusTerm ::= [102] IMPLICIT SEQUENCE{
-         attributes  AttributeList, 
+         attributes  AttributeList,
         term    Term}
   ResultSetPlusAttributes ::= [214] IMPLICIT SEQUENCE{
         resultSet  ResultSetId,
@@ -192,15 +192,15 @@ IdAuthentication ::=
     dateTime      [218]  IMPLICIT GeneralizedTime,
     external      [219]  IMPLICIT EXTERNAL,
     integerAndUnit    [220] IMPLICIT IntUnit,
-    null        [221] IMPLICIT NULL}   
+    null        [221] IMPLICIT NULL}
 
   Operator ::= [46] CHOICE{
          and    [0] IMPLICIT NULL,
             or    [1] IMPLICIT NULL,
                 and-not  [2] IMPLICIT NULL,
-              -- If version 2 is in force: 
+              -- If version 2 is in force:
               --  - For query type 1, one of the above three must be chosen;
-              --  - prox (below) may be used only if query type is 101. 
+              --  - prox (below) may be used only if query type is 101.
         prox    [3] IMPLICIT ProximityOperator}
   AttributeElement  ::=  SEQUENCE{
     attributeSet    [1]    IMPLICIT AttributeSetId OPTIONAL,
@@ -210,13 +210,13 @@ IdAuthentication ::=
     attributeType  [120]  IMPLICIT INTEGER,
     attributeValue    CHOICE{
               numeric  [121]   IMPLICIT INTEGER,
-                  -- If version 2 is in force, 
+                  -- If version 2 is in force,
                   -- Must select 'numeric' for attributeValue.
 
-      complex  [224] IMPLICIT SEQUENCE{ 
+      complex  [224] IMPLICIT SEQUENCE{
                list      [1] IMPLICIT SEQUENCE OF StringOrNumeric,
                     semanticAction  [2] IMPLICIT SEQUENCE OF INTEGER OPTIONAL}}}
-                       
+
 
   ProximityOperator ::= SEQUENCE{
     exclusion      [1] IMPLICIT BOOLEAN OPTIONAL,
@@ -257,7 +257,7 @@ SearchResponse ::= SEQUENCE{
   searchStatus      [22]  IMPLICIT BOOLEAN,
   resultSetStatus    [26]  IMPLICIT INTEGER{
               subset    (1),
-                 interim  (2), 
+                 interim  (2),
                none    (3),
 	       estimate(4) -- YAZ extension added in 2007; retained for compatibility.
 	       } OPTIONAL,
@@ -266,7 +266,7 @@ SearchResponse ::= SEQUENCE{
     -- Following two parameters may be used only if version 3 is in force.
   additionalSearchInfo  [203]  IMPLICIT OtherInformation OPTIONAL,
   otherInfo        OtherInformation OPTIONAL}
---Retrieval APDUs 
+--Retrieval APDUs
   PresentRequest ::= SEQUENCE{
   referenceId          ReferenceId OPTIONAL,
       resultSetId          ResultSetId,
@@ -285,7 +285,7 @@ SearchResponse ::= SEQUENCE{
   otherInfo          OtherInformation OPTIONAL}
 --
   Segment ::= SEQUENCE{
-      -- Segment PDU may only be used when version 3 is in force, 
+      -- Segment PDU may only be used when version 3 is in force,
       -- and only when segmentation is in effect.
    referenceId          ReferenceId OPTIONAL,
      numberOfRecordsReturned    [24]  IMPLICIT INTEGER,
@@ -298,20 +298,20 @@ SearchResponse ::= SEQUENCE{
    nextResultSetPosition    [25]  IMPLICIT INTEGER,
     presentStatus          PresentStatus,
   records          Records OPTIONAL,
-  otherInfo          OtherInformation OPTIONAL} 
+  otherInfo          OtherInformation OPTIONAL}
 -- begin auxiliary definitions for Search and Present APDUs
 
 -- begin definition of records
   Records ::= CHOICE{
   responseRecords      [28]  IMPLICIT SEQUENCE OF NamePlusRecord,
   nonSurrogateDiagnostic     [130]  IMPLICIT DefaultDiagFormat,
-  multipleNonSurDiagnostics   [205]  IMPLICIT SEQUENCE OF DiagRec} 
+  multipleNonSurDiagnostics   [205]  IMPLICIT SEQUENCE OF DiagRec}
 --
   NamePlusRecord  ::=  SEQUENCE{
   name    [0] IMPLICIT DatabaseName OPTIONAL,
   record  [1] CHOICE{
         retrievalRecord        [1] EXTERNAL,
-        surrogateDiagnostic    [2] DiagRec, 
+        surrogateDiagnostic    [2] DiagRec,
           -- Must select one of the above two, retrievalRecord or
           -- surrogateDiagnostic, unless 'level 2 segmentation' is in effect.
         startingFragment    [3] FragmentSyntax,
@@ -326,7 +326,7 @@ SearchResponse ::= SEQUENCE{
                 -- Must choose defaultFormat if version 2 is in effect.
       externallyDefined    EXTERNAL}
 
-  DefaultDiagFormat::= SEQUENCE{ 
+  DefaultDiagFormat::= SEQUENCE{
   diagnosticSetId  OBJECT IDENTIFIER,
   condition    INTEGER,
   addinfo      CHOICE{
@@ -336,7 +336,7 @@ SearchResponse ::= SEQUENCE{
   -- end definition of records
   Range  ::= SEQUENCE{
     startingPosition    [1] IMPLICIT INTEGER,
-    numberOfRecords    [2] IMPLICIT INTEGER} 
+    numberOfRecords    [2] IMPLICIT INTEGER}
 --
   ElementSetNames ::= CHOICE {
     genericElementSetName  [0] IMPLICIT InternationalString,
@@ -386,7 +386,7 @@ SearchResponse ::= SEQUENCE{
                     list   (0),
                     all   (1)},
    resultSetList          SEQUENCE OF ResultSetId OPTIONAL,
-  otherInfo          OtherInformation OPTIONAL} 
+  otherInfo          OtherInformation OPTIONAL}
 --
   DeleteResultSetResponse ::= SEQUENCE{
   referenceId          ReferenceId OPTIONAL,
@@ -396,8 +396,8 @@ SearchResponse ::= SEQUENCE{
      bulkStatuses        [35]   IMPLICIT ListStatuses OPTIONAL,
    deleteMessage      [36]  IMPLICIT InternationalString OPTIONAL,
   otherInfo          OtherInformation OPTIONAL}
-  ListStatuses ::= SEQUENCE OF SEQUENCE{ 
-        id  ResultSetId, 
+  ListStatuses ::= SEQUENCE OF SEQUENCE{
+        id  ResultSetId,
         status  DeleteSetStatus}
 
   DeleteSetStatus ::= [33] IMPLICIT INTEGER{
@@ -443,14 +443,14 @@ SearchResponse ::= SEQUENCE{
                 subset    (1),
                 interim  (2),
                 none    (3)} OPTIONAL,
-  responseRequired      [42]   IMPLICIT BOOLEAN, 
+  responseRequired      [42]   IMPLICIT BOOLEAN,
   triggeredRequestFlag    [43]   IMPLICIT BOOLEAN OPTIONAL,
   otherInfo          OtherInformation OPTIONAL}
 
 
   ResourceControlResponse ::= SEQUENCE{
      referenceId          ReferenceId OPTIONAL,
-    continueFlag       [44]   IMPLICIT BOOLEAN, 
+    continueFlag       [44]   IMPLICIT BOOLEAN,
   resultSetWanted      [45]  IMPLICIT BOOLEAN OPTIONAL,
   otherInfo          OtherInformation OPTIONAL}
 
@@ -461,7 +461,7 @@ SearchResponse ::= SEQUENCE{
   requestedAction      [46]  IMPLICIT INTEGER{
                 resourceReport  (1),
                 resourceControl  (2),
-                cancel      (3)}, 
+                cancel      (3)},
   prefResourceReportFormat    [47]   IMPLICIT ResourceReportId OPTIONAL,
   resultSetWanted      [48]   IMPLICIT BOOLEAN OPTIONAL,
   otherInfo          OtherInformation OPTIONAL}
@@ -515,7 +515,7 @@ SearchResponse ::= SEQUENCE{
                                 failure  (6) },
    numberOfEntriesReturned       [5]  IMPLICIT INTEGER,
    positionOfTerm         [6]  IMPLICIT INTEGER OPTIONAL,
-   entries           [7]  IMPLICIT ListEntries  OPTIONAL,  
+   entries           [7]  IMPLICIT ListEntries  OPTIONAL,
    attributeSet          [8]  IMPLICIT AttributeSetId OPTIONAL,
    otherInfo            OtherInformation OPTIONAL}
 
@@ -539,20 +539,20 @@ SearchResponse ::= SEQUENCE{
                -- 'displayTerm' is for display purposes only, and is not an actual
               -- term in the term list.
   suggestedAttributes            AttributeList OPTIONAL,
-     alternativeTerm    [4]  IMPLICIT SEQUENCE OF AttributesPlusTerm OPTIONAL, 
+     alternativeTerm    [4]  IMPLICIT SEQUENCE OF AttributesPlusTerm OPTIONAL,
      globalOccurrences    [2]  IMPLICIT INTEGER OPTIONAL,
      byAttributes      [3]  IMPLICIT OccurrenceByAttributes OPTIONAL,
-     otherTermInfo      OtherInformation OPTIONAL} 
+     otherTermInfo      OtherInformation OPTIONAL}
 
   OccurrenceByAttributes ::= SEQUENCE OF SEQUENCE{
-     attributes    [1]  AttributeList, 
+     attributes    [1]  AttributeList,
      occurrences       CHOICE{
                global    [2] INTEGER,
-            byDatabase  [3] IMPLICIT SEQUENCE OF SEQUENCE{ 
+            byDatabase  [3] IMPLICIT SEQUENCE OF SEQUENCE{
               db      DatabaseName,
               num     [1]  IMPLICIT INTEGER OPTIONAL,
               otherDbInfo    OtherInformation OPTIONAL}} OPTIONAL,
-     otherOccurInfo    OtherInformation OPTIONAL} 
+     otherOccurInfo    OtherInformation OPTIONAL}
 -- end auxiliary definitions for Scan
 
 -- Sort APDUs
@@ -567,12 +567,12 @@ SortRequest  ::= SEQUENCE{
 SortResponse  ::= SEQUENCE{
   referenceId          ReferenceId OPTIONAL,
   sortStatus         [3]  IMPLICIT INTEGER{
-                            success  (0), 
+                            success  (0),
               partial-1  (1),
               failure  (2)},
   resultSetStatus    [4]  IMPLICIT INTEGER{
-              empty    (1), 
-                  interim  (2), 
+              empty    (1),
+                  interim  (2),
                   unchanged  (3),
               none    (4)} OPTIONAL,
   diagnostics        [5]             IMPLICIT SEQUENCE OF DiagRec OPTIONAL,
@@ -581,14 +581,14 @@ SortResponse  ::= SEQUENCE{
 
 -- begin auxiliary definitions for Sort
   SortKeySpec ::= SEQUENCE{
-    sortElement      SortElement, 
+    sortElement      SortElement,
        sortRelation    [1]  IMPLICIT INTEGER{
                                 ascending      (0),
               descending      (1),
               ascendingByFrequency    (3),
               descendingByfrequency  (4)},
       caseSensitivity    [2]   IMPLICIT INTEGER{
-                                 caseSensitive      (0), 
+                                 caseSensitive      (0),
               caseInsensitive    (1)},
       missingValueAction    [3]   CHOICE{
                                      abort    [1] IMPLICIT NULL,
@@ -600,7 +600,7 @@ SortResponse  ::= SEQUENCE{
     generic        [1] SortKey,
        datbaseSpecific    [2] IMPLICIT SEQUENCE OF SEQUENCE{
                        databaseName  DatabaseName,
-                       dbSort    SortKey}} 
+                       dbSort    SortKey}}
 
   SortKey ::= CHOICE{
     sortfield       [0]  IMPLICIT InternationalString,
@@ -632,7 +632,7 @@ SortResponse  ::= SEQUENCE{
   description      [9]   IMPLICIT InternationalString OPTIONAL,
 
 -- (ExtendedServiceRequest APDU continued)
-  taskSpecificParameters  [10]  IMPLICIT EXTERNAL OPTIONAL, 
+  taskSpecificParameters  [10]  IMPLICIT EXTERNAL OPTIONAL,
               -- Mandatory for 'create'; included on 'modify' if specific
               -- parameters being modified; not necessary on 'delete'. For the
               -- 'EXTERNAL,' use OID of specific ES definition and select
@@ -650,7 +650,7 @@ ExtendedServicesResponse ::= SEQUENCE{
   referenceId                ReferenceId OPTIONAL,
   operationStatus    [3]    IMPLICIT INTEGER{
                 done      (1),
-                accepted    (2),  
+                accepted    (2),
                 failure    (3)},
   diagnostics      [4]    IMPLICIT SEQUENCE OF DiagRec OPTIONAL,
   taskPackage      [5]    IMPLICIT EXTERNAL OPTIONAL,
@@ -669,13 +669,13 @@ ExtendedServicesResponse ::= SEQUENCE{
               modifyContents  (2),
               modifyPermissions  (3),
               present    (4),
-                 invoke    (5)}} 
+                 invoke    (5)}}
 
 Close ::= SEQUENCE{
   referenceId          ReferenceId OPTIONAL,  -- See 3.2.11.1.5.
   closeReason          CloseReason,
   diagnosticInformation    [3]  IMPLICIT InternationalString OPTIONAL,
-  resourceReportFormat    [4]  IMPLICIT ResourceReportId OPTIONAL, 
+  resourceReportFormat    [4]  IMPLICIT ResourceReportId OPTIONAL,
                 -- For use by origin only, and only on Close request;
                 -- origin requests target to include report in response.
    resourceReport      [5]  ResourceReport OPTIONAL,
@@ -726,12 +726,12 @@ DuplicateDetectionCriterion ::= CHOICE{
                                                        }
 
 RetentionCriterion ::= CHOICE{
-                          numberOfEntries       [1] IMPLICIT INTEGER, 
+                          numberOfEntries       [1] IMPLICIT INTEGER,
                                                         --  greater than 0
                           percentOfEntries      [2] IMPLICIT INTEGER,
                                                         -- 1-100,
                           duplicatesOnly        [3] IMPLICIT NULL,
-                                                 -- should not be chosen 
+                                                 -- should not be chosen
                                                  -- if clustering is 'true'
                           discardRsDuplicates   [4] IMPLICIT NULL
                  -- values 5-100 reserved for future assignment.
@@ -767,7 +767,7 @@ DuplicateDetectionResponse ::= SEQUENCE {
 
 -- OtherInformation
   OtherInformation   ::= [201] IMPLICIT SEQUENCE OF SEQUENCE{
-    category            [1]   IMPLICIT InfoCategory OPTIONAL, 
+    category            [1]   IMPLICIT InfoCategory OPTIONAL,
     information        CHOICE{
       characterInfo        [2]  IMPLICIT InternationalString,
       binaryInfo        [3]  IMPLICIT OCTET STRING,
@@ -812,32 +812,32 @@ END -- IR DEFINITIONS
 
 
 
-DiagnosticFormatDiag1 
+DiagnosticFormatDiag1
 {Z39-50-diagnosticFormat diag-1 (2)} DEFINITIONS ::=
 BEGIN
-IMPORTS Term, Specification, AttributeList, SortElement, DatabaseName, 
+IMPORTS Term, Specification, AttributeList, SortElement, DatabaseName,
 DefaultDiagFormat, InternationalString FROM Z39-50-APDU-2001;
 
 
-DiagnosticFormat ::=  SEQUENCE OF SEQUENCE{ 
+DiagnosticFormat ::=  SEQUENCE OF SEQUENCE{
   diagnostic  [1] CHOICE{
               defaultDiagRec    [1]  IMPLICIT DefaultDiagFormat,
-              explicitDiagnostic    [2]  DiagFormat} OPTIONAL, 
-  message  [2] IMPLICIT InternationalString OPTIONAL} 
+              explicitDiagnostic    [2]  DiagFormat} OPTIONAL,
+  message  [2] IMPLICIT InternationalString OPTIONAL}
 
 
 DiagFormat ::= CHOICE{
 
 tooMany  [1000]   IMPLICIT SEQUENCE{
                 tooManyWhat   [1]  IMPLICIT INTEGER{
-                                  argumentWords        (1), 
-                                  truncatedWords        (2), 
+                                  argumentWords        (1),
+                                  truncatedWords        (2),
                                   booleanOperators      (3),
-                                  incompleteSubfields    (4), 
+                                  incompleteSubfields    (4),
                                   characters          (5),
-                                  recordsRetrieved      (6), 
+                                  recordsRetrieved      (6),
                                   dataBasesSpecified      (7),
-                                  resultSetsCreated      (8), 
+                                  resultSetsCreated      (8),
                                   indexTermsProcessed    (9)},
                 max        [2]  IMPLICIT INTEGER OPTIONAL},
 
@@ -852,7 +852,7 @@ badSpec    [1001]  IMPLICIT SEQUENCE{  -- element set name or specification
                 db        [2] IMPLICIT DatabaseName OPTIONAL,
                             -- if db specified, above spec not supported for db; otherwise,
                             -- spec not supported period.
-                goodOnes    [3] IMPLICIT SEQUENCE OF Specification OPTIONAL  
+                goodOnes    [3] IMPLICIT SEQUENCE OF Specification OPTIONAL
                             -- target supplies ones that are supported
                             },
 
@@ -876,7 +876,7 @@ unSupOp  [1003]  IMPLICIT INTEGER{  -- unsupported operator
 
 
 attribute    [1004]  IMPLICIT SEQUENCE{
-                    -- Applies for unsupported attribute set, attribute type, 
+                    -- Applies for unsupported attribute set, attribute type,
                     -- attribute value, or term (for a given attribute type or value).
 
                 id      [1]  IMPLICIT OBJECT IDENTIFIER,
@@ -892,8 +892,8 @@ attribute    [1004]  IMPLICIT SEQUENCE{
 
 
 attCombo  [1005]  IMPLICIT SEQUENCE{ -- attribute combination not supported
-              unsupportedCombination  [1] IMPLICIT AttributeList, 
-              recommendedAlternatives  [2] IMPLICIT SEQUENCE OF AttributeList OPTIONAL}, 
+              unsupportedCombination  [1] IMPLICIT AttributeList,
+              recommendedAlternatives  [2] IMPLICIT SEQUENCE OF AttributeList OPTIONAL},
 
 
 
@@ -946,7 +946,7 @@ sort       [1009] CHOICE{
                                                 --  maximum supplied.
               incompatible  [3]  IMPLICIT NULL,        -- records with different formats
                                                  -- not compatible for sorting
-              generic      [4]  IMPLICIT NULL,        -- generic sort not supported 
+              generic      [4]  IMPLICIT NULL,        -- generic sort not supported
                                                 -- (db specific only)
               dbSpecific    [5]  IMPLICIT NULL,        -- db specific sort not supported
               sortElement    [6]  SortElement,
@@ -983,11 +983,11 @@ extServices  [1011] CHOICE{
                             noSuchName  (2),  -- no such package, on modify/delete
                             quota        (3),  -- quota exceeded
                             type        (4)},  -- extended service type not supported
-                permission  [2] IMPLICIT INTEGER{ -- permission denied on ES, because: 
+                permission  [2] IMPLICIT INTEGER{ -- permission denied on ES, because:
                             id         (1),    --   id not authorized, or
                             modifyDelete  (2)},    -- cannot modify or delete
                 immediate  [3] IMPLICIT INTEGER{ -- immediate execution:
-                            failed      (1),    -- failed, 
+                            failed      (1),    -- failed,
                             service      (2),    -- not supported for this service, or
                             parameters    (3)    -- for these parameters.
                                 }},
@@ -1003,9 +1003,9 @@ accessCtrl    [1012] CHOICE{
                                           -- suggested oids)
                 alternative  [5] IMPLICIT SEQUENCE OF OBJECT IDENTIFIER,
                                           -- origin insists that target use an alternative
-                                          -- challenge for this data (e.g. stronger                                     
-   
-                                          -- authentication or stronger Access control). The                            
+                                          -- challenge for this data (e.g. stronger
+
+                                          -- authentication or stronger Access control). The
               -- origin supplies suggested alternative oids.
                 pwdInv    [6] IMPLICIT NULL,    -- password invalid
                 pwdExp    [7] IMPLICIT NULL      -- password expired
@@ -1013,7 +1013,7 @@ accessCtrl    [1012] CHOICE{
 
 
 recordSyntax  [1013] IMPLICIT SEQUENCE{ -- record cannot be transferred in requested syntax
-              unsupportedSyntax    [1] IMPLICIT OBJECT IDENTIFIER, 
+              unsupportedSyntax    [1] IMPLICIT OBJECT IDENTIFIER,
               suggestedAlternatives  [2] IMPLICIT SEQUENCE OF OBJECT IDENTIFIER OPTIONAL}
 }
 
@@ -1023,10 +1023,10 @@ END
 
 
 
-RecordSyntax-explain 
+RecordSyntax-explain
 {Z39-50-recordSyntax explain (100)} DEFINITIONS ::=
 
-BEGIN 
+BEGIN
 IMPORTS AttributeSetId, Term, OtherInformation, DatabaseName, ElementSetName, IntUnit, Unit,
  StringOrNumeric, Specification, InternationalString, AttributeList, AttributeElement FROM Z39-50-APDU-2001;
 EXPORTS LanguageCode;
@@ -1056,7 +1056,7 @@ Explain-Record ::= CHOICE{
 --  -  key elements
 --  -  other elements designated as 'non-key brief elements'
 -- Esn 'description' retrieves brief elements as well as 'description', and specific additional descriptive
--- elements if designated.  
+-- elements if designated.
 -- Element set name 'F' (full) retrieves all of the above, as well as those designated as "non-brief elements". Some
 -- elements designated as OPTIONAL may be mandatory in full records, and are so identified. (Note that all elements
 -- that are not part of the brief element set must be designated as OPTIONAL in the ASN.1, otherwise it would be
@@ -1078,7 +1078,7 @@ Explain-Record ::= CHOICE{
   -- match the universal definitions of these items. The only exception is that a target may omit any
   -- items it doesn't support, for example the description of the bib-1 attribute set may omit attributes
   -- that the target does not support under any circumstances.
-  --      Databases that may be searched together can be listed in the dbCominations element of the TargetInfo record.  
+  --      Databases that may be searched together can be listed in the dbCominations element of the TargetInfo record.
 TargetInfo ::= SEQUENCE {
   commonInfo      [0]    IMPLICIT CommonInfo OPTIONAL,
     -- Key elements follow:
@@ -1134,7 +1134,7 @@ DatabaseInfo ::= SEQUENCE {
   keywords          [8]    IMPLICIT SEQUENCE OF HumanString OPTIONAL,
   description        [9]    IMPLICIT HumanString OPTIONAL,
   associatedDbs        [10]  IMPLICIT DatabaseList OPTIONAL,
-                    -- databases that may be searched in combination with this one 
+                    -- databases that may be searched in combination with this one
 
   subDbs          [11]  IMPLICIT DatabaseList OPTIONAL,
                         -- When present, this database is a composite representing the combined
@@ -1184,7 +1184,7 @@ SchemaInfo ::= SEQUENCE {
     ElementInfo ::= SEQUENCE {
       elementName  [1] IMPLICIT InternationalString,
       elementTagPath  [2] IMPLICIT Path,
-      dataType      [3] ElementDataType OPTIONAL, -- If omitted, not specified. 
+      dataType      [3] ElementDataType OPTIONAL, -- If omitted, not specified.
        required         [4] IMPLICIT BOOLEAN,
       repeatable     [5] IMPLICIT BOOLEAN,
        description    [6] IMPLICIT HumanString OPTIONAL}
@@ -1222,8 +1222,8 @@ TagSetInfo ::= SEQUENCE {
   elements    [4]  IMPLICIT SEQUENCE OF SEQUENCE {
               elementname  [1]  IMPLICIT InternationalString,
                nicknames    [2]  IMPLICIT SEQUENCE OF InternationalString OPTIONAL,
-              elementTag     [3]  StringOrNumeric, 
-              description    [4]  IMPLICIT HumanString OPTIONAL, 
+              elementTag     [3]  StringOrNumeric,
+              description    [4]  IMPLICIT HumanString OPTIONAL,
             dataType       [5]  PrimitiveDataType OPTIONAL,
               -- If the data type is expected to be structured, that is described in the schema info,
               -- and datatype is omitted here.
@@ -1266,8 +1266,8 @@ AttributeSetInfo ::= SEQUENCE {
         attributeValue       [2] StringOrNumeric,
         equivalentAttributes  [3]  IMPLICIT SEQUENCE OF StringOrNumeric OPTIONAL
                   -- each is an occurrence of 'attributeValue' from AttributeDescription for a
-                  -- different attribute. Equivalences listed here should be derived from the 
-                  -- attribute set definition, not from a particular server's behavior.  
+                  -- different attribute. Equivalences listed here should be derived from the
+                  -- attribute set definition, not from a particular server's behavior.
                     }
 
 
@@ -1284,7 +1284,7 @@ TermListInfo ::= SEQUENCE{
                        -- human-readable, and not variable by language.
             searchCost   [3]   IMPLICIT INTEGER {
                   optimized  (0),    -- The attribute (or combination) associated
-                            -- with this   list will do fast searches. 
+                            -- with this   list will do fast searches.
                       normal      (1),    -- The attribute (combination) will work as
                             -- expected. So there's probably an index for the
                             -- attribute (combination) or some similar
@@ -1349,7 +1349,7 @@ AttributeDetails ::= SEQUENCE {
     -- Key elements follow:
   databaseName        [1]  IMPLICIT DatabaseName,
     -- Non-brief elements follow:
-  attributesBySet        [2]  IMPLICIT SEQUENCE OF AttributeSetDetails OPTIONAL, 
+  attributesBySet        [2]  IMPLICIT SEQUENCE OF AttributeSetDetails OPTIONAL,
                   -- mandatory in full record
   attributeCombinations    [3]  IMPLICIT AttributeCombinations OPTIONAL}
 
@@ -1400,7 +1400,7 @@ TermListDetails ::= SEQUENCE{  -- one for each termList in TermListInfo
                 maxStepSize         [0] IMPLICIT INTEGER OPTIONAL,
                 collatingSequence  [1] IMPLICIT HumanString OPTIONAL,
                 increasing            [2] IMPLICIT BOOLEAN OPTIONAL} OPTIONAL,
-            -- Occurs only if list is scanable. If list is scanable and if scanInfo is omitted, 
+            -- Occurs only if list is scanable. If list is scanable and if scanInfo is omitted,
             -- target doesn't consider these important.
   estNumberTerms  [5]  IMPLICIT INTEGER OPTIONAL,
   sampleTerms    [6]  IMPLICIT SEQUENCE OF Term OPTIONAL}
@@ -1455,7 +1455,7 @@ RetrievalRecordDetails ::= SEQUENCE {
       avgSize      [5]    IMPLICIT INTEGER OPTIONAL,
       fixedSize    [6]    IMPLICIT INTEGER OPTIONAL,
       repeatable    [8]    IMPLICIT BOOLEAN,
-      required    [9]    IMPLICIT BOOLEAN, 
+      required    [9]    IMPLICIT BOOLEAN,
                   -- 'required' really means that target will always supply the element.
       description    [12]  IMPLICIT HumanString OPTIONAL,
       contents    [13]  IMPLICIT HumanString OPTIONAL,
@@ -1504,8 +1504,8 @@ ProcessingInformation ::= SEQUENCE{
   databaseName      [1]  IMPLICIT DatabaseName,
   processingContext    [2]  IMPLICIT INTEGER {
                   access        (0),   -- e.g. choosing databases
-                  search        (1),   -- e.g. "search strategies" or search forms 
-                  retrieval      (2),   -- e.g. recommended element combinations 
+                  search        (1),   -- e.g. "search strategies" or search forms
+                  retrieval      (2),   -- e.g. recommended element combinations
                   record-presentation  (3),    -- display of retrieved records
                   record-handling    (4)    -- handling (e.g. saving) of retrieved records
         },
@@ -1522,7 +1522,7 @@ ProcessingInformation ::= SEQUENCE{
 VariantSetInfo ::= SEQUENCE {
     -- A record in this category describes a variant set definition, i.e., classes, types, and values, for a specific
     -- variant set definition supported by the target. Support by the target of a particular variant set definition
-    -- does not imply that the definition is supported for any specific database or element. 
+    -- does not imply that the definition is supported for any specific database or element.
   commonInfo    [0] IMPLICIT CommonInfo OPTIONAL,
   -- Key elements follow:
   variantSet    [1] IMPLICIT OBJECT IDENTIFIER,
@@ -1560,7 +1560,7 @@ VariantSetInfo ::= SEQUENCE {
           octets              OCTET STRING,
           oid                 OBJECT IDENTIFIER,
           unit               [1]  IMPLICIT Unit,
-          valueAndUnit   [2]  IMPLICIT IntUnit 
+          valueAndUnit   [2]  IMPLICIT IntUnit
             -- oid and unit can't be used in a ValueRange
             }
 
@@ -1625,7 +1625,7 @@ IconObject ::= SEQUENCE OF SEQUENCE{
   content  [2] IMPLICIT OCTET STRING}
 
 
-LanguageCode ::= InternationalString  -- from ANSI/NISO Z39.53-1994 
+LanguageCode ::= InternationalString  -- from ANSI/NISO Z39.53-1994
 
 ContactInfo ::= SEQUENCE {
   name           [0] IMPLICIT InternationalString OPTIONAL,
@@ -1638,18 +1638,18 @@ NetworkAddress ::= CHOICE {
   internetAddress      [0] IMPLICIT SEQUENCE {
                   hostAddress    [0]  IMPLICIT InternationalString,
                   port       [1]  IMPLICIT INTEGER},
-  osiPresentationAddress    [1] IMPLICIT SEQUENCE { 
-                    pSel         [0] IMPLICIT InternationalString,  
-                    sSel         [1] IMPLICIT InternationalString OPTIONAL,  
-                    tSel        [2] IMPLICIT InternationalString OPTIONAL,  
+  osiPresentationAddress    [1] IMPLICIT SEQUENCE {
+                    pSel         [0] IMPLICIT InternationalString,
+                    sSel         [1] IMPLICIT InternationalString OPTIONAL,
+                    tSel        [2] IMPLICIT InternationalString OPTIONAL,
                     nSap      [3] IMPLICIT InternationalString},
-  other            [2] IMPLICIT SEQUENCE {  
+  other            [2] IMPLICIT SEQUENCE {
                       type        [0] IMPLICIT InternationalString,
                 address    [1] IMPLICIT InternationalString}}
 
 AccessInfo ::= SEQUENCE {
     -- AccessInfo contains the fundamental information about what facilities are required to use this target
-    -- or server. For example, if an origin can handle none of the record syntaxes a database can provide, 
+    -- or server. For example, if an origin can handle none of the record syntaxes a database can provide,
     -- it might choose not to access the database.
   queryTypesSupported  [0]    IMPLICIT SEQUENCE OF QueryTypeDetails OPTIONAL,
   diagnosticsSets        [1]    IMPLICIT SEQUENCE OF OBJECT IDENTIFIER OPTIONAL,
@@ -1689,17 +1689,17 @@ RpnCapabilities ::= SEQUENCE {
 
 Iso8777Capabilities ::= SEQUENCE {
   searchKeys  [0]  IMPLICIT SEQUENCE OF SearchKey,  -- field names that may be searched
-  restrictions   [1]  IMPLICIT HumanString OPTIONAL 
+  restrictions   [1]  IMPLICIT HumanString OPTIONAL
             -- Omitted means supported, not specifying units.
               }
 
 ProximitySupport ::= SEQUENCE {
   anySupport      [0]   IMPLICIT BOOLEAN,
           -- 'false' means no proximity support, in which case unitsSupported not supplied.
-  unitsSupported  [1]   IMPLICIT SEQUENCE OF CHOICE{  
+  unitsSupported  [1]   IMPLICIT SEQUENCE OF CHOICE{
              known  [1] IMPLICIT INTEGER, -- values from KnownProximityUnit
-          private  [2] IMPLICIT SEQUENCE{  
-                      unit    [0] IMPLICIT INTEGER,  
+          private  [2] IMPLICIT SEQUENCE{
+                      unit    [0] IMPLICIT INTEGER,
                 description  [1] HumanString OPTIONAL}} OPTIONAL}
 
 SearchKey ::= SEQUENCE {
@@ -1725,12 +1725,12 @@ Costs ::= SEQUENCE {
   subscriptCharge  [4]  IMPLICIT Charge OPTIONAL,  -- Subscription charges
   otherCharges    [5] IMPLICIT SEQUENCE OF SEQUENCE{   -- Other charges
             forWhat  [1]  IMPLICIT HumanString,
-            charge    [2]  IMPLICIT Charge} OPTIONAL} 
+            charge    [2]  IMPLICIT Charge} OPTIONAL}
     Charge ::= SEQUENCE{
         cost          [1] IMPLICIT IntUnit,
         perWhat  [2] IMPLICIT Unit OPTIONAL,
                       -- e.g. "second," "minute," "line," "record"...
-        text          [3] IMPLICIT HumanString OPTIONAL} 
+        text          [3] IMPLICIT HumanString OPTIONAL}
 -- End Auxiliary definitions for AccessInfo
 
 DatabaseList ::= SEQUENCE OF DatabaseName
@@ -1746,13 +1746,13 @@ AttributeCombination ::= SEQUENCE OF AttributeOccurrence
             -- An AttributeCombination is a pattern for legal combination of attributes
 
 
-AttributeOccurrence ::= SEQUENCE {   
+AttributeOccurrence ::= SEQUENCE {
       -- An AttributeOccurrence lists the legal values for a specific attribute type in a combination.
        attributeSet       [0]  IMPLICIT AttributeSetId OPTIONAL,
        attributeType      [1]  IMPLICIT INTEGER,
        mustBeSupplied  [2]  IMPLICIT NULL OPTIONAL,
        attributeValues    CHOICE {
-                      any-or-none  [3] IMPLICIT NULL, -- All supported values are OK 
+                      any-or-none  [3] IMPLICIT NULL, -- All supported values are OK
                       specific    [4] IMPLICIT SEQUENCE OF StringOrNumeric}}
                                                   -- Only these values allowed
 END
@@ -1767,7 +1767,7 @@ END
 
 RecordSyntax-SUTRS
 {Z39-50-recordSyntax SUTRS (101)} DEFINITIONS ::=
-BEGIN 
+BEGIN
 IMPORTS InternationalString  FROM Z39-50-APDU-2001;
         SutrsRecord ::=  InternationalString
 -- Line terminator is ASCII LF (X'0A').
@@ -1780,7 +1780,7 @@ END
 
 RecordSyntax-opac
 {Z39-50-recordSyntax opac (102)} DEFINITIONS ::=
-BEGIN 
+BEGIN
 IMPORTS InternationalString  FROM Z39-50-APDU-2001;
 OPACRecord ::= SEQUENCE {
   bibliographicRecord   [1]   IMPLICIT EXTERNAL OPTIONAL,
@@ -1807,9 +1807,9 @@ HoldingsAndCircData ::=  SEQUENCE {
   reproductionNote  [15]   IMPLICIT InternationalString OPTIONAL, -- 843
   termsUseRepro     [16]   IMPLICIT InternationalString OPTIONAL, -- 845
   enumAndChron    [17]   IMPLICIT InternationalString OPTIONAL, -- all 85x, 86x
-  volumes     [18]   IMPLICIT SEQUENCE OF Volume OPTIONAL, 
+  volumes     [18]   IMPLICIT SEQUENCE OF Volume OPTIONAL,
             -- repeats for each volume held
-  circulationData    [19]   IMPLICIT SEQUENCE OF CircRecord OPTIONAL 
+  circulationData    [19]   IMPLICIT SEQUENCE OF CircRecord OPTIONAL
             -- repeats for each circulating item.
             }
 Volume ::=  SEQUENCE {
@@ -1834,7 +1834,7 @@ END
 RecordSyntax-summary
 
 {Z39-50-recordSyntax summary (103)} DEFINITIONS ::=
-BEGIN 
+BEGIN
 IMPORTS OtherInformation, InternationalString  FROM Z39-50-APDU-2001;
 BriefBib ::= SEQUENCE {
   title           [1]   IMPLICIT InternationalString,
@@ -1869,14 +1869,14 @@ END
 
 RecordSyntax-generic  -- For detailed semantics, see Appendix RET.
 {Z39-50-recordSyntax GRS-1 (105)} DEFINITIONS ::=
-BEGIN 
+BEGIN
 EXPORTS Variant;
 IMPORTS IntUnit, Unit, InternationalString, StringOrNumeric, Term FROM Z39-50-APDU-2001;
 
-GenericRecord ::= SEQUENCE OF TaggedElement  
+GenericRecord ::= SEQUENCE OF TaggedElement
 TaggedElement ::= SEQUENCE {
   tagType    [1] IMPLICIT INTEGER OPTIONAL,
-              -- If omitted, default should be supplied dynamically by tagSet-M; 
+              -- If omitted, default should be supplied dynamically by tagSet-M;
               -- otherwise it should be statically specified by the schema.
   tagValue    [2] StringOrNumeric,
   tagOccurrence  [3] IMPLICIT INTEGER OPTIONAL,
@@ -1907,13 +1907,13 @@ ElementMetaData ::= SEQUENCE{
   seriesOrder        [1]   IMPLICIT Order OPTIONAL, -- only for a non-leaf node
   usageRight        [2]   IMPLICIT Usage OPTIONAL,
   hits            [3]    IMPLICIT SEQUENCE OF HitVector OPTIONAL,
-  displayName      [4]    IMPLICIT InternationalString OPTIONAL, 
+  displayName      [4]    IMPLICIT InternationalString OPTIONAL,
                     -- name for element that origin can use for display
   supportedVariants    [5]   IMPLICIT SEQUENCE OF Variant OPTIONAL,
   message        [6]    IMPLICIT InternationalString OPTIONAL,
   elementDescriptor    [7]   IMPLICIT OCTET STRING OPTIONAL,
-  surrogateFor      [8]   IMPLICIT TagPath OPTIONAL,  
-                    -- the retrieved element is a surrogate for the element given by this path  
+  surrogateFor      [8]   IMPLICIT TagPath OPTIONAL,
+                    -- the retrieved element is a surrogate for the element given by this path
   surrogateElement    [9]   IMPLICIT TagPath OPTIONAL,
                     -- the element given by this path is a surrogate for the retrieved element
     other          [99]  IMPLICIT EXTERNAL OPTIONAL}
@@ -1927,7 +1927,7 @@ ElementMetaData ::= SEQUENCE{
 
 Order ::= SEQUENCE{
   ascending    [1] IMPLICIT BOOLEAN,
-              -- "true" means monotonically increasing (i.e. non-decreasing); 
+              -- "true" means monotonically increasing (i.e. non-decreasing);
               -- "false" means monotonically decreasing (i.e. non-increasing).
   order      [2] IMPLICIT INTEGER
               -- Same as defined by 'elementOrdering' in tagSet-M, though this may be
@@ -1946,7 +1946,7 @@ Usage ::= SEQUENCE  {
 
 
 
-HitVector ::= SEQUENCE{ 
+HitVector ::= SEQUENCE{
     -- Each hit vector points to a fragment within the element, via location and/or token.
   satisfier            Term OPTIONAL, -- sourceword, etc.
   offsetIntoElement    [1] IMPLICIT IntUnit OPTIONAL,
@@ -1954,7 +1954,7 @@ HitVector ::= SEQUENCE{
   hitRank          [3] IMPLICIT INTEGER OPTIONAL,
   targetToken        [4] IMPLICIT OCTET STRING OPTIONAL
                   -- Origin may use token subsequently within a variantRequest (in
-                  --  an elementRequest) to retrieve (or to refer to) the fragment.  
+                  --  an elementRequest) to retrieve (or to refer to) the fragment.
               }
 
 
@@ -1984,7 +1984,7 @@ Variant ::= SEQUENCE{
                                boolean BOOLEAN,
                               null NULL,
                           -- Following need context tags:
-                            unit      [1] IMPLICIT Unit, 
+                            unit      [1] IMPLICIT Unit,
                             valueAndUnit  [2] IMPLICIT IntUnit}}}
 END
 
@@ -1992,7 +1992,7 @@ END
 
 RecordSyntax-ESTaskPackage
 {Z39-50-recordSyntax ESTaskPackage (106)} DEFINITIONS ::=
-BEGIN 
+BEGIN
 IMPORTS Permissions, InternationalString, IntUnit, DiagRec FROM Z39-50-APDU-2001;
 
 TaskPackage ::= SEQUENCE{
@@ -2015,7 +2015,7 @@ TaskPackage ::= SEQUENCE{
                     -- Use oid for specific ES definition
                     -- (same oid as packageType above)
                     -- and select [2] "taskPackage."
-    } 
+    }
 END
 
 
@@ -2023,7 +2023,7 @@ END
 
 ResourceReport-Format-Resource-1
 {Z39-50-resourceReport resource-1 (1)} DEFINITIONS ::=
-BEGIN 
+BEGIN
 IMPORTS InternationalString FROM Z39-50-APDU-2001;
 --
 ResourceReport ::= SEQUENCE{
@@ -2034,7 +2034,7 @@ Estimate ::= SEQUENCE{
 type        [1]   IMPLICIT EstimateType,
 value        [2]   IMPLICIT INTEGER,  -- the actual estimate
 currency-code  [3]   IMPLICIT INTEGER OPTIONAL
-                -- code for representation of currencies defined in ISO 4217-1990.  
+                -- code for representation of currencies defined in ISO 4217-1990.
                 -- Applicable only to monetary estimates.
                               }
 EstimateType ::= INTEGER{
@@ -2051,7 +2051,7 @@ currentAssocTime      (7),  -- estimated processing time used by association (in
 currentOperationCost      (8),  -- estimated cost for this operation so far
 finalOperationCost      (9),  -- estimated cost for this operation if it completes
 currentAssocCost        (10),  -- estimated cost for this association so far
-finalOpTimeElapsed            (11),  -- estimated elapsed time for operation if it completes (in .001 sec.) 
+finalOpTimeElapsed            (11),  -- estimated elapsed time for operation if it completes (in .001 sec.)
 percentComplete         (12), -- estimated percent complete
 currentSearchAssocCost    (13),  -- estimated search cost for association so far
 currentPresentAssocCost  (14),  -- estimated present cost for this association so far
@@ -2074,7 +2074,7 @@ END
 
 ResourceReport-Format-Resource-2
 {Z39-50-resourceReport resource-2 (2)} DEFINITIONS ::=
-BEGIN 
+BEGIN
 IMPORTS InternationalString, StringOrNumeric, IntUnit FROM Z39-50-APDU-2001;
 --
 ResourceReport ::= SEQUENCE{
@@ -2111,11 +2111,11 @@ PromptObject ::= CHOICE{
                     -- -enumerated prompt), for each prompt, and the origin returns it in response, for
                     -- this prompt, so target may correlate the prompt response with the prompt.
     defaultResponse  [2] IMPLICIT InternationalString OPTIONAL,
-     promptInfo      [3] CHOICE{ 
+     promptInfo      [3] CHOICE{
                     character  [1] IMPLICIT InternationalString,
                     encrypted  [2] IMPLICIT Encryption} OPTIONAL,
                     -- Information corresponding to an enumerated prompt. For example if 'type', within
-                    -- PromptId, is 'copyright', then promptInfo may contain a copyright statement.  
+                    -- PromptId, is 'copyright', then promptInfo may contain a copyright statement.
     regExpr        [4] IMPLICIT InternationalString OPTIONAL,
                               -- A regular expression that promptResponse should match. See IEEE 1003.2
                     -- Volume 1, Section 2.8 "Regular Expression Notation." For example if promptId
@@ -2137,7 +2137,7 @@ PromptObject ::= CHOICE{
                         -- Target telling origin type of data it wants. E.g., if "date" is specified,
                         -- presumably the origin will try to prompt something "date-like" from the user.
         diagnostic       [9] IMPLICIT EXTERNAL OPTIONAL
-                          -- Intended for repeat requests when there is an error the origin 
+                          -- Intended for repeat requests when there is an error the origin
                         -- should report to the user from previous attempt.
                 }
 
@@ -2145,7 +2145,7 @@ PromptObject ::= CHOICE{
   Response ::= SEQUENCE OF SEQUENCE {
       promptId    [1] PromptId,
                   -- Corresponds to a prompt in the challenge, or may be unprompted, for
-                  -- example "newPassword." If unprompted, should be "enumerated." 
+                  -- example "newPassword." If unprompted, should be "enumerated."
                   -- If this responds to a non-enumerated prompt, then nonEnumeratedPrompt
                    -- should contain the prompt string from the challenge.
     promptResponse  [2] CHOICE{
@@ -2176,7 +2176,7 @@ PromptObject ::= CHOICE{
 
 
  Encryption ::= SEQUENCE{
-  cryptType    [1] IMPLICIT OCTET STRING OPTIONAL, 
+  cryptType    [1] IMPLICIT OCTET STRING OPTIONAL,
   credential    [2] IMPLICIT OCTET STRING OPTIONAL,
                     --random number, SALT, or other factor
   data        [3] IMPLICIT OCTET STRING}
@@ -2244,7 +2244,7 @@ OriginPartNotToKeep ::= SEQUENCE{
           replace    (1),
           append    (2)} OPTIONAL}
 TargetPart ::= SEQUENCE{
-  targetSuppliedResultSet  [1] IMPLICIT InternationalString OPTIONAL, 
+  targetSuppliedResultSet  [1] IMPLICIT InternationalString OPTIONAL,
           -- Name of transient result set, supplied by target, representing the persistent result set to which
           -- package pertains. Meaningful only when package  is presented. (i.e. not on ES response).
   numberOfRecords  [2] IMPLICIT INTEGER OPTIONAL}
@@ -2268,7 +2268,7 @@ OriginPartToKeep ::= SEQUENCE{
 OriginPartNotToKeep ::= CHOICE{
   package    [1] IMPLICIT InternationalString,
   query    [2] Query}
-TargetPart ::= Query          
+TargetPart ::= Query
 END
 
 -- YAZ 5 ABI compatibility: intentionally retain the pre-2003 schedule below.
@@ -2374,15 +2374,15 @@ OriginPartToKeep ::= SEQUENCE{
 CreditCardInfo   ::= SEQUENCE{
        nameOnCard    [1] IMPLICIT InternationalString,
       expirationDate    [2] IMPLICIT InternationalString,
-    cardNumber      [3] IMPLICIT InternationalString} 
+    cardNumber      [3] IMPLICIT InternationalString}
 
 OriginPartNotToKeep ::= SEQUENCE{ -- Corresponds to 'requestedItem' in service definition.
       --  Must supply at least one, and may supply both.
-  resultSetItem    [1]   IMPLICIT SEQUENCE{  
+  resultSetItem    [1]   IMPLICIT SEQUENCE{
                 resultSetId    [1]   IMPLICIT InternationalString,
                     item      [2]   IMPLICIT INTEGER} OPTIONAL,
   itemRequest      [2] IMPLICIT EXTERNAL OPTIONAL
-                -- When itemRequest is an ILL-Request APDU, 
+                -- When itemRequest is an ILL-Request APDU,
                 -- use OID {iso standard 10161 abstract-syntax (2) ill-apdus (1)}
               }
 
@@ -2435,7 +2435,7 @@ TargetPart ::= SEQUENCE{
                   partial  (2),
                   failure  (3)},
   globalDiagnostics  [2] IMPLICIT SEQUENCE OF DiagRec OPTIONAL,
-                -- These are non-surrogate diagnostics relating to the task, 
+                -- These are non-surrogate diagnostics relating to the task,
                 -- not to individual records.
   taskPackageRecords  [3] IMPLICIT SEQUENCE OF TaskPackageRecordStructure OPTIONAL
                 -- There should be a TaskPackageRecordStructure for every record
@@ -2564,10 +2564,10 @@ UserInfoFormat-searchResult-1
 BEGIN
 IMPORTS DatabaseName, Term, Query, IntUnit, InternationalString FROM Z39-50-APDU-2001;
 SearchInfoReport ::= SEQUENCE OF SEQUENCE{
-  subqueryId      [1] IMPLICIT InternationalString OPTIONAL, 
+  subqueryId      [1] IMPLICIT InternationalString OPTIONAL,
                            -- shorthand identifier of subquery
   fullQuery        [2] IMPLICIT BOOLEAN,     -- 'true' means this is the full query; 'false',
-                          -- a sub-query 
+                          -- a sub-query
   subqueryExpression    [3] QueryExpression OPTIONAL,  -- A subquery of the query as
                           -- submitted. May be whole query;
                           -- if so, "fullQuery" should be 'true'.
@@ -2617,16 +2617,16 @@ Espec-1 ::= SEQUENCE{
                   -- Origin may include one or more element set names, each
                   -- specifying a set of elements. Each of the elements is to be
                   -- treated as an elementRequest in the form of simpleElement,
-                  -- where occurrence is 1. 
+                  -- where occurrence is 1.
   defaultVariantSetId    [2] IMPLICIT OBJECT IDENTIFIER OPTIONAL,
-                  -- If supplied, applies whenever variantRequest 
-                  -- does not include variantSetId. 
+                  -- If supplied, applies whenever variantRequest
+                  -- does not include variantSetId.
   defaultVariantRequest  [3] IMPLICIT Variant OPTIONAL,
                   -- If supplied, then for each simple elementRequest that does not
                    -- include a variantRequest, the defaultVariantRequest applies.
                   -- (defaultVariantRequest does not apply to a compositeRequest.)
   defaultTagType      [4] IMPLICIT INTEGER OPTIONAL,
-                  -- If supplied, applies whenever 'tagType' (within 'tag' within TagPath) 
+                  -- If supplied, applies whenever 'tagType' (within 'tag' within TagPath)
                   -- is omitted.
   elements        [5] IMPLICIT SEQUENCE OF ElementRequest OPTIONAL}
 --
@@ -2649,15 +2649,15 @@ ElementRequest::= CHOICE{
 SimpleElement ::= SEQUENCE{
       path        [1] IMPLICIT TagPath,
       variantRequest  [2] IMPLICIT Variant OPTIONAL}
-  
 
-TagPath ::= SEQUENCE OF CHOICE{  
+
+TagPath ::= SEQUENCE OF CHOICE{
   specificTag  [1] IMPLICIT SEQUENCE{
             tagType  [1] IMPLICIT INTEGER OPTIONAL,
                       -- If omitted, then 'defaultTagType' (above) applies, if supplied, and
                       -- if not supplied, then default listed in schema applies.
             tagValue  [2] StringOrNumeric,
-             occurrence  [3] Occurrences OPTIONAL 
+             occurrence  [3] Occurrences OPTIONAL
                       -- default is "first occurrence"
                   },
   wildThing  [2] Occurrences,
@@ -2666,7 +2666,7 @@ TagPath ::= SEQUENCE OF CHOICE{
             -- E.g., if "Occurrences" is 3, get third element regardless of its tag or the tag of
             -- the first two elements.
   wildPath  [3] IMPLICIT NULL
-              -- Match any tag, at this level or below, that is on a path for which next tag in this 
+              -- Match any tag, at this level or below, that is on a path for which next tag in this
               -- TagPath sequence occurs. WildPath may not be last member of the TagPath
             -- sequence.
                       }
