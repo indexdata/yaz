@@ -225,7 +225,6 @@ set filename($m) z-sum
 # ----
 set m RecordSyntax-generic
 set filename($m) z-grs
-set map($m,ElementData_subtree) GenericRecord
 set map($m,Variant_0) Triple
 set membermap($m,Triple,class) zclass
 set unionmap($m,Triple,value) {which value Triple}

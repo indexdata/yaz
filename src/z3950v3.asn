@@ -1899,7 +1899,7 @@ ElementData ::= CHOICE{
   elementEmpty      [3] IMPLICIT NULL,  -- element there, but empty
   noDataRequested    [4] IMPLICIT NULL,  -- variant request said 'no data'
   diagnostic        [5] IMPLICIT EXTERNAL,
-  subtree          [6] SEQUENCE OF TaggedElement -- recursive, for nested tags
+  subtree          [6] GenericRecord -- recursive, for nested tags
               }
 
 
