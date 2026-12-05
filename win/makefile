@@ -254,17 +254,15 @@ libxslt:
 # NMAKE predefines CPP=cl. Use a Visual Studio Native Tools Command Prompt
 # so the compiler, headers and libraries are available.
 
-COMMON_C_OPTIONS=          \
-  /nologo /W3 /EHsc /FD /c   \
-  $(ICONV_DEF)             \
-   $(ICU_DEF)             \
-  $(LIBXML2_DEF)           \
-  $(LIBXSLT_DEF)           \
-  /D "_CRT_SECURE_NO_DEPRECATE" \
-  /D "_CRT_NONSTDC_NO_DEPRECATE" \
-  /D "_WINDOWS"            \
-  /FR"$(OBJDIR)\\"         \
-  /Fo"$(OBJDIR)\\"         \
+COMMON_C_OPTIONS= \
+  /nologo /W3 /EHsc /c \
+  /D "_CRT_SECURE_NO_WARNINGS" \
+  /D "_CRT_NONSTDC_NO_WARNINGS" \
+  $(ICONV_DEF) \
+  $(ICU_DEF) \
+  $(LIBXML2_DEF) \
+  $(LIBXSLT_DEF) \
+  /Fo"$(OBJDIR)\\" \
   /Fd"$(OBJDIR)\\"
 
 !if $(DEBUG)
@@ -278,12 +276,12 @@ COMMON_C_INCLUDES= \
   /I"$(INCLDIR)" \
   $(LIBSTEMMER_DEF)
 
-DEBUG_C_OPTIONS=  \
-  /D "_DEBUG"      \
-  /MDd  /Od /Zi /Gm
+DEBUG_C_OPTIONS= \
+  /D "_DEBUG" \
+  /MDd /Od /Zi
 
-RELEASE_C_OPTIONS=  \
-  /D "NDEBUG"        \
+RELEASE_C_OPTIONS= \
+  /D "NDEBUG" \
   /MD /O2
 
 ### Linker options
@@ -735,11 +733,11 @@ generate: \
 
 # yaz client
 {$(CLIENTDIR)}.c{$(OBJDIR)}.obj:
-	$(CPP) $(COPT) $< /D"_CONSOLE"
+	$(CPP) $(COPT) $<
 
 # Ztest
 {$(ZTESTDIR)}.c{$(OBJDIR)}.obj:
-	$(CPP) $(COPT) $< /D"_CONSOLE"
+	$(CPP) $(COPT) $<
 
 # Server
 {$(SERVERDIR)}.c{$(OBJDIR)}.obj:
