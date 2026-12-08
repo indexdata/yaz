@@ -16,7 +16,7 @@ BARCH = x64
 
 # TCL
 TCL=tclsh
-#TCL="C:\Tcl\bin\tclsh85.exe"
+#TCL=C:\Tcl\bin\tclsh85.exe
 HAVE_TCL=1
 
 # iconv charcter conversion utility
@@ -762,94 +762,93 @@ generate: \
 
 $(Z3950V3_FILES): $(SRCDIR)\z3950v3.asn
 	@cd $(SRCDIR)
-	$(TCL) $(TCLOPT) -d z.tcl z3950v3.asn
+	"$(TCL)" $(TCLOPT) -d z.tcl z3950v3.asn
 	@cd $(WINDIR)
 
 $(DATETIME_FILES): $(SRCDIR)\datetime.asn
 	@cd $(SRCDIR)
-	$(TCL) $(TCLOPT) -d z.tcl datetime.asn
+	"$(TCL)" $(TCLOPT) -d z.tcl datetime.asn
 	@cd $(WINDIR)
 
 $(UNIVRES_FILES): $(SRCDIR)\univres.asn
 	@cd $(SRCDIR)
-	$(TCL) $(TCLOPT) -d z.tcl univres.asn
+	"$(TCL)" $(TCLOPT) -d z.tcl univres.asn
 	@cd $(WINDIR)
 
 $(ESUPDATE_FILES): $(SRCDIR)\esupdate.asn
 	@cd $(SRCDIR)
-	$(TCL) $(TCLOPT) -d z.tcl esupdate.asn
+	"$(TCL)" $(TCLOPT) -d z.tcl esupdate.asn
 	@cd $(WINDIR)
 
 $(ESADMIN_FILES): $(SRCDIR)\esadmin.asn
 	@cd $(SRCDIR)
-	$(TCL) $(TCLOPT) -d z.tcl esadmin.asn
+	"$(TCL)" $(TCLOPT) -d z.tcl esadmin.asn
 	@cd $(WINDIR)
 
 $(CHARNEG_FILES): $(SRCDIR)\charneg-3.asn
 	@cd $(SRCDIR)
-	$(TCL) $(TCLOPT) -d z.tcl charneg-3.asn
+	"$(TCL)" $(TCLOPT) -d z.tcl charneg-3.asn
 	@cd $(WINDIR)
 
 $(MTERM2_FILES): $(SRCDIR)\mterm2.asn
 	@cd $(SRCDIR)
-	$(TCL) $(TCLOPT) -d z.tcl mterm2.asn
+	"$(TCL)" $(TCLOPT) -d z.tcl mterm2.asn
 	@cd $(WINDIR)
 
 $(OCLCUI_FILES): $(SRCDIR)\oclcui.asn
 	@cd $(SRCDIR)
-	$(TCL) $(TCLOPT) -d z.tcl oclcui.asn
+	"$(TCL)" $(TCLOPT) -d z.tcl oclcui.asn
 	@cd $(WINDIR)
 
 $(FACET_FILES): $(SRCDIR)\facet.asn
 	@cd $(SRCDIR)
-	$(TCL) $(TCLOPT) -d z.tcl facet.asn
+	"$(TCL)" $(TCLOPT) -d z.tcl facet.asn
 	@cd $(WINDIR)
 
 $(ILL_CORE_FILES): $(SRCDIR)\ill9702.asn
 	@cd $(SRCDIR)
-	$(TCL) $(TCLOPT) -d ill.tcl ill9702.asn
+	"$(TCL)" $(TCLOPT) -d ill.tcl ill9702.asn
 	@cd $(WINDIR)
 
 $(ITEM_REQ_FILES): $(SRCDIR)\item-req.asn
 	@cd $(SRCDIR)
-	$(TCL) $(TCLOPT) -d ill.tcl item-req.asn
+	"$(TCL)" $(TCLOPT) -d ill.tcl item-req.asn
 	@cd $(WINDIR)
 
 $(SRCDIR)\marc8.c: $(SRCDIR)\codetables.xml $(SRCDIR)\charconv.tcl
 	@cd $(SRCDIR)
-	$(TCL) charconv.tcl -p marc8 codetables.xml -o marc8.c
+	"$(TCL)" charconv.tcl -p marc8 codetables.xml -o marc8.c
 
 $(SRCDIR)\marc8r.c: $(SRCDIR)\codetables.xml $(SRCDIR)\charconv.tcl
 	@cd $(SRCDIR)
-	$(TCL) charconv.tcl -r -p marc8r codetables.xml -o marc8r.c
+	"$(TCL)" charconv.tcl -r -p marc8r codetables.xml -o marc8r.c
 
 # Regenerate when the conversion direction in this recipe changes.
 $(SRCDIR)\iso5426.c: $(SRCDIR)\codetables-iso5426.xml $(SRCDIR)\charconv.tcl $(WINDIR)\makefile
 	@cd $(SRCDIR)
-	$(TCL) charconv.tcl -p iso5426 codetables-iso5426.xml -o iso5426.c
+	"$(TCL)" charconv.tcl -p iso5426 codetables-iso5426.xml -o iso5426.c
 
 $(SRCDIR)\oid_std.c: $(SRCDIR)\oid.csv
-	$(TCL) $(SRCDIR)/oidtoc.tcl $(SRCDIR)\oid.csv $(SRCDIR)\oid_std.c $(INCLDIR)\yaz\oid_std.h
+	"$(TCL)" $(SRCDIR)\oidtoc.tcl $(SRCDIR)\oid.csv $(SRCDIR)\oid_std.c $(INCLDIR)\yaz\oid_std.h
 
 $(SRCDIR)\diagbib1.c: $(SRCDIR)\bib1.csv
 	@cd $(SRCDIR)
-	$(TCL) csvtodiag.tcl bib1.csv diagbib1.c $(INCLDIR)\yaz\diagbib1.h bib1 diagbib1_str
+	"$(TCL)" csvtodiag.tcl bib1.csv diagbib1.c $(INCLDIR)\yaz\diagbib1.h bib1 diagbib1_str
 
 $(SRCDIR)\diagsrw.c: $(SRCDIR)\srw.csv
 	@cd $(SRCDIR)
-	$(TCL) csvtodiag.tcl srw.csv diagsrw.c $(INCLDIR)\yaz\diagsrw.h srw
+	"$(TCL)" csvtodiag.tcl srw.csv diagsrw.c $(INCLDIR)\yaz\diagsrw.h srw
 
 $(SRCDIR)\diagsru_update.c: $(SRCDIR)\sru_update.csv
 	@cd $(SRCDIR)
-	$(TCL) csvtodiag.tcl sru_update.csv diagsru_update.c $(INCLDIR)\yaz\diagsru_update.h sru_update
+	"$(TCL)" csvtodiag.tcl sru_update.csv diagsru_update.c $(INCLDIR)\yaz\diagsru_update.h sru_update
 
-$(INCLDIR)\yaz\yaz-version.h: $(ROOTDIR)/IDMETA
+$(INCLDIR)\yaz\yaz-version.h: $(ROOTDIR)\IDMETA
 	@cd $(M4DIR)
-	$(TCL) mk_version.tcl $(ROOTDIR)/IDMETA $(INCLDIR)\yaz\yaz-version.h
+	"$(TCL)" mk_version.tcl $(ROOTDIR)\IDMETA $(INCLDIR)\yaz\yaz-version.h
 
-version.nsi: $(ROOTDIR)/IDMETA
-	$(TCL) $(M4DIR)/mk_version.tcl $(ROOTDIR)/IDMETA version.nsi
-
+version.nsi: $(ROOTDIR)\IDMETA
+	"$(TCL)" $(M4DIR)\mk_version.tcl $(ROOTDIR)\IDMETA version.nsi
 
 !endif
 
