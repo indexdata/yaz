@@ -135,7 +135,7 @@ $(OBJDIR)\test_odr.obj $(OBJDIR)\test_odrcodec.obj: $(TESTDIR)\test_odrcodec.h
 $(TESTDIR)\test_odrcodec.c $(TESTDIR)\test_odrcodec.h: \
     $(TESTDIR)\tstodr.asn $(SRCDIR)\yaz-asncomp
 	@cd $(TESTDIR)
-	$(TCL) ../src/yaz-asncomp tstodr.asn
+	"$(TCL)" $(SRCDIR)\yaz-asncomp tstodr.asn
 	@cd $(WINDIR)
 !endif
 
@@ -168,6 +168,6 @@ $(BINDIR)\test_eventl.exe: $(SRCDIR)\eventl.c
 # NMAKE handles SET internally; invoke the runner on its own command line.
 check: all
 	set PATH=$(ICONV_DIR)\bin;$(LIBXML2_DIR)\bin;$(LIBXSLT_DIR)\bin;$(ICU_BIN);$(PATH)
-	$(TCL) $(WINDIR)\run-tests.tcl "$(TESTDIR)" $(TEST_PROGRAMS)
+	"$(TCL)" $(WINDIR)\run-tests.tcl "$(TESTDIR)" $(TEST_PROGRAMS)
 
 test: check
