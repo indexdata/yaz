@@ -69,8 +69,8 @@ BuildRequires: readline-devel
 BuildRequires: libicu-devel
 BuildRequires: libstemmer-devel
 BuildRequires: wget
-Packager: Adam Dickmeiss <adam@indexdata.dk>
-URL: http://www.indexdata.com/yaz
+Packager: Adam Dickmeiss <adam@indexdata.com>
+URL: https://www.indexdata.com/yaz
 
 %description
 This package contains both a test-server and clients (normal & ssl)
