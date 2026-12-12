@@ -1,7 +1,7 @@
 Source: yaz
 Section: devel
 Standards-Version: 3.6.2
-Maintainer: Adam Dickmeiss <adam@indexdata.dk>
+Maintainer: Adam Dickmeiss <adam@indexdata.com>
 Priority: extra
 Build-Depends: debhelper-compat (= 13),
 	pkg-config,
