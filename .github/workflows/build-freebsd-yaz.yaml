@@ -24,11 +24,21 @@ jobs:
           fetch-depth: 1
           submodules: recursive
 
+      # The prepared VM image (packages installed) is cached to avoid
+      # fetching packages from the FreeBSD mirrors on every run. The key
+      # covers the prepare script; the month makes it pick up package
+      # and release updates at least once a month.
+      - name: Get month for VM cache key
+        id: month
+        run: echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+
       - name: Build distribution archive and test on FreeBSD
         uses: vmactions/freebsd-vm@v1
         with:
           release: '14'
           usesh: true
+          cache-after-prepare: true
+          cache-after-prepare-key-suffix: ${{ steps.month.outputs.month }}
           prepare: |
             set -eu
             pkg install -y autoconf automake libtool gmake bison git \
