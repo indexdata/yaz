@@ -18,11 +18,17 @@ jobs:
         include:
           - os: macos-15
             readline: libedit
+            gnutls: true
+          # Homebrew has no Intel bottles for much of the GnuTLS
+          # dependency chain (openssl@4, libunistring, cmake, ...), and
+          # building it from source took longer than the timeout. GnuTLS
+          # is built on Apple Silicon above, so leave it out here.
           - os: macos-15-intel
             readline: readline
+            gnutls: false
     name: ${{ matrix.os }} (${{ matrix.readline }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
@@ -32,7 +38,10 @@ jobs:
       - name: Install dependencies
         run: |
           brew install autoconf automake libtool bison pkgconf tcl-tk@8 \
-            libxml2 libxslt gnutls icu4c snowball docbook docbook-xsl
+            libxml2 libxslt icu4c snowball docbook docbook-xsl
+          if test "${{ matrix.gnutls }}" = true; then
+            brew install gnutls
+          fi
           if test "${{ matrix.readline }}" = readline; then
             brew install readline
           fi
@@ -69,7 +78,7 @@ jobs:
           CFLAGS: -g -O2 -Wall
         run: >
           ./configure --enable-shared --disable-static
-          --with-xslt --with-gnutls --with-icu
+          --with-xslt --with-gnutls=${{ matrix.gnutls && 'yes' || 'no' }} --with-icu
           --with-stemmer="$(brew --prefix snowball)"
           --disable-tcpd --without-memcached --without-redis
           --with-docbook-dtd="$(brew --prefix docbook)/docbook/xml/4.5"
