@@ -19,15 +19,21 @@ jobs:
           - os: macos-15
             readline: libedit
             gnutls: true
-          # Homebrew has no Intel bottles for much of the GnuTLS
-          # dependency chain (openssl@4, libunistring, cmake, ...), and
-          # building it from source took longer than the timeout. GnuTLS
-          # is built on Apple Silicon above, so leave it out here.
+            optional: false
+          # Homebrew has no Intel bottles for many packages, so it builds
+          # them from source, which makes this job slow and dependent on
+          # upstream download sites such as ftp.gnu.org. GnuTLS, whose
+          # dependency chain took longer than the timeout to build, is
+          # left out: it is built on Apple Silicon above. A failure here
+          # does not fail the workflow; GNU readline is also tested on
+          # Linux and FreeBSD.
           - os: macos-15-intel
             readline: readline
             gnutls: false
+            optional: true
     name: ${{ matrix.os }} (${{ matrix.readline }})
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
