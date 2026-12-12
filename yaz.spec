@@ -69,7 +69,7 @@ BuildRequires: readline-devel
 BuildRequires: libicu-devel
 BuildRequires: libstemmer-devel
 BuildRequires: wget
-Packager: Adam Dickmeiss <adam@indexdata.dk>
+Packager: Adam Dickmeiss <adam@indexdata.com>
 URL: http://www.indexdata.com/yaz
 
 %description
