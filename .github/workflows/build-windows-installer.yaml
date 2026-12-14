@@ -1,0 +1,229 @@
+# Build both installers from the same tagged make dist archive, including HTML.
+name: Build YAZ Windows installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag (for example v5.39.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    uses: ./.github/workflows/build-source-release.yaml
+    with:
+      tag: ${{ inputs.tag }}
+
+  installer:
+    name: Package YAZ (VS 2022, ${{ matrix.arch }})
+    needs: source
+    runs-on: windows-2022
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      RELEASE_VERSION: ${{ needs.source.outputs.version }}
+    steps:
+      # Check out the workflow revision for cache keys, not the build sources.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download source release
+        uses: actions/download-artifact@v8
+        with:
+          name: yaz-${{ needs.source.outputs.version }}-source
+          path: source-artifact
+
+      - name: Verify and extract source release
+        run: |
+          $archiveName = "yaz-$env:RELEASE_VERSION.tar.gz"
+          $archive = Join-Path 'source-artifact' $archiveName
+          $checksum = (Get-Content "$archive.sha256" -Raw).Trim()
+          if ($checksum -notmatch ('^([0-9a-f]{64})  ' + [regex]::Escape($archiveName) + '$')) {
+            throw 'Invalid source archive checksum file'
+          }
+          $expectedHash = $Matches[1]
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expectedHash) {
+            throw 'Source archive checksum mismatch'
+          }
+          New-Item -ItemType Directory source | Out-Null
+          tar -xzf $archive -C source
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $source = "source/yaz-$env:RELEASE_VERSION"
+          if (!(Get-Content "$source/IDMETA" | Where-Object { $_ -ceq "VERSION=$env:RELEASE_VERSION" })) {
+            throw 'Source archive version does not match the requested release'
+          }
+          # NSIS marks HTML as nonfatal; release packaging must require it.
+          foreach ($file in @('doc/index.html', 'doc/installation.win32.html',
+                              'doc/common/style1.css', 'doc/common/id.png', 'doc/apilayer.png')) {
+            $path = Join-Path $source $file
+            if (!(Test-Path $path -PathType Leaf) -or (Get-Item $path).Length -eq 0) {
+              throw "Missing release documentation: $file"
+            }
+          }
+          "SOURCE_SHA256=$expectedHash" >> $env:GITHUB_ENV
+
+      - name: Set up build tools
+        run: |
+          choco install winflexbison3 --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Git ships a versioned Tcl executable, and its runtime directory
+          # can be mingw64 or ucrt64. Derive it from Git rather than guessing.
+          $gitExecPath = git --exec-path
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $gitRuntime = Split-Path (Split-Path $gitExecPath -Parent) -Parent
+          $tclBin = Join-Path $gitRuntime 'bin'
+          $tcl = Get-ChildItem -LiteralPath $tclBin -Filter 'tclsh*.exe' -File |
+            Sort-Object Name | Select-Object -First 1
+          if (!$tcl) {
+            throw "Git for Windows Tcl interpreter not found in $tclBin"
+          }
+          'puts [info patchlevel]; exit 0' | & $tcl.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $tclBin >> $env:GITHUB_PATH
+          "YAZ_TCL=$($tcl.Name)" >> $env:GITHUB_ENV
+
+      - name: Set up MSVC ${{ matrix.arch }}
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
+          # Discover the latest installation: vsversion caps minor versions at 9.
+
+      - name: Verify MSVC version
+        env:
+          EXPECTED_VS_MAJOR: '17'
+        run: |
+          if (!$env:VisualStudioVersion -or
+              ($env:VisualStudioVersion.Split('.')[0] -ne $env:EXPECTED_VS_MAJOR)) {
+            throw "Expected Visual Studio $env:EXPECTED_VS_MAJOR.x, found '$env:VisualStudioVersion'"
+          }
+          Write-Output "Visual Studio $env:VisualStudioVersion"
+          Write-Output "Compiler: $((Get-Command cl.exe).Source)"
+
+      - name: Configure dependency cache
+        id: vcpkg
+        run: |
+          $revision = git -C $env:VCPKG_INSTALLATION_ROOT rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "revision=$revision" >> $env:GITHUB_OUTPUT
+          $cache = Join-Path $env:RUNNER_TEMP 'vcpkg-cache'
+          New-Item -ItemType Directory -Force $cache | Out-Null
+          "VCPKG_BINARY_SOURCES=clear;files,$cache,readwrite" >> $env:GITHUB_ENV
+
+      - name: Cache dependency builds
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: windows-2022-${{ matrix.arch }}-vcpkg-${{ steps.vcpkg.outputs.revision }}-${{ hashFiles('.github/workflows/build-windows-installer.yaml') }}
+          restore-keys: |
+            windows-2022-${{ matrix.arch }}-vcpkg-${{ steps.vcpkg.outputs.revision }}-
+
+      - name: Install libraries
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install --triplet ${{ matrix.arch }}-windows libxml2 libxslt libiconv icu libstemmer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build and test with NMAKE
+        working-directory: source/yaz-${{ needs.source.outputs.version }}/win
+        run: |
+          $prefix = Join-Path $env:VCPKG_INSTALLATION_ROOT 'installed\${{ matrix.arch }}-windows'
+          $icuHeader = Get-Content "$prefix\include\unicode\uvernum.h" -Raw
+          if ($icuHeader -notmatch '(?m)^#define\s+U_ICU_VERSION_SHORT\s+"(\d+)"') {
+            throw 'Cannot determine the ICU DLL version'
+          }
+          $icuVersion = $Matches[1]
+          & nmake /nologo /f makefile BARCH=${{ matrix.arch }} DEBUG=0 CPP=cl "TCL=$env:YAZ_TCL" `
+            "ICONV_DIR=$prefix" "LIBXML2_DIR=$prefix" "LIBXSLT_DIR=$prefix" `
+            "ICU_BASE=$prefix" "ICU_VER=$icuVersion" "LIBSTEMMER_DIR=$prefix" check |
+            Tee-Object -FilePath nmake-check.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Select-String -Path nmake-check.log -Pattern '^Tests: [1-9][0-9]*, passed: [0-9]+, skipped: [0-9]+, failed: 0$' -Quiet)) {
+            throw 'NMAKE completed without a successful test-suite summary'
+          }
+
+      - name: Set up NSIS
+        run: |
+          choco install nsis --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $nsisDir = Join-Path ${env:ProgramFiles(x86)} 'NSIS'
+          if (!(Test-Path "$nsisDir\makensis.exe")) {
+            throw 'NSIS compiler not found'
+          }
+          # yaz.nsi uses EnVar for PATH updates. The installer itself is a
+          # Unicode x86 process, even when packaging x64 YAZ binaries.
+          $archive = Join-Path $env:RUNNER_TEMP 'EnVar_plugin.zip'
+          $plugins = Join-Path $env:RUNNER_TEMP 'EnVar_plugin'
+          Invoke-WebRequest 'https://nsis.sourceforge.io/mediawiki/images/7/7f/EnVar_plugin.zip' -OutFile $archive
+          $expectedHash = 'e9aa92de351345ed82795251d838f1ae9041ba35af9d381a5780c7843b01f56a'
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $expectedHash) {
+            throw 'EnVar plug-in checksum mismatch'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $plugins -Force
+          Copy-Item "$plugins\Plugins\x86-unicode\EnVar.dll" "$nsisDir\Plugins\x86-unicode\EnVar.dll"
+
+      - name: Build NSIS installer
+        working-directory: source/yaz-${{ needs.source.outputs.version }}/win
+        run: |
+          # Reuse the release binaries built and tested above.
+          & nmake /nologo /f makefile BARCH=${{ matrix.arch }} "TCL=$env:YAZ_TCL" nsis
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Collect installer and build details
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+          VCPKG_REVISION: ${{ steps.vcpkg.outputs.revision }}
+        run: |
+          $win = "source/yaz-$env:RELEASE_VERSION/win"
+          $name = "yaz_$($env:RELEASE_VERSION)_$($env:TARGET_ARCH).exe"
+          $installer = Join-Path $win $name
+          # Older tags use the same filename for both architectures.
+          if (!(Test-Path $installer -PathType Leaf)) {
+            $installer = Join-Path $win "yaz_$($env:RELEASE_VERSION).exe"
+          }
+          if (!(Test-Path $installer -PathType Leaf) -or (Get-Item $installer).Length -eq 0) {
+            throw 'NSIS did not produce the expected installer'
+          }
+          New-Item -ItemType Directory installer-artifact | Out-Null
+          $output = Join-Path 'installer-artifact' $name
+          Copy-Item $installer $output
+          $hash = (Get-FileHash $output -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content "$output.sha256" -Encoding ascii
+          Copy-Item source-artifact/build-info.txt installer-artifact/build-info.txt
+          @(
+            "Architecture: $env:TARGET_ARCH"
+            "Visual Studio: $env:VisualStudioVersion"
+            "MSVC tools: $env:VCToolsVersion"
+            "Runner image: $env:ImageOS $env:ImageVersion"
+            "vcpkg commit: $env:VCPKG_REVISION"
+            "Source archive SHA256: $env:SOURCE_SHA256"
+          ) | Add-Content installer-artifact/build-info.txt
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" list |
+            Set-Content installer-artifact/dependencies.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: yaz-${{ needs.source.outputs.version }}-vs2022-${{ matrix.arch }}
+          path: installer-artifact/
+          if-no-files-found: error
+
+      - name: Upload build diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: yaz-${{ needs.source.outputs.version }}-vs2022-${{ matrix.arch }}-logs
+          path: |
+            source/yaz-${{ needs.source.outputs.version }}/win/nmake-check.log
+            source/yaz-${{ needs.source.outputs.version }}/test/*.log
+          if-no-files-found: ignore
