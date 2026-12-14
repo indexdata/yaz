@@ -20,7 +20,7 @@ RequestExecutionLevel admin
 SetCompressor bzip2
 
 Caption "Index Data YAZ ${VERSION} (${VSARCH}) Setup"
-OutFile "yaz_${VERSION}.exe"
+OutFile "yaz_${VERSION}_${VSARCH}.exe"
 
 LicenseText "You must read the following license before installing:"
 LicenseData license.txt
