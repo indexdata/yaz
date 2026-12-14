@@ -94,10 +94,7 @@ jobs:
           "YAZ_TCL=$($tcl.Name)" >> $env:GITHUB_ENV
 
       - name: Set up MSVC ${{ matrix.arch }}
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: ${{ matrix.arch }}
-          # Discover the latest installation: vsversion caps minor versions at 9.
+        run: ./.github/scripts/setup-msvc.ps1 -Architecture ${{ matrix.arch }} -VisualStudioMajor 17
 
       - name: Verify MSVC version
         env:
