@@ -1,6 +1,16 @@
 name: Build YAZ source release
 
 on:
+  workflow_call:
+    inputs:
+      tag:
+        description: 'Existing release tag (for example v5.39.0)'
+        required: true
+        type: string
+    outputs:
+      version:
+        description: 'Validated release version without the v prefix'
+        value: ${{ jobs.source.outputs.version }}
   workflow_dispatch:
     inputs:
       tag:
@@ -15,6 +25,8 @@ jobs:
   source:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    outputs:
+      version: ${{ steps.release.outputs.version }}
     env:
       RELEASE_TAG: ${{ inputs.tag }}
     steps:

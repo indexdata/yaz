@@ -73,6 +73,28 @@ provided by `make dist`.
 New NSIS builds produce `yaz_<version>_<arch>.exe`, where `<arch>` is
 `x64` or `x86`. Builds from older tags retain those tags' packaging rules.
 
+## Windows installer workflow
+
+Run **Build YAZ Windows installers** from the GitHub Actions tab with an
+existing release tag such as `v5.39.0`. It calls the source release workflow
+to build a tarball including HTML documentation, then downloads and verifies
+that same tarball in separate VS 2022 x86 and x64 jobs. Each Windows job
+builds and tests YAZ before creating the NSIS installer. A separate source
+workflow run or a published release is not required.
+
+Download the `yaz-<version>-vs2022-x86` and `yaz-<version>-vs2022-x64`
+artifacts from the completed run. They contain `yaz_<version>_x86.exe`
+and `yaz_<version>_x64.exe`, respectively, plus checksums, build details,
+and dependency versions. The workflow also names installers from older
+tags this way without changing their source archives. The source tarball
+is available as the `yaz-<version>-source` artifact in the same run.
+
+The workflow only saves artifacts; it does not publish a GitHub Release
+or upload files to the download server. It uses the runner's vcpkg revision
+and records it with the build details; rebuilding a tag later can use newer
+dependencies. Older tags must support the NMAKE build and test commands
+used by the workflow.
+
 ## Help
 
 To get more information or assistance, send mail to info@indexdata.com
