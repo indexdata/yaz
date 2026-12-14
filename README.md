@@ -49,6 +49,30 @@ It runs every test, prints a pass/fail summary, and fails if any test fails.
 Test output and diagnostic logs are written in `test/`. Shell and Python
 integration tests are not included in this target.
 
+## Source release workflow
+
+To build a source release, run **Build YAZ source release** from the
+GitHub Actions tab and enter an existing tag such as `v5.39.0`.
+The workflow must be present on the default branch to appear there.
+It checks out that tag and its recorded submodule revisions, checks the
+version against `IDMETA`, builds and tests YAZ, and runs `make dist`.
+The archive includes the generated HTML documentation needed by the
+Windows installer.
+
+Download the `yaz-<version>-source` artifact from the completed run.
+It contains `yaz-<version>.tar.gz`, its `.sha256` checksum file, and
+`build-info.txt` recording the source commit, submodules, and workflow run.
+After extracting the artifact, verify the tarball with
+`sha256sum -c yaz-<version>.tar.gz.sha256`.
+Workflow artifacts expire according to the repository's retention settings;
+copy the tarball to the release download server or attach it to a GitHub
+Release for permanent distribution. The workflow does not publish it.
+GitHub's automatic source archives do not include the generated files
+provided by `make dist`.
+
+New NSIS builds produce `yaz_<version>_<arch>.exe`, where `<arch>` is
+`x64` or `x86`. Builds from older tags retain those tags' packaging rules.
+
 ## Help
 
 To get more information or assistance, send mail to info@indexdata.com

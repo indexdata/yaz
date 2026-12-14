@@ -1,0 +1,111 @@
+name: Build YAZ source release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag (for example v5.39.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Validate release tag
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo 'Expected a release tag such as v5.39.0' >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Check release version
+        id: release
+        run: |
+          version=${RELEASE_TAG#v}
+          if ! grep -Fxq "VERSION=$version" IDMETA; then
+            echo 'Release tag does not match VERSION in IDMETA' >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Install build and documentation dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            autoconf automake libtool gcc make bison \
+            tclsh xsltproc docbook docbook-xml docbook-xsl \
+            pkg-config libxslt1-dev libgnutls28-dev \
+            libreadline-dev libwrap0-dev libicu-dev libstemmer-dev \
+            libhiredis-dev libmemcached-dev
+
+      - name: Bootstrap and configure
+        run: |
+          ./buildconf.sh
+          ./configure --enable-shared --disable-static \
+            --enable-tcpd --with-xslt --with-gnutls --with-icu \
+            --with-memcached --with-redis
+
+      - name: Build and test
+        run: make -j4 check
+
+      - name: Build and verify distribution archive
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          make -j4 dist
+          archive="yaz-$RELEASE_VERSION.tar.gz"
+          mkdir verify-dist
+          tar -xzf "$archive" -C verify-dist
+          dist="verify-dist/yaz-$RELEASE_VERSION"
+          # NSIS allows missing HTML; the release archive must not.
+          for file in doc/index.html doc/installation.win32.html \
+                      doc/common/style1.css doc/common/id.png doc/apilayer.png \
+                      configure win/makefile win/yaz.nsi win/version.nsi; do
+            test -s "$dist/$file"
+          done
+          grep -Fxq "VERSION=$RELEASE_VERSION" "$dist/IDMETA"
+          mkdir release-artifacts
+          mv "$archive" release-artifacts/
+          (
+            cd release-artifacts
+            sha256sum "$archive" > "$archive.sha256"
+          )
+          {
+            echo "Tag: $RELEASE_TAG"
+            echo "Commit: $(git rev-parse HEAD)"
+            echo "Workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo 'Submodules:'
+            git submodule status --recursive
+          } > release-artifacts/build-info.txt
+
+      - name: Upload source release
+        uses: actions/upload-artifact@v7
+        with:
+          name: yaz-${{ steps.release.outputs.version }}-source
+          path: release-artifacts/
+          if-no-files-found: error
+
+      - name: Show build and test failures
+        if: failure()
+        run: |
+          for log in config.log test/test-suite.log client/test-suite.log ztest/test-suite.log; do
+            if test -f "$log"; then
+              echo "::group::$log"
+              cat "$log"
+              echo '::endgroup::'
+            fi
+          done
