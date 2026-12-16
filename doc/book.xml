@@ -485,6 +485,24 @@
      <ulink url="https://github.com/indexdata/yaz.git"/>.
     </para>
     <para>
+     GNU Readline provides interactive line editing and command history
+     in <command>yaz-client</command> and <command>zoomsh</command>.
+     On Unix and Linux, install the optional Readline development
+     package (for example, <literal>libreadline-dev</literal> on Debian
+     and Ubuntu) before running <command>./configure</command>.
+     The script detects the library and headers automatically.
+     There is no <literal>--with-readline</literal> option.
+    </para>
+    <para>
+     If you installed GNU Readline outside the standard search paths,
+     specify its location when running <command>configure</command>.
+     For example, for an installation under <filename>/opt/readline</filename>,
+     run
+     <screen>CPPFLAGS="-I/opt/readline/include $CPPFLAGS" \
+LDFLAGS="-L/opt/readline/lib $LDFLAGS" ./configure</screen>
+     For macOS, see <xref linkend="installation.source.macos"/>.
+    </para>
+    <para>
      If you wish to use character set conversion facilities in &yaz; or if you
      are compiling &yaz; for use with Zebra, it is a good idea to ensure that
      the iconv library is installed. Some Unixes today already have it
@@ -979,7 +997,20 @@
          /opt/homebrew/opt/libxslt/lib/pkgconfig:\
          /opt/homebrew/opt/icu4c/lib/pkgconfig"
        </screen>
-       Then configure and conpile with:
+     </para>
+     <para>
+       The macOS SDK includes <literal>libedit</literal>, which provides
+       a Readline-compatible interface. With the default SDK search paths,
+       <command>configure</command> detects it automatically.
+       To use GNU Readline from Homebrew instead, run these commands
+       before configuring &yaz;.
+       <screen>brew install readline
+prefix=$(brew --prefix readline)
+export CPPFLAGS="-I$prefix/include $CPPFLAGS"
+export LDFLAGS="-L$prefix/lib $LDFLAGS"</screen>
+     </para>
+     <para>
+       Then configure and compile &yaz;.
        <screen>
          ./configure
          make
