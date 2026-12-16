@@ -23,7 +23,7 @@ Caption "Index Data YAZ ${VERSION} (${VSARCH}) Setup"
 OutFile "yaz_${VERSION}_${VSARCH}.exe"
 
 LicenseText "You must read the following license before installing:"
-LicenseData license.txt
+LicenseData "..\LICENSE"
 
 ComponentText "This will install the YAZ Toolkit (${VSARCH}) on your computer:"
 InstType "Full (w/ Source)"
@@ -34,7 +34,7 @@ InstallDirRegKey HKLM "SOFTWARE\Index Data\YAZ" ""
 ;----------------------------
 ; Pages
 
-!insertmacro MUI_PAGE_LICENSE "license.txt"
+!insertmacro MUI_PAGE_LICENSE "..\LICENSE"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -71,7 +71,7 @@ Section "" ; (default section)
 	CreateShortCut "$SMPROGRAMS\YAZ\Uninstall YAZ.lnk" \
 		"$INSTDIR\uninst.exe"
 	SetOutPath $INSTDIR
-	File LICENSE.txt
+	File /oname=LICENSE.txt "..\LICENSE"
 	File ..\README.md
 	File ..\NEWS
 	SetOutPath $INSTDIR

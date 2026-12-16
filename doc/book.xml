@@ -10667,22 +10667,20 @@ openssl x509 -in server.pem -noout -subject -issuer -dates \
  <appendix id="license">
   <title>License</title>
   <sect1 id="license.indexdata">
-   <title>Index Data Copyright</title>
+   <title>BSD 3-Clause License (BSD-3-Clause)</title>
    <para>
     Copyright &#xa9; &copyright-year; Index Data.
    </para>
    <para>
-    All rights reserved.
-   </para>
-   <para>
     Redistribution and use in source and binary forms, with or without
-    modification, are permitted provided that the following conditions are met:
+    modification, are permitted provided that the following conditions are
+    met:
    </para>
-   <itemizedlist>
+   <orderedlist>
     <listitem>
      <para>
-      Redistributions of source code must retain the above copyright
-      notice, this list of conditions and the following disclaimer.
+      Redistributions of source code must retain the above copyright notice,
+      this list of conditions and the following disclaimer.
      </para>
     </listitem>
     <listitem>
@@ -10694,24 +10692,27 @@ openssl x509 -in server.pem -noout -subject -issuer -dates \
     </listitem>
     <listitem>
      <para>
-      Neither the name of Index Data nor the names of its contributors
-      may be used to endorse or promote products derived from this
-      software without specific prior written permission.
-      </para>
+      Neither the name of the copyright holder nor the names of its
+      contributors may be used to endorse or promote products derived from
+      this software without specific prior written permission.
+     </para>
     </listitem>
-   </itemizedlist>
+   </orderedlist>
    <para>
-    THIS SOFTWARE IS PROVIDED BY INDEX DATA ``AS IS'' AND ANY
-    EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
-    WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-    DISCLAIMED. IN NO EVENT SHALL INDEX DATA BE LIABLE FOR
+    THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+    "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+    LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+    A PARTICULAR PURPOSE ARE DISCLAIMED.
+   </para>
+   <para>
+    IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
     ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-    DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-    SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-    CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
-    LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
-    OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
-    SUCH DAMAGE.
+    DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+    GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+    INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER
+    IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR
+    OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF
+    ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
    </para>
   </sect1>
  </appendix>
