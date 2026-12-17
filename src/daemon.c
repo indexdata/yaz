@@ -359,7 +359,9 @@ int yaz_daemon(const char *progname,
         struct sigaction sa;
         sigemptyset(&sa.sa_mask);
         sa.sa_handler  = log_reopen_handler;
-        sa.sa_flags = 0;
+        /* SIGHUP (log rotation) must not make blocking calls fail with
+           EINTR, such as fcntl F_SETLKW in modules or filters */
+        sa.sa_flags = SA_RESTART;
         sigaction(SIGHUP, &sa, 0);
     }
     if (flags & YAZ_DAEMON_KEEPALIVE)
