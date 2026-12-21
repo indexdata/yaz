@@ -30,3 +30,4 @@ deb-src
 .deps
 .dirstamp
 .libs
+debian/copyright
