@@ -148,7 +148,9 @@ void *nmem_malloc(NMEM n, size_t size)
         abort();
     }
     struct nmem_block *p = n->blocks;
-    if (!p || p->size < size + p->top)
+    /* top may exceed size due to alignment. Avoid size + top as it may
+       wrap around */
+    if (!p || p->top > p->size || size > p->size - p->top)
     {
         p = get_block(size);
         p->next = n->blocks;
