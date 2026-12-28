@@ -1,3 +1,19 @@
+--- 5.39.1 2026/12/28
+
+- Fix a one-byte buffer overflow when decoding strings with character
+  set conversion (odr_iconv_string). The fix in 5.39.0 was applied to
+  the encoder by mistake. Reported by Inanna Malick.
+- Avoid size wrap-around in nmem_malloc for huge requests.
+- yaz_daemon: SIGHUP for log reopen no longer interrupts blocking calls
+  such as read and fcntl locks. poll and select still return EINTR.
+- Use the standard BSD 3-Clause license text. Source files refer to
+  LICENSE.
+- Windows: name installers yaz_<version>_x86.exe and
+  yaz_<version>_x64.exe; allow spaces in the path to Tcl.
+- Add GitHub workflows that build the source tarball and Windows
+  installers from a release tag.
+- Update documentation for yaz-client, GFS and Readline/libedit.
+
 --- 5.39.0 2026/12/01
 
 - Remove bundled libstemmer; ICU builds now require external libstemmer.
