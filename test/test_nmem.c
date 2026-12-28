@@ -10,6 +10,12 @@
 #include <errno.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdint.h>
+#if HAVE_SYS_WAIT_H
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 #include <yaz/nmem.h>
 #include <yaz/nmem_xml.h>
@@ -92,6 +98,32 @@ void tst_nmem_malloc(void)
         nmem_get_status(stat_buf, sizeof stat_buf);
         YAZ_CHECK(strcmp(exp, stat_buf) == 0);
     }
+}
+
+/* A huge size must not wrap around and be served from the current block.
+   The allocation is fatal, so it is made in a child process. */
+void tst_nmem_malloc_huge(void)
+{
+#if HAVE_SYS_WAIT_H
+    pid_t pid = fork();
+
+    YAZ_CHECK(pid != -1);
+    if (pid == 0)
+    {
+        NMEM n = nmem_create();
+
+        nmem_malloc(n, 100);
+        nmem_malloc(n, SIZE_MAX - 50);
+        _exit(0); /* not reached, unless the size wrapped around */
+    }
+    if (pid > 0)
+    {
+        int status = 0;
+
+        YAZ_CHECK_EQ(waitpid(pid, &status, 0), pid);
+        YAZ_CHECK(!WIFEXITED(status) || WEXITSTATUS(status) != 0);
+    }
+#endif
 }
 
 void tst_nmem_strsplit(void)
@@ -236,6 +268,7 @@ int main (int argc, char **argv)
     YAZ_CHECK_INIT(argc, argv);
     YAZ_CHECK_LOG();
     tst_nmem_malloc();
+    tst_nmem_malloc_huge();
     tst_nmem_strsplit();
     tst_nmem_printf();
     tst_nmem_text_node_cdata();
