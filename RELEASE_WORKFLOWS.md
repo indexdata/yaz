@@ -1,5 +1,33 @@
 # YAZ release workflows
 
+## Release order
+
+YAZ follows the "Release workflow" in the
+[git-tools README](https://github.com/indexdata/git-tools), except that
+the released source tarball is built by GitHub Actions from the tag, and
+not by a local `make dist`. Two builds of the same version give different
+tarballs, so use the one from the workflow for everything that is
+published.
+
+1. Create the version commit and open a pull request.
+2. Run `make dist` and `docker-build.sh` locally to test the packages.
+   Do not upload them. Delete the local tarball afterwards.
+3. Merge the pull request, then tag the version commit and push the tag.
+4. Run **Build YAZ Windows installers** once on the tag. It also builds
+   the source tarball, so do not run **Build YAZ source release** as well.
+   If an installer job fails, use "Re-run failed jobs" to keep the same
+   tarball.
+5. Verify the checksums, and copy `yaz-<version>.tar.gz` from the
+   `yaz-<version>-source` artifact to the top of a working tree with the
+   tag checked out. Do not run `make dist` there again.
+6. Try both installers on Windows.
+7. Run `docker-build.sh` to build the packages from that tarball, then
+   `docker-build.sh --upload`.
+8. Run `id-upload.sh` to publish the tarball, documentation and `NEWS`.
+9. Copy the installers to `/home/ftp/pub/yaz/` on
+   `download.indexdata.com`: x86 to `win32/` and x64 to `win64/`.
+10. Create a GitHub release for the tag with the `NEWS` entry as text.
+
 ## Source release workflow
 
 To build a source release, run **Build YAZ source release** from the
