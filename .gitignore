@@ -31,3 +31,5 @@ deb-src
 .dirstamp
 .libs
 debian/copyright
+.vscode/compile_commands.json
+.vscode/settings.json
