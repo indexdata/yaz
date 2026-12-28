@@ -989,6 +989,45 @@ static void tst_sequence_of(void)
     odr_destroy(decode);
 }
 
+/* Conversion that fills the output buffer of odr_iconv_string completely,
+   leaving only the byte reserved for the null terminator. */
+static void tst_iconv_string_full(void)
+{
+    ODR encode = odr_createmem(ODR_ENCODE);
+    ODR decode = odr_createmem(ODR_DECODE);
+    char in[1025];
+    char *p = in;
+    char *res = 0;
+
+    /* ISO5428 to danmarc: 0xe1 becomes 5 bytes, @ becomes 2 bytes.
+       Both are built-in, so this does not depend on the system iconv */
+    memset(in, 0xe1, 684);
+    memset(in + 684, '@', 338);
+    memset(in + 1022, 'A', 2);
+    in[1024] = '\0';
+
+    YAZ_CHECK(encode);
+    YAZ_CHECK(decode);
+    YAZ_CHECK_EQ(odr_set_charset(decode, "danmarc", "ISO5428:1984"), 0);
+
+    int len;
+    YAZ_CHECK(odr_iconv_string(encode, &p, 0, 0));
+    char *buf = odr_getbuf(encode, &len, 0);
+    odr_setbuf(decode, buf, len, 0);
+    size_t before = odr_total(decode);
+    int ret = odr_iconv_string(decode, &res, 0, 0);
+    YAZ_CHECK(ret);
+    YAZ_CHECK(res);
+    /* res is not null terminated if decoding failed */
+    if (ret && res)
+        YAZ_CHECK_EQ(strlen(res), 4 * 1024 + 2);
+    /* input and output must both have room for the null terminator */
+    YAZ_CHECK(odr_total(decode) - before >=
+              sizeof(Odr_oct) + (1024 + 1) + (4 * 1024 + 2 + 1));
+    odr_destroy(encode);
+    odr_destroy(decode);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -1006,6 +1045,7 @@ int main(int argc, char **argv)
     tst_constructed_string();
     tst_charneg_proposal_unnamed();
     tst_sequence_of();
+    tst_iconv_string_full();
     YAZ_CHECK_TERM;
 }
 

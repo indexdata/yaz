@@ -145,8 +145,7 @@ int odr_iconv_string(ODR o, char **p, int opt, const char *name)
             size_t inleft = strlen(*p);
             char *inbuf = *p;
             size_t outleft = 4 * inleft + 2;
-            /* one extra byte for the null terminator below */
-            char *outbuf = (char *) odr_malloc (o, outleft + 1);
+            char *outbuf = (char *) odr_malloc (o, outleft);
 
             t->buf = outbuf;
 
@@ -204,7 +203,8 @@ int odr_iconv_string(ODR o, char **p, int opt, const char *name)
             size_t inleft = t->len;
             char *inbuf = (char *) t->buf;
             size_t outleft = 4 * inleft + 2;
-            char *outbuf = (char *) odr_malloc (o, outleft);
+            /* one extra byte for the null terminator below */
+            char *outbuf = (char *) odr_malloc (o, outleft + 1);
 
             *p = outbuf;
 
