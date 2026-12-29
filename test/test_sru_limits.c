@@ -573,6 +573,50 @@ static void check(int mode, const char *maximum, const char *start,
     odr_destroy(enc);
 }
 
+/* A response to HEAD ends with its header, also for an error page. */
+static void check_head(const char *method, int with_body)
+{
+    struct comstack cs;
+    IOCHAN chan = iochan_create(-1, ir_session, EVENT_INPUT, 0);
+    WRBUF input = wrbuf_alloc();
+    association *assoc;
+    request *response;
+
+    wrbuf_printf(input, "%s /Default HTTP/1.1\r\nHost: localhost\r\n\r\n",
+                 method);
+    memset(&cs, 0, sizeof(cs));
+    cs.protocol = PROTO_HTTP;
+    cs.f_get = get;
+    cs.f_more = more;
+    cs.f_addrstr = addrstr;
+    cs.user = (void *) wrbuf_cstr(input);
+    assoc = create_association(chan, &cs, 0);
+    iochan_setdata(chan, assoc);
+    assoc->cs_get_mask = EVENT_INPUT;
+    ir_session(chan, EVENT_INPUT);
+    response = request_head(&assoc->outgoing);
+    YAZ_CHECK(response);
+    if (response)
+    {
+        WRBUF text = wrbuf_alloc();
+        const char *end;
+        wrbuf_write(text, response->response, response->len_response);
+        end = strstr(wrbuf_cstr(text), "\r\n\r\n");
+        YAZ_CHECK(end != 0);
+        if (end)
+        {
+            YAZ_CHECK_EQ(end[4] != '\0', with_body);
+        }
+        /* Content-Length is that of the body a GET would have returned */
+        YAZ_CHECK(strstr(wrbuf_cstr(text), "\r\nContent-Length: 0\r\n") == 0);
+        YAZ_CHECK(assoc->state != ASSOC_DEAD);
+        wrbuf_destroy(text);
+    }
+    destroy_association(assoc);
+    xfree(chan);
+    wrbuf_destroy(input);
+}
+
 static void capture_log(int level, const char *message, void *info)
 {
     wrbuf_puts((WRBUF) info, message);
@@ -801,6 +845,8 @@ int main(int argc, char **argv)
             check_unknown_host("1.0", "Keep-Alive", 1, mode);
             check_unknown_host("1.0", 0, 1, mode);
         }
+        check_head("GET", 1);
+        check_head("HEAD", 0);
         check_no_handlers();
         check_facet_limit(2, 2);
         check_facet_limit(100, 100);
