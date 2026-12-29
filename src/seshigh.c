@@ -2378,6 +2378,8 @@ static void process_http_request(association *assoc, request *req)
     if (p == 0)
         p = z_get_HTTP_Response(o, 500);
     hres = p->u.HTTP_Response;
+    if (!strcmp(hreq->method, "HEAD"))
+        hres->content_buf = 0; /* header only; Content-Length is kept */
     if (!strcmp(hreq->version, "1.0"))
     {
         const char *v = z_HTTP_header_lookup(hreq->headers, "Connection");
