@@ -1532,16 +1532,6 @@ zoom_ret send_Z3950_sort(ZOOM_connection c, ZOOM_resultset resultset)
 {
     if (c->error)
         resultset->r_sort_spec = 0;
-    if (resultset->r_sort_spec && resultset->live_set != 2)
-    {
-        /* The search was not answered by the target (task removed after an
-           error, or hit count taken from memcached/redis), so the target
-           has no such set. setname can not tell: it may be unset, or be
-           given by the application before the search */
-        ZOOM_set_dset_error(c, YAZ_BIB1_SPECIFIED_RESULT_SET_DOES_NOT_EXIST,
-                            "Bib-1", 0, 0);
-        resultset->r_sort_spec = 0;
-    }
     if (resultset->r_sort_spec)
     {
         Z_APDU *apdu = zget_APDU(c->odr_out, Z_APDU_sortRequest);
