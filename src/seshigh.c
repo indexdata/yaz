@@ -2124,6 +2124,27 @@ static char *read_file(const char *fname, ODR o, long *sz)
     return buf;
 }
 
+/* Writes the path of a request for the log. The path of SRU GET holds the
+   password when x-username/x-password is used, so leave its value out */
+static void puts_path_without_password(WRBUF wr, const char *path)
+{
+    static const char name[] = "x-password=";
+
+    while (*path)
+    {
+        char c = *path++;
+        wrbuf_putc(wr, c);
+        if ((c == '?' || c == '&') && !strncmp(path, name, strlen(name)))
+        {
+            wrbuf_puts(wr, name);
+            wrbuf_puts(wr, "***");
+            path += strlen(name);
+            while (*path && *path != '&')
+                path++;
+        }
+    }
+}
+
 static void process_http_request(association *assoc, request *req)
 {
     Z_HTTP_Request *hreq = req->gdu_request->u.HTTP_Request;
@@ -2145,7 +2166,7 @@ static void process_http_request(association *assoc, request *req)
         WRBUF wr = wrbuf_alloc();
         wrbuf_puts(wr, hreq->method);
         wrbuf_puts(wr, " ");
-        wrbuf_puts(wr, hreq->path);
+        puts_path_without_password(wr, hreq->path);
         wrbuf_puts(wr, " HTTP/");
         wrbuf_puts(wr, hreq->version);
         log_request_line(wr);

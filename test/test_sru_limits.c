@@ -573,6 +573,69 @@ static void check(int mode, const char *maximum, const char *start,
     odr_destroy(enc);
 }
 
+static void capture_log(int level, const char *message, void *info)
+{
+    wrbuf_puts((WRBUF) info, message);
+    wrbuf_putc((WRBUF) info, '\n');
+}
+
+/* SRU GET with x-username/x-password must not log the password. */
+static void check_password_log(void)
+{
+    const char *paths[] = {
+        "/Default?version=1.2&operation=searchRetrieve&query=test"
+        "&maximumRecords=0&x-username=alice&x-password=s3cr3t-pw",
+        "/Default?x-password=s3cr3t-pw&x-username=alice&version=1.2"
+        "&operation=searchRetrieve&query=test&maximumRecords=0",
+        "/Default?version=1.2&x-password=s3cr3t-pw&x-password=s3cr3t-pw"
+        "&operation=searchRetrieve&query=test&maximumRecords=0"
+    };
+    const char *logged[] = {
+        "&x-username=alice&x-password=*** HTTP/1.1",
+        "GET /Default?x-password=***&x-username=alice&version=1.2&",
+        "?version=1.2&x-password=***&x-password=***&operation="
+    };
+    WRBUF log = wrbuf_alloc();
+
+    /* Capture the default "request" level through the handler only. */
+    yaz_log_init_file(0);
+    yaz_log_init_level(yaz_log_mask_str("request"));
+    for (size_t i = 0; i < sizeof(paths) / sizeof(*paths); i++)
+    {
+        struct comstack cs;
+        IOCHAN chan = iochan_create(-1, ir_session, EVENT_INPUT, 0);
+        WRBUF input = wrbuf_alloc();
+        association *assoc;
+
+        hits = 0;
+        expected_number = 0;
+        fetched = presented = searched = 0;
+        wrbuf_printf(input, "GET %s HTTP/1.1\r\nHost: localhost\r\n\r\n",
+                     paths[i]);
+        memset(&cs, 0, sizeof(cs));
+        cs.protocol = PROTO_HTTP;
+        cs.f_get = get;
+        cs.f_more = more;
+        cs.f_addrstr = addrstr;
+        cs.user = (void *) wrbuf_cstr(input);
+        assoc = create_association(chan, &cs, 0);
+        iochan_setdata(chan, assoc);
+        assoc->cs_get_mask = EVENT_INPUT;
+        wrbuf_rewind(log);
+        yaz_log_set_handler(capture_log, log);
+        ir_session(chan, EVENT_INPUT);
+        yaz_log_set_handler(0, 0);
+        YAZ_CHECK_EQ(searched, 1);
+        YAZ_CHECK(strstr(wrbuf_cstr(log), logged[i]) != 0);
+        YAZ_CHECK(strstr(wrbuf_cstr(log), "s3cr3t-pw") == 0);
+        destroy_association(assoc);
+        xfree(chan);
+        wrbuf_destroy(input);
+    }
+    yaz_log_init_level(yaz_log_mask_str("-request"));
+    wrbuf_destroy(log);
+}
+
 static Z_APDU *send_apdu(association *assoc, ODR enc, ODR dec, Z_APDU *apdu)
 {
     WRBUF pdu = (WRBUF) assoc->client_link->user;
@@ -721,6 +784,9 @@ int main(int argc, char **argv)
         char int_max[32], above_int_max[32];
         Odr_int large_hits = (Odr_int) INT_MAX + 10;
         statserv_getcontrol()->bend_init = init;
+        /* first, because the log levels are read by the first session only */
+        check_password_log();
+        YAZ_CHECK_LOG();
         for (mode = 0; mode < 5; mode++)
             check_pipeline(mode);
         /* Accepted session, initialization error, and NULL result. */
