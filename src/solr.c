@@ -501,10 +501,11 @@ int yaz_solr_encode_request(Z_HTTP_Request *hreq, Z_SRW_PDU *srw_pdu,
     Z_SRW_extra_arg *ea;
 
     if (srw_pdu->which == Z_SRW_searchRetrieve_request)
-    {   /* to make room for facets in yaz_solr_encode_facet_list later */
+    {   /* to make room for facets in yaz_solr_encode_facet_list later.
+           Each facet takes up to 4 args: field, limit, offset and sort */
         Z_SRW_searchRetrieveRequest *request = srw_pdu->u.request;
         if (request->facetList)
-            no_parms += request->facetList->num;
+            no_parms += 4 * request->facetList->num;
     }
     for (ea = srw_pdu->extra_args; ea; ea = ea->next)
         no_parms++;
