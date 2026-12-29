@@ -166,7 +166,10 @@
   <listitem><para>
    Idle session timeout, in minutes (or seconds with an <literal>s</literal>
    suffix). This is separate from the request completion deadline.
- </para></listitem>
+   HTTP sessions are closed after 15 seconds, or the time given by the
+   client in a <literal>Keep-Alive</literal> header, but never later than
+   the idle session timeout.
+  </para></listitem>
  </varlistentry>
  <varlistentry>
   <term><literal>-R </literal><replaceable>seconds</replaceable></term>
