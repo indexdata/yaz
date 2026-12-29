@@ -1340,20 +1340,24 @@ int tcpip_get(COMSTACK h, char **buf, int *bufsize)
         }
         else if (*bufsize - hasread < CS_TCPIP_BUFCHUNK)
         {
+            /* leave *bufsize as the allocated size of *buf on failure */
+            int newsize;
+
             if (*bufsize > h->max_recv_bytes / 2)
-                *bufsize = h->max_recv_bytes;
+                newsize = h->max_recv_bytes;
             else
-                *bufsize = *bufsize * 2;
-            if (*bufsize - hasread < CS_TCPIP_BUFCHUNK)
+                newsize = *bufsize * 2;
+            if (newsize - hasread < CS_TCPIP_BUFCHUNK)
             {
                 cs_set_error(h, CSBUFSIZE, 0);
                 return -1;
             }
-            if (!(*buf = (char *)xrealloc(*buf, *bufsize)))
+            if (!(*buf = (char *)xrealloc(*buf, newsize)))
             {
                 cs_set_error(h, CSYSERR, 0);
                 return -1;
             }
+            *bufsize = newsize;
         }
 #if HAVE_GNUTLS_H
         if (sp->session)

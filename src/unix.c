@@ -631,21 +631,25 @@ static int unix_get(COMSTACK h, char **buf, int *bufsize)
         }
         else if (*bufsize - hasread < CS_UNIX_BUFCHUNK)
         {
-            if (*bufsize > h->max_recv_bytes / 2)
-                *bufsize = h->max_recv_bytes;
-            else
-                *bufsize = *bufsize * 2;
+            /* leave *bufsize as the allocated size of *buf on failure */
+            int newsize;
 
-            if (*bufsize - hasread < CS_UNIX_BUFCHUNK)
+            if (*bufsize > h->max_recv_bytes / 2)
+                newsize = h->max_recv_bytes;
+            else
+                newsize = *bufsize * 2;
+
+            if (newsize - hasread < CS_UNIX_BUFCHUNK)
             {
                 cs_set_error(h, CSBUFSIZE);
                 return -1;
             }
-            if (!(*buf = (char *)xrealloc(*buf, *bufsize)))
+            if (!(*buf = (char *)xrealloc(*buf, newsize)))
             {
                 cs_set_error(h, CSYSERR);
                 return -1;
             }
+            *bufsize = newsize;
         }
         res = recv(h->iofile, *buf + hasread, CS_UNIX_BUFCHUNK, 0);
         yaz_log(log_level, "  recv res=%ld, hasread=%d", (long) res, hasread);
