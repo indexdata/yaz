@@ -960,6 +960,15 @@ static void tst_utf8_to_danmarc2(void)
                           UTF8_LOWLINE UTF8_DIAERESIS UTF8_ACUTE "h",
                           "0123456789abcdef" "\xA8_^\xB4" "g" "\xB4" "h"));
 
+    /** same, but two of them fit in the output buffer */
+    YAZ_CHECK(tst_convert(cd, "0123456789abcdg" UTF8_ACUTE UTF8_CIRCUMFLEX
+                          UTF8_LOWLINE UTF8_DIAERESIS UTF8_ACUTE "h",
+                          "0123456789abcd" "\xA8_^\xB4" "g" "\xB4" "h"));
+
+    /** 2 combining chars, one fits. The other is not combined with base */
+    YAZ_CHECK(tst_convert(cd, "0123456789abcdea" UTF8_ACUTE UTF8_CIRCUMFLEX
+                          "h", "0123456789abcde" "^\xB4" "a" "h"));
+
     yaz_iconv_close(cd);
 }
 

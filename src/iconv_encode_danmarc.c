@@ -27,6 +27,7 @@ struct encoder_data
     unsigned long comp[MAX_COMP];
     size_t sz;
     unsigned long base_char;
+    int flushing; /* a flush was started, but has not completed */
     int dia;
 };
 
@@ -96,8 +97,9 @@ static size_t flush_danmarc(yaz_iconv_t cd, yaz_iconv_encoder_t e,
                             char **outbuf, size_t *outbytesleft)
 {
     struct encoder_data *w = (struct encoder_data *) e->data;
-    /* see if this is a combining thing that can be mapped to Latin-1 */
-    if (w->base_char && w->sz == 1)
+    /* see if this is a combining thing that can be mapped to Latin-1.
+       Not when resuming: other combining characters are already written */
+    if (!w->flushing && w->base_char && w->sz == 1)
     {
         unsigned long y;
         if (yaz_iso_8859_1_lookup_x12(w->base_char, w->comp[0], &y))
@@ -106,6 +108,7 @@ static size_t flush_danmarc(yaz_iconv_t cd, yaz_iconv_encoder_t e,
             w->sz = 0;
         }
     }
+    w->flushing = 1;
     /* combining characters in reverse */
     while (w->sz > 0)
     {
@@ -125,6 +128,7 @@ static size_t flush_danmarc(yaz_iconv_t cd, yaz_iconv_encoder_t e,
             return r; /* if we fail base_char is still there.. */
         w->base_char = 0;
     }
+    w->flushing = 0;
     return 0;
 }
 
@@ -137,11 +141,11 @@ static size_t write_danmarc(yaz_iconv_t cd, yaz_iconv_encoder_t e,
     /* check for combining characters */
     if (yaz_danmarc_is_combining(x))
     {
-        if (w->sz >= MAX_COMP)
+        if (w->sz >= MAX_COMP || w->flushing)
         {
             /* comp is full. Flush before x is saved: if that fails with
-               E2BIG, yaz_iconv passes x again and it must not be saved
-               twice */
+               E2BIG, yaz_iconv passes x again. Then the flush must be
+               completed first, and x must not be saved twice */
             size_t r = flush_danmarc(cd, e, outbuf, outbytesleft);
             if (r)
                 return r;
@@ -162,6 +166,7 @@ static void init_danmarc(yaz_iconv_encoder_t e)
     struct encoder_data *w = (struct encoder_data *) e->data;
     w->base_char = 0;
     w->sz = 0;
+    w->flushing = 0;
 }
 
 static void destroy_danmarc(yaz_iconv_encoder_t e)
