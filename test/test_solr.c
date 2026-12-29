@@ -17,6 +17,7 @@
 #include <yaz/yaz-version.h>
 #include <yaz/pquery.h>
 #include <yaz/snprintf.h>
+#include <yaz/wrbuf.h>
 
 #if YAZ_HAVE_XML2
 int compare_solr_req(ODR odr, Z_SRW_PDU *sr,
@@ -146,6 +147,40 @@ void tst_encoding(void)
                       " HTTP/1.1\r\n"
                       "User-Agent: YAZ/" YAZ_VERSION "\r\n"
                       "Host: localhost\r\n\r\n"));
+    }
+
+    {   /* each facet with limit, start and sort order makes 4 args */
+        Z_SRW_PDU *sr = yaz_srw_get_pdu(odr, Z_SRW_searchRetrieve_request,
+                                        "1.2");
+        WRBUF pqf = wrbuf_alloc();
+        WRBUF expect = wrbuf_alloc();
+        int i;
+
+        wrbuf_puts(expect, "GET Default/select?defType=lucene&q=title%3Asolr"
+                   "&facet=true&facet.mincount=1");
+        for (i = 0; i < 40; i++)
+        {
+            wrbuf_printf(pqf, "%s@attr 1=f%d @attr 2=1 @attr 3=5 @attr 4=3",
+                         i ? ", " : "", i);
+            wrbuf_printf(expect, "&facet.field=f%d&f.f%d.facet.limit=5"
+                         "&f.f%d.facet.offset=2&f.f%d.facet.sort=index",
+                         i, i, i, i);
+        }
+        wrbuf_puts(expect, " HTTP/1.1\r\n"
+                   "User-Agent: YAZ/" YAZ_VERSION "\r\n"
+                   "Host: localhost\r\n\r\n");
+
+        sr->u.request->query = "title:solr";
+        sr->u.request->facetList = yaz_pqf_parse_facet_list(
+            odr, wrbuf_cstr(pqf));
+        YAZ_CHECK(sr->u.request->facetList);
+        if (sr->u.request->facetList)
+        {
+            YAZ_CHECK_EQ(sr->u.request->facetList->num, 40);
+            YAZ_CHECK(compare_solr_req(odr, sr, 0, wrbuf_cstr(expect)));
+        }
+        wrbuf_destroy(pqf);
+        wrbuf_destroy(expect);
     }
 
     odr_destroy(odr);
