@@ -489,6 +489,131 @@ static void check_apdu_log(void)
 }
 #endif
 
+static char *z3950_wire_buf;
+static int z3950_wire_len;
+
+static int put_any_z3950(COMSTACK cs, char *buf, int len)
+{
+    (void) cs;
+    (void) buf;
+    (void) len;
+    writes++;
+    return 0;
+}
+
+static int get_z3950_wire(COMSTACK cs, char **buf, int *size)
+{
+    (void) cs;
+    if (*size < z3950_wire_len)
+    {
+        *buf = (char *) xrealloc(*buf, z3950_wire_len);
+        *size = z3950_wire_len;
+    }
+    memcpy(*buf, z3950_wire_buf, z3950_wire_len);
+    return z3950_wire_len;
+}
+
+static void encode_z3950_response(ODR odr, int which)
+{
+    Z_GDU gdu;
+    Z_GDU *gdup = &gdu;
+    Z_APDU *apdu = zget_APDU(odr, which);
+
+    if (which == Z_APDU_initResponse)
+        *apdu->u.initResponse->result = 1;
+    else if (which == Z_APDU_scanResponse)
+        *apdu->u.scanResponse->scanStatus = Z_Scan_success;
+    else if (which == Z_APDU_extendedServicesResponse)
+        *apdu->u.extendedServicesResponse->operationStatus =
+            Z_ExtendedServicesResponse_done;
+
+    gdu.which = Z_GDU_Z3950;
+    gdu.u.z3950 = apdu;
+    YAZ_CHECK(z_GDU(odr, &gdup, 0, 0));
+    z3950_wire_buf = odr_getbuf(odr, &z3950_wire_len, 0);
+}
+
+/* Unexpected Init, Scan or Extended Services responses must be rejected
+   with ZOOM_ERROR_DECODE instead of dispatching against an unrelated task. */
+static void check_z3950_unexpected_response(int request_sent, int response_which)
+{
+    ZOOM_connection c = ZOOM_connection_create(0);
+    ZOOM_query q = ZOOM_query_create();
+    ZOOM_resultset r;
+    struct comstack cs;
+    ODR odr = odr_createmem(ODR_ENCODE);
+
+    memset(&cs, 0, sizeof(cs));
+    cs.f_get = get_z3950_wire;
+    cs.f_close = close_comstack;
+    cs.event = CS_DATA;
+    c->cs = &cs;
+    c->proto = PROTO_Z3950;
+    c->async = 1;
+    closes = 0;
+
+    ZOOM_connection_option_set(c, "count", "10");
+    YAZ_CHECK_EQ(ZOOM_query_prefix(q, "computer"), 0);
+    r = ZOOM_connection_search(c, q);
+    YAZ_CHECK(r);
+    c->request_sent = request_sent;
+
+    encode_z3950_response(odr, response_which);
+    ZOOM_connection_set_mask(c, ZOOM_SELECT_READ);
+    ZOOM_connection_fire_event_socket(c, ZOOM_SELECT_READ);
+
+    YAZ_CHECK_EQ(ZOOM_connection_error(c, 0, 0), ZOOM_ERROR_DECODE);
+    YAZ_CHECK(!c->cs);
+    YAZ_CHECK_EQ(closes, 1);
+
+    c->cs = 0; /* the test owns this in-memory transport */
+    ZOOM_resultset_destroy(r);
+    ZOOM_query_destroy(q);
+    ZOOM_connection_destroy(c);
+    odr_destroy(odr);
+}
+
+/* A matching Extended Services response still completes a sent package. */
+static void check_z3950_package_response(void)
+{
+    ZOOM_connection c = ZOOM_connection_create(0);
+    ZOOM_package pkg;
+    struct comstack cs;
+    ODR odr = odr_createmem(ODR_ENCODE);
+    const char *status;
+
+    memset(&cs, 0, sizeof(cs));
+    cs.f_put = put_any_z3950;
+    cs.f_get = get_z3950_wire;
+    cs.f_close = close_comstack;
+    cs.event = CS_DATA;
+    c->cs = &cs;
+    c->proto = PROTO_Z3950;
+    c->async = 1;
+    writes = 0;
+    closes = 0;
+
+    pkg = ZOOM_connection_package(c, 0);
+    ZOOM_package_option_set(pkg, "databaseName", "Default");
+    ZOOM_package_send(pkg, "create");
+    ZOOM_connection_exec_task(c);
+    YAZ_CHECK_EQ(writes, 1);
+    YAZ_CHECK_EQ(c->request_sent, Z_APDU_extendedServicesRequest);
+
+    encode_z3950_response(odr, Z_APDU_extendedServicesResponse);
+    ZOOM_connection_fire_event_socket(c, ZOOM_SELECT_READ);
+    YAZ_CHECK_EQ(ZOOM_connection_error(c, 0, 0), 0);
+    status = ZOOM_package_option_get(pkg, "operationStatus");
+    YAZ_CHECK(status && !strcmp(status, "done"));
+    YAZ_CHECK(ZOOM_connection_is_idle(c));
+    YAZ_CHECK_EQ(closes, 0);
+
+    c->cs = 0; /* the test owns this in-memory transport */
+    ZOOM_package_destroy(pkg);
+    ZOOM_connection_destroy(c);
+    odr_destroy(odr);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -518,5 +643,15 @@ int main(int argc, char **argv)
 #endif
     check_no_task();
     check_abandoned_redirect_on_connect();
+    check_z3950_unexpected_response(Z_APDU_searchRequest,
+                                    Z_APDU_extendedServicesResponse);
+    check_z3950_unexpected_response(Z_APDU_searchRequest,
+                                    Z_APDU_initResponse);
+    check_z3950_unexpected_response(Z_APDU_searchRequest,
+                                    Z_APDU_scanResponse);
+    check_z3950_unexpected_response(0, Z_APDU_extendedServicesResponse);
+    check_z3950_unexpected_response(0, Z_APDU_initResponse);
+    check_z3950_unexpected_response(0, Z_APDU_scanResponse);
+    check_z3950_package_response();
     YAZ_CHECK_TERM;
 }
