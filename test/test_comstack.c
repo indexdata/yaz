@@ -901,6 +901,51 @@ static void tst_head_only_transport(CS_TYPE type)
     xfree(buf);
 }
 
+static void tst_max_recv_bytes_transport(CS_TYPE type)
+{
+    static const char head[] =
+        "HTTP/1.1 200 OK\r\nContent-Length: 20000\r\n\r\n";
+    char response[16384];
+    int fd[2], r, saved_errno;
+    COMSTACK cs;
+    char *buf = 0;
+    int bufsize = 0;
+
+    r = socketpair(AF_UNIX, SOCK_STREAM, 0, fd);
+    saved_errno = errno;
+    if (r == -1 && (saved_errno == EPERM || saved_errno == EACCES))
+    {
+        fprintf(stderr, "Skipping receive limit: socketpair denied\n");
+        return;
+    }
+    YAZ_CHECK_EQ(r, 0);
+    if (r != 0)
+        return;
+    cs = cs_createbysocket(fd[0], type, CS_FLAGS_BLOCKING, PROTO_HTTP);
+    YAZ_CHECK(cs);
+    if (!cs)
+    {
+        close(fd[0]);
+        close(fd[1]);
+        return;
+    }
+
+    /* The limit is not a multiple of the 4096 byte read size, so the buffer
+       stops growing at 16384. A failed cs_get must still report that size
+       and not the limit, because the caller may use the buffer again. */
+    cs_set_max_recv_bytes(cs, 20000);
+    memset(response, 'a', sizeof(response));
+    memcpy(response, head, sizeof(head) - 1);
+    YAZ_CHECK_EQ(write(fd[1], response, sizeof(response)), sizeof(response));
+    close(fd[1]);
+    r = cs_get(cs, &buf, &bufsize);
+    YAZ_CHECK_EQ(r, -1);
+    YAZ_CHECK_EQ(cs_errno(cs), CSBUFSIZE);
+    YAZ_CHECK_EQ(bufsize, 16384);
+    cs_close(cs);
+    xfree(buf);
+}
+
 /* Receive a message one byte at a time: how far the completeness check
    got must be kept between reads, and given up with the message. */
 static void tst_get_bytewise(CS_TYPE type, const char *msg, int len)
@@ -1117,6 +1162,8 @@ int main (int argc, char **argv)
 #ifndef _WIN32
     tst_incomplete_transport(tcpip_type);
     tst_incomplete_transport(unix_type);
+    tst_max_recv_bytes_transport(tcpip_type);
+    tst_max_recv_bytes_transport(unix_type);
     tst_get_bytewise_transport(tcpip_type);
     tst_get_bytewise_transport(unix_type);
 #if HAVE_GNUTLS_H
