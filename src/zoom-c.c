@@ -1572,7 +1572,17 @@ ZOOM_API(int)
     }
     task->running = 1;
     ret = zoom_complete;
-    if (c->cs || task->which == ZOOM_TASK_CONNECT)
+    if (task->which == ZOOM_TASK_SORT
+        && task->u.sort.resultset->live_set != 2)
+    {
+        /* The search was not answered by the target (task removed after an
+           error, or hit count taken from memcached/redis), so the target
+           has no such set. The set may still be searched later, so leave
+           the sort order that belongs to its query alone */
+        ZOOM_set_dset_error(c, YAZ_BIB1_SPECIFIED_RESULT_SET_DOES_NOT_EXIST,
+                            "Bib-1", 0, 0);
+    }
+    else if (c->cs || task->which == ZOOM_TASK_CONNECT)
     {
         switch (task->which)
         {

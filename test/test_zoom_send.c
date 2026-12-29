@@ -171,7 +171,6 @@ static void check_sort_of_pending_search(void)
 
     /* The sort request for the pending search must have its own order */
     c->cs = &cs;
-    r->live_set = 2; /* as if the search has been answered */
     sort_requests = 0;
     YAZ_CHECK_EQ(send_Z3950_sort(c, r), zoom_pending);
     YAZ_CHECK_EQ(sort_requests, 1);
@@ -211,6 +210,39 @@ static void check_sort_without_search(const char *setname)
     YAZ_CHECK(ZOOM_connection_is_idle(c));
     ZOOM_resultset_destroy(r);
     c->cs = 0; /* the test owns this in-memory transport */
+    ZOOM_connection_destroy(c);
+}
+
+/* As above, but the search was dropped while pending: with the connection
+   (with_cs = 0), or for a result set that may be searched later. */
+static void check_sort_of_dropped_search(int with_cs)
+{
+    ZOOM_connection c = ZOOM_connection_create(0);
+    ZOOM_query q = ZOOM_query_create();
+    ZOOM_resultset r;
+    struct comstack cs;
+
+    memset(&cs, 0, sizeof(cs));
+    cs.f_put = put_request;
+    c->async = 1;
+    writes = 0;
+    YAZ_CHECK_EQ(ZOOM_query_prefix(q, "computer"), 0);
+    YAZ_CHECK_EQ(ZOOM_query_sortby(q, "1=4 ia"), 0);
+    r = ZOOM_connection_search(c, q);
+    ZOOM_connection_remove_tasks(c);
+    if (with_cs)
+        c->cs = &cs;
+    ZOOM_resultset_sort(r, "yaz", "1=1003 ia");
+    ZOOM_connection_exec_task(c);
+    YAZ_CHECK_EQ(ZOOM_connection_error(c, 0, 0),
+                 YAZ_BIB1_SPECIFIED_RESULT_SET_DOES_NOT_EXIST);
+    YAZ_CHECK_EQ(writes, 0);
+    YAZ_CHECK(ZOOM_connection_is_idle(c));
+    /* the order given with the query is kept */
+    YAZ_CHECK(r->r_sort_spec);
+    c->cs = 0; /* the test owns this in-memory transport */
+    ZOOM_resultset_destroy(r);
+    ZOOM_query_destroy(q);
     ZOOM_connection_destroy(c);
 }
 
@@ -671,6 +703,8 @@ int main(int argc, char **argv)
 #endif
     check_sort_without_search(0);
     check_sort_without_search("myset");
+    check_sort_of_dropped_search(0);
+    check_sort_of_dropped_search(1);
     check_no_task();
     check_abandoned_redirect_on_connect();
     check_z3950_unexpected_response(Z_APDU_searchRequest,
