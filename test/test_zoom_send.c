@@ -23,6 +23,7 @@
 #include <unistd.h>
 #endif
 #include <yaz/test.h>
+#include <yaz/diagbib1.h>
 #include <yaz/wrbuf.h>
 #include <yaz/xmalloc.h>
 #include <yaz/snprintf.h>
@@ -184,6 +185,30 @@ static int closes;
 static int rcvconnect_ready(COMSTACK cs)
 {
     return 0;
+}
+
+/* A result set whose search was never sent has no name and does not exist
+   on the target. Sorting it must fail without sending anything. */
+static void check_sort_without_search(void)
+{
+    ZOOM_connection c = ZOOM_connection_create(0);
+    ZOOM_resultset r;
+    struct comstack cs;
+
+    memset(&cs, 0, sizeof(cs));
+    cs.f_put = put_request;
+    c->cs = &cs;
+    writes = 0;
+    r = ZOOM_connection_search_pqf(c, "@and x");
+    YAZ_CHECK_EQ(ZOOM_connection_error(c, 0, 0), ZOOM_ERROR_INVALID_QUERY);
+    ZOOM_resultset_sort(r, "yaz", "1=4 ia");
+    YAZ_CHECK_EQ(ZOOM_connection_error(c, 0, 0),
+                 YAZ_BIB1_SPECIFIED_RESULT_SET_DOES_NOT_EXIST);
+    YAZ_CHECK_EQ(writes, 0);
+    YAZ_CHECK(ZOOM_connection_is_idle(c));
+    ZOOM_resultset_destroy(r);
+    c->cs = 0; /* the test owns this in-memory transport */
+    ZOOM_connection_destroy(c);
 }
 
 static void close_connection(COMSTACK cs)
@@ -641,6 +666,7 @@ int main(int argc, char **argv)
                        zoom_complete, 0, 1);
     check_apdu_log();
 #endif
+    check_sort_without_search();
     check_no_task();
     check_abandoned_redirect_on_connect();
     check_z3950_unexpected_response(Z_APDU_searchRequest,
