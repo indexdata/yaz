@@ -11,6 +11,7 @@
 #include <yaz/test.h>
 #include <yaz/marcdisp.h>
 #include <yaz/json.h>
+#include <yaz/log.h>
 #include <yaz/wrbuf.h>
 #include <yaz/xmalloc.h>
 
@@ -378,6 +379,77 @@ static void tst_write_limit(const char *leader, int entry_len)
     yaz_marc_destroy(mt);
 }
 
+static void check_converted(yaz_marc_t mt, const char *tag, const char *body,
+                            int mode, const char *expect)
+{
+    int len;
+    char *buf = record(tag, body, (int) strlen(body), &len);
+    const char *result;
+    size_t result_len;
+
+    yaz_marc_xml(mt, mode);
+    YAZ_CHECK_EQ(yaz_marc_decode_buf(mt, buf, len, &result, &result_len), len);
+    if (!strstr(result, expect))
+        yaz_log(YLOG_WARN, "mode %d: expected %s in %s", mode, expect, result);
+    YAZ_CHECK(strstr(result, expect));
+    xfree(buf);
+}
+
+/* The danmarc encoder holds back the last character, and the combining
+   characters that belong to it, until it is flushed. It must be written
+   where it belongs and quoted like the other characters. */
+static void tst_write_danmarc(void)
+{
+    const char field[] = "12\037aabc\037bx<\xCC\x81\xCC\x82\xCC\x83\xCC\x84"
+        "\037c\"\036";
+    const char control[] = "ab&\036";
+    yaz_iconv_t cd = yaz_iconv_open("danmarc", "utf-8");
+    yaz_marc_t mt;
+
+    YAZ_CHECK(cd);
+    if (!cd)
+        return;
+    mt = yaz_marc_create();
+    yaz_marc_iconv(mt, cd);
+    check_converted(mt, "245", field, YAZ_MARC_LINE,
+                    "245 12 $a abc $b x@0304@0303@0302@0301< $c \"\n");
+    check_converted(mt, "245", field, YAZ_MARC_MARCXML,
+                    "  <datafield tag=\"245\" ind1=\"1\" ind2=\"2\">\n"
+                    "    <subfield code=\"a\">abc</subfield>\n"
+                    "    <subfield code=\"b\">x@0304@0303@0302@0301&lt;"
+                    "</subfield>\n"
+                    "    <subfield code=\"c\">&quot;</subfield>\n"
+                    "  </datafield>\n");
+    check_converted(mt, "001", control, YAZ_MARC_MARCXML,
+                    "  <controlfield tag=\"001\">ab&amp;</controlfield>\n");
+    check_converted(mt, "245", field, YAZ_MARC_TURBOMARC,
+                    "  <d245 i1=\"1\" i2=\"2\">\n"
+                    "    <sa>abc</sa>\n"
+                    "    <sb>x@0304@0303@0302@0301&lt;</sb>\n"
+                    "    <sc>&quot;</sc>\n"
+                    "  </d245>\n");
+    check_converted(mt, "001", control, YAZ_MARC_TURBOMARC,
+                    "  <c001>ab&amp;</c001>\n");
+    check_converted(mt, "245", field, YAZ_MARC_JSONLINES,
+                    "{\"245\":{\"subfields\":[{\"a\":\"abc\"},"
+                    "{\"b\":\"x@0304@0303@0302@0301<\"},"
+                    "{\"c\":\"\\\"\"}],\"ind1\":\"1\",\"ind2\":\"2\"}}");
+    check_converted(mt, "001", control, YAZ_MARC_JSONLINES,
+                    "{\"001\":\"ab&\"}");
+#if YAZ_HAVE_XML2
+    yaz_marc_write_using_libxml2(mt, 1);
+    check_converted(mt, "245", field, YAZ_MARC_MARCXML,
+                    "<subfield code=\"a\">abc</subfield>"
+                    "<subfield code=\"b\">x@0304@0303@0302@0301&lt;</subfield>"
+                    "<subfield code=\"c\">\"</subfield>");
+    check_converted(mt, "245", field, YAZ_MARC_TURBOMARC,
+                    "<sa>abc</sa><sb>x@0304@0303@0302@0301&lt;</sb>"
+                    "<sc>\"</sc>");
+#endif
+    yaz_marc_destroy(mt);
+    yaz_iconv_close(cd);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -387,6 +459,7 @@ int main(int argc, char **argv)
     tst_overlap();
     tst_xml_comment();
     tst_write_terminators();
+    tst_write_danmarc();
     tst_write();
     tst_write_limit("00000nam a2200000   4500", 3 + 4 + 5);
     tst_write_limit("00000nam a2200000   9900", 3 + 9 + 9);
