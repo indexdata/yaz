@@ -1354,6 +1354,7 @@ static zoom_ret send_package(ZOOM_connection c)
         odr_reset(c->odr_out);
         return zoom_complete;
     }
+    c->request_sent = Z_APDU_extendedServicesRequest;
     c->buf_out = odr_getbuf(c->odr_out, &c->len_out, 0);
     odr_reset(c->odr_out);
 

@@ -1101,9 +1101,8 @@ static void handle_Z3950_es_response(ZOOM_connection c,
                                      Z_ExtendedServicesResponse *res)
 {
     const char *opStatus = 0;
-    if (!c->tasks)
+    if (!c->tasks || c->tasks->which != ZOOM_TASK_PACKAGE)
         return;
-    assert(c->tasks->which == ZOOM_TASK_PACKAGE);
 
     /* store any diagnostics in esError / esAddinfo */
     if (res->diagnostics && res->num_diagnostics > 0)
@@ -1710,20 +1709,25 @@ static zoom_ret send_Z3950_sort_present(ZOOM_connection c)
     return r;
 }
 
-/* A search task sends Search, Sort and Present requests, so the type of
-   the task does not tell which response is due. Check that the response
-   answers the request that was sent: any other response makes no
-   progress and the same request would be sent again. */
+/* Check that the response answers the request that was sent. Any
+   other response must not be dispatched against an unrelated task or
+   cause the same request to be sent again. */
 static int response_fits_request(Z_APDU *apdu, int request_sent)
 {
     switch (apdu->which)
     {
+    case Z_APDU_initResponse:
+        return request_sent == Z_APDU_initRequest;
     case Z_APDU_searchResponse:
         return request_sent == Z_APDU_searchRequest;
     case Z_APDU_presentResponse:
         return request_sent == Z_APDU_presentRequest;
     case Z_APDU_sortResponse:
         return request_sent == Z_APDU_sortRequest;
+    case Z_APDU_scanResponse:
+        return request_sent == Z_APDU_scanRequest;
+    case Z_APDU_extendedServicesResponse:
+        return request_sent == Z_APDU_extendedServicesRequest;
     }
     return 1;
 }
@@ -1795,9 +1799,8 @@ void ZOOM_handle_Z3950_apdu(ZOOM_connection c, Z_APDU *apdu)
             if (ODR_MASK_GET(initrs->options, Z_Options_namedResultSets) &&
                 ODR_MASK_GET(initrs->protocolVersion, Z_ProtocolVersion_3))
                 c->support_named_resultsets = 1;
-            if (c->tasks)
+            if (c->tasks && c->tasks->which == ZOOM_TASK_CONNECT)
             {
-                assert(c->tasks->which == ZOOM_TASK_CONNECT);
                 ZOOM_connection_remove_task(c);
             }
             ZOOM_connection_exec_task(c);
@@ -1853,12 +1856,14 @@ void ZOOM_handle_Z3950_apdu(ZOOM_connection c, Z_APDU *apdu)
     case Z_APDU_scanResponse:
         yaz_log(c->log_api, "%p handle_Z3950_apdu Scan response", c);
         handle_Z3950_scan_response(c, apdu->u.scanResponse);
-        ZOOM_connection_remove_task(c);
+        if (c->tasks && c->tasks->which == ZOOM_TASK_SCAN)
+            ZOOM_connection_remove_task(c);
         break;
     case Z_APDU_extendedServicesResponse:
         yaz_log(c->log_api, "%p handle_Z3950_apdu Extended Services response", c);
         handle_Z3950_es_response(c, apdu->u.extendedServicesResponse);
-        ZOOM_connection_remove_task(c);
+        if (c->tasks && c->tasks->which == ZOOM_TASK_PACKAGE)
+            ZOOM_connection_remove_task(c);
         break;
     case Z_APDU_close:
         yaz_log(c->log_api, "%p handle_Z3950_apdu Close PDU", c);
