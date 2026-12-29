@@ -30,11 +30,15 @@ static void opac_element_str(WRBUF wrbuf, yaz_iconv_t cd1, yaz_iconv_t cd2,
         wrbuf_puts(wrbuf, ">");
 
         size_t pos = wrbuf->pos; /* save position */
-        if (wrbuf_iconv_write2(wrbuf, cd1, data, strlen(data), wrbuf_xmlputs_n)
-            && cd2)
+        int r = wrbuf_iconv_write2(wrbuf, cd1, data, strlen(data),
+                                   wrbuf_xmlputs_n);
+        /* also on failure, so that nothing is left for the next element */
+        wrbuf_iconv_reset2(wrbuf, cd1, wrbuf_xmlputs_n);
+        if (r && cd2)
         {
             wrbuf->pos = pos; /* rewind to pos */
             wrbuf_iconv_write2(wrbuf, cd2, data, strlen(data), wrbuf_xmlputs_n);
+            wrbuf_iconv_reset2(wrbuf, cd2, wrbuf_xmlputs_n);
         }
         wrbuf_puts(wrbuf, "</");
         wrbuf_puts(wrbuf, elem);

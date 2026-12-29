@@ -225,6 +225,17 @@ YAZ_EXPORT void wrbuf_iconv_putchar(WRBUF b, yaz_iconv_t cd, int ch);
 */
 YAZ_EXPORT void wrbuf_iconv_reset(WRBUF b, yaz_iconv_t cd);
 
+/** \brief iconv reset(flush) to WRBUF using a write handler
+    \param b WRBUF
+    \param cd iconv handle (0 for no conversion)
+    \param wfunc write handler (that takes WRBUF only)
+
+    Use the same handler as for the text before it, because the converter
+    may hold back the last characters of the text.
+*/
+void wrbuf_iconv_reset2(WRBUF b, yaz_iconv_t cd,
+                        void (*wfunc)(WRBUF, const char *, size_t));
+
 /** \brief chips traling blanks away from WRBUF
     \param b WRBUF
 */

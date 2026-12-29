@@ -137,6 +137,23 @@ static void marc_iconv_reset(yaz_marc_t mt, WRBUF wr)
     wrbuf_iconv_reset(wr, mt->iconv_cd);
 }
 
+/* Converts a complete value, such as an attribute or the text of an element.
+   The converter may hold back the last characters. They must be written with
+   the same quoting as the rest, and before any markup that follows */
+static void marc_iconv_value(yaz_marc_t mt, WRBUF wr,
+                             const char *buf, size_t size,
+                             void (*wfunc)(WRBUF, const char *, size_t))
+{
+    wrbuf_iconv_write2(wr, mt->iconv_cd, buf, size, wfunc);
+    wrbuf_iconv_reset2(wr, mt->iconv_cd, wfunc);
+}
+
+static void marc_iconv_str(yaz_marc_t mt, WRBUF wr, const char *str,
+                           void (*wfunc)(WRBUF, const char *, size_t))
+{
+    marc_iconv_value(mt, wr, str, strlen(str), wfunc);
+}
+
 static int marc_exec_leader(const char *leader_spec, char *leader,
                             size_t size);
 #if YAZ_HAVE_XML2
@@ -271,7 +288,7 @@ static int element_name_append_attribute_value(
         wrbuf_printf(buffer, " %s=\"", attribute_name);
 
     if (!encode || attribute_name)
-        wrbuf_iconv_write_cdata(buffer, mt->iconv_cd, code_data, code_len);
+        marc_iconv_value(mt, buffer, code_data, code_len, wrbuf_xmlputs_n);
     else
         success = -1;
 
@@ -758,8 +775,7 @@ static int yaz_marc_write_marcxml_wrbuf(yaz_marc_t mt, WRBUF wr,
             wrbuf_printf(wr, "  <%s", datafield_name[turbo]);
             if (!turbo)
                 wrbuf_printf(wr, " tag=\"");
-            wrbuf_iconv_write_cdata(wr, mt->iconv_cd, n->u.datafield.tag,
-                                    strlen(n->u.datafield.tag));
+            marc_iconv_str(mt, wr, n->u.datafield.tag, wrbuf_xmlputs_n);
             if (!turbo)
                 wrbuf_printf(wr, "\"");
             if (n->u.datafield.indicator)
@@ -770,11 +786,10 @@ static int yaz_marc_write_marcxml_wrbuf(yaz_marc_t mt, WRBUF wr,
                     size_t ilen =
                         cdata_one_character(mt, n->u.datafield.indicator + off);
                     wrbuf_printf(wr, " %s%d=\"", indicator_name[turbo], i+1);
-                    wrbuf_iconv_write_cdata(wr, mt->iconv_cd,
-                                            n->u.datafield.indicator + off,
-                                            ilen);
+                    marc_iconv_value(mt, wr, n->u.datafield.indicator + off,
+                                     ilen, wrbuf_xmlputs_n);
                     off += ilen;
-                    wrbuf_iconv_puts(wr, mt->iconv_cd, "\"");
+                    wrbuf_puts(wr, "\"");
                 }
             }
             wrbuf_printf(wr, ">\n");
@@ -786,19 +801,17 @@ static int yaz_marc_write_marcxml_wrbuf(yaz_marc_t mt, WRBUF wr,
                 if (!turbo)
                 {
                     wrbuf_printf(wr, " code=\"");
-                    wrbuf_iconv_write_cdata(wr, mt->iconv_cd,
-                                            s->code_data, using_code_len);
-                    wrbuf_iconv_puts(wr, mt->iconv_cd, "\">");
+                    marc_iconv_value(mt, wr, s->code_data, using_code_len,
+                                     wrbuf_xmlputs_n);
+                    wrbuf_puts(wr, "\">");
                 }
                 else
                 {
                     element_name_append_attribute_value(mt, wr, "code", s->code_data, using_code_len);
                     wrbuf_puts(wr, ">");
                 }
-                wrbuf_iconv_write_cdata(wr, mt->iconv_cd,
-                                        s->code_data + using_code_len,
-                                        strlen(s->code_data + using_code_len));
-                marc_iconv_reset(mt, wr);
+                marc_iconv_str(mt, wr, s->code_data + using_code_len,
+                               wrbuf_xmlputs_n);
                 wrbuf_printf(wr, "</%s", subfield_name[turbo]);
                 if (turbo)
                     element_name_append_attribute_value(mt, wr, 0, s->code_data, using_code_len);
@@ -807,8 +820,7 @@ static int yaz_marc_write_marcxml_wrbuf(yaz_marc_t mt, WRBUF wr,
             wrbuf_printf(wr, "  </%s", datafield_name[turbo]);
             /* TODO Not CDATA */
             if (turbo)
-                wrbuf_iconv_write_cdata(wr, mt->iconv_cd, n->u.datafield.tag,
-                                        strlen(n->u.datafield.tag));
+                marc_iconv_str(mt, wr, n->u.datafield.tag, wrbuf_xmlputs_n);
             wrbuf_printf(wr, ">\n");
             break;
         case YAZ_MARC_CONTROLFIELD:
@@ -816,26 +828,20 @@ static int yaz_marc_write_marcxml_wrbuf(yaz_marc_t mt, WRBUF wr,
             if (!turbo)
             {
                 wrbuf_printf(wr, " tag=\"");
-                wrbuf_iconv_write_cdata(wr, mt->iconv_cd, n->u.controlfield.tag,
-                                        strlen(n->u.controlfield.tag));
-                wrbuf_iconv_puts(wr, mt->iconv_cd, "\">");
+                marc_iconv_str(mt, wr, n->u.controlfield.tag, wrbuf_xmlputs_n);
+                wrbuf_puts(wr, "\">");
             }
             else
             {
                 /* TODO convert special */
-                wrbuf_iconv_write_cdata(wr, mt->iconv_cd, n->u.controlfield.tag,
-                                        strlen(n->u.controlfield.tag));
-                wrbuf_iconv_puts(wr, mt->iconv_cd, ">");
+                marc_iconv_str(mt, wr, n->u.controlfield.tag, wrbuf_xmlputs_n);
+                wrbuf_puts(wr, ">");
             }
-            wrbuf_iconv_write_cdata(wr, mt->iconv_cd,
-                                    n->u.controlfield.data,
-                                    strlen(n->u.controlfield.data));
-            marc_iconv_reset(mt, wr);
+            marc_iconv_str(mt, wr, n->u.controlfield.data, wrbuf_xmlputs_n);
             wrbuf_printf(wr, "</%s", controlfield_name[turbo]);
             /* TODO convert special */
             if (turbo)
-                wrbuf_iconv_write_cdata(wr, mt->iconv_cd, n->u.controlfield.tag,
-                                        strlen(n->u.controlfield.tag));
+                marc_iconv_str(mt, wr, n->u.controlfield.tag, wrbuf_xmlputs_n);
             wrbuf_puts(wr, ">\n");
             break;
         case YAZ_MARC_COMMENT:
@@ -973,8 +979,8 @@ static void add_marc_datafield_turbo_xml(yaz_marc_t mt,
         size_t using_code_len = get_subfield_len(mt, s->code_data,
                                                  identifier_length);
         wrbuf_rewind(wr_cdata);
-        wrbuf_iconv_puts2(wr_cdata, mt->iconv_cd, s->code_data + using_code_len, wrbuf_xml_strip);
-        marc_iconv_reset(mt, wr_cdata);
+        marc_iconv_str(mt, wr_cdata, s->code_data + using_code_len,
+                       wrbuf_xml_strip);
 
         wrbuf_rewind(subfield_name);
         wrbuf_puts(subfield_name, "s");
@@ -988,7 +994,8 @@ static void add_marc_datafield_turbo_xml(yaz_marc_t mt,
         {
             /* Generate code attribute value and add */
             wrbuf_rewind(wr_cdata);
-            wrbuf_iconv_write2(wr_cdata, mt->iconv_cd, s->code_data, using_code_len, wrbuf_xml_strip);
+            marc_iconv_value(mt, wr_cdata, s->code_data, using_code_len,
+                             wrbuf_xml_strip);
             xmlNewProp(ptr_subfield, BAD_CAST "code",  BAD_CAST wrbuf_cstr(wr_cdata));
         }
     }
@@ -1044,8 +1051,8 @@ static int yaz_marc_write_xml_turbo_xml(yaz_marc_t mt, xmlNode **root_ptr,
             break;
         case YAZ_MARC_CONTROLFIELD:
             wrbuf_rewind(wr_cdata);
-            wrbuf_iconv_puts2(wr_cdata, mt->iconv_cd, n->u.controlfield.data, wrbuf_xml_strip);
-            marc_iconv_reset(mt, wr_cdata);
+            marc_iconv_str(mt, wr_cdata, n->u.controlfield.data,
+                           wrbuf_xml_strip);
 
             strncpy(field + 1, n->u.controlfield.tag, 3);
             ptr = xmlNewTextChild(record_ptr, ns_record,
@@ -1119,24 +1126,23 @@ int yaz_marc_write_xml(yaz_marc_t mt, xmlNode **root_ptr,
                 size_t using_code_len = get_subfield_len(mt, s->code_data,
                                                          identifier_length);
                 wrbuf_rewind(wr_cdata);
-                wrbuf_iconv_puts2(wr_cdata, mt->iconv_cd,
-                                  s->code_data + using_code_len, wrbuf_xml_strip);
-                marc_iconv_reset(mt, wr_cdata);
+                marc_iconv_str(mt, wr_cdata, s->code_data + using_code_len,
+                               wrbuf_xml_strip);
                 xmlNode *ptr_subfield =
                     xmlNewTextChild(ptr, ns_record, BAD_CAST "subfield",
                                     BAD_CAST wrbuf_cstr(wr_cdata));
 
                 wrbuf_rewind(wr_cdata);
-                wrbuf_iconv_write2(wr_cdata, mt->iconv_cd,
-                                  s->code_data, using_code_len, wrbuf_xml_strip);
+                marc_iconv_value(mt, wr_cdata, s->code_data, using_code_len,
+                                 wrbuf_xml_strip);
                 xmlNewProp(ptr_subfield, BAD_CAST "code",
                            BAD_CAST wrbuf_cstr(wr_cdata));
             }
             break;
         case YAZ_MARC_CONTROLFIELD:
             wrbuf_rewind(wr_cdata);
-            wrbuf_iconv_puts2(wr_cdata, mt->iconv_cd, n->u.controlfield.data, wrbuf_xml_strip);
-            marc_iconv_reset(mt, wr_cdata);
+            marc_iconv_str(mt, wr_cdata, n->u.controlfield.data,
+                           wrbuf_xml_strip);
 
             ptr = xmlNewTextChild(record_ptr, ns_record,
                                   BAD_CAST "controlfield",
@@ -1346,9 +1352,9 @@ static int marc_write_json(yaz_marc_t mt, WRBUF w, int pretty)
             else
                 wrbuf_puts(w, ",");
             wrbuf_puts(w, pretty ? "\n    {\n      \"" : "{\"");
-            wrbuf_iconv_json_puts(w, mt->iconv_cd, n->u.controlfield.tag);
+            marc_iconv_str(mt, w, n->u.controlfield.tag, wrbuf_json_write);
             wrbuf_puts(w, pretty ? "\": \"" : "\":\"");
-            wrbuf_iconv_json_puts(w, mt->iconv_cd, n->u.controlfield.data);
+            marc_iconv_str(mt, w, n->u.controlfield.data, wrbuf_json_write);
             wrbuf_puts(w, pretty ? "\"\n    }" : "\"}");
             break;
         case YAZ_MARC_DATAFIELD:
@@ -1368,11 +1374,11 @@ static int marc_write_json(yaz_marc_t mt, WRBUF w, int pretty)
                 wrbuf_puts(w, sep);
                 sep = pretty ? ",\n" : ",";
                 wrbuf_puts(w, pretty ? "          {\n            \"" : "{\"");
-                wrbuf_iconv_json_write(w, mt->iconv_cd,
-                                       s->code_data, using_code_len);
+                marc_iconv_value(mt, w, s->code_data, using_code_len,
+                                 wrbuf_json_write);
                 wrbuf_puts(w, pretty ? "\": \"" : "\":\"");
-                wrbuf_iconv_json_puts(w, mt->iconv_cd,
-                                      s->code_data + using_code_len);
+                marc_iconv_str(mt, w, s->code_data + using_code_len,
+                               wrbuf_json_write);
                 wrbuf_puts(w, pretty ? "\"\n          }" : "\"}");
             }
             wrbuf_puts(w, pretty ? "\n        ]" : "]");

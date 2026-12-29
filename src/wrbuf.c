@@ -283,7 +283,8 @@ void wrbuf_iconv_json_puts(WRBUF b, yaz_iconv_t cd, const char *strz)
     wrbuf_iconv_puts2(b, cd, strz, wrbuf_json_write);
 }
 
-void wrbuf_iconv_reset(WRBUF b, yaz_iconv_t cd)
+void wrbuf_iconv_reset2(WRBUF b, yaz_iconv_t cd,
+                        void (*wfunc)(WRBUF, const char *, size_t))
 {
     if (cd)
     {
@@ -292,8 +293,13 @@ void wrbuf_iconv_reset(WRBUF b, yaz_iconv_t cd)
         char *outp = outbuf;
         size_t r = yaz_iconv(cd, 0, 0, &outp, &outbytesleft);
         if (r != (size_t) (-1))
-            wrbuf_write(b, outbuf, outp - outbuf);
+            (*wfunc)(b, outbuf, outp - outbuf);
     }
+}
+
+void wrbuf_iconv_reset(WRBUF b, yaz_iconv_t cd)
+{
+    wrbuf_iconv_reset2(b, cd, wrbuf_write);
 }
 
 const char *wrbuf_cstr(WRBUF b)

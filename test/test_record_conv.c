@@ -772,6 +772,35 @@ static void tst_convert5(void)
             if (doc)
                 xmlFreeDoc(doc);
         }
+        /* the danmarc encoder holds back the last character of a string */
+        {
+            yaz_iconv_t cd = yaz_iconv_open("danmarc", "utf-8");
+            static char name[] = "AT&T<";
+
+            YAZ_CHECK(cd);
+            if (cd)
+            {
+                opac->holdingsData[0]->which =
+                    Z_HoldingsRecord_holdingsAndCirc;
+                opac->holdingsData[0]->u.holdingsAndCirc =
+                    (Z_HoldingsAndCircData *) nmem_malloc(
+                        nmem, sizeof(Z_HoldingsAndCircData));
+                memset(opac->holdingsData[0]->u.holdingsAndCirc, 0,
+                       sizeof(Z_HoldingsAndCircData));
+                opac->holdingsData[0]->u.holdingsAndCirc->nucCode = name;
+                opac->holdingsData[0]->u.holdingsAndCirc->localLocation = name;
+                yaz_marc_xml(mt, YAZ_MARC_MARCXML);
+                yaz_marc_iconv(mt, cd);
+                wrbuf_rewind(w);
+                yaz_opac_decode_wrbuf(mt, opac, w);
+                YAZ_CHECK(strstr(wrbuf_cstr(w),
+                                 "<nucCode>AT&amp;T&lt;</nucCode>"));
+                YAZ_CHECK(strstr(wrbuf_cstr(w), "<localLocation>AT&amp;T&lt;"
+                                 "</localLocation>"));
+                yaz_marc_iconv(mt, 0);
+                yaz_iconv_close(cd);
+            }
+        }
         /* ISO2709 is binary and not quoted */
         yaz_marc_xml(mt, YAZ_MARC_ISO2709);
         wrbuf_rewind(w);
