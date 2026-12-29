@@ -904,8 +904,8 @@ static void tst_head_only_transport(CS_TYPE type)
 static void tst_max_recv_bytes_transport(CS_TYPE type)
 {
     static const char head[] =
-        "HTTP/1.1 200 OK\r\nContent-Length: 20000\r\n\r\n";
-    char response[16384];
+        "HTTP/1.1 200 OK\r\nContent-Length: 5000\r\n\r\n";
+    char response[4096]; /* must fit in the send buffer of the socket */
     int fd[2], r, saved_errno;
     COMSTACK cs;
     char *buf = 0;
@@ -931,9 +931,9 @@ static void tst_max_recv_bytes_transport(CS_TYPE type)
     }
 
     /* The limit is not a multiple of the 4096 byte read size, so the buffer
-       stops growing at 16384. A failed cs_get must still report that size
+       stays at 4096. A failed cs_get must still report that size
        and not the limit, because the caller may use the buffer again. */
-    cs_set_max_recv_bytes(cs, 20000);
+    cs_set_max_recv_bytes(cs, 6000);
     memset(response, 'a', sizeof(response));
     memcpy(response, head, sizeof(head) - 1);
     YAZ_CHECK_EQ(write(fd[1], response, sizeof(response)), sizeof(response));
@@ -941,7 +941,7 @@ static void tst_max_recv_bytes_transport(CS_TYPE type)
     r = cs_get(cs, &buf, &bufsize);
     YAZ_CHECK_EQ(r, -1);
     YAZ_CHECK_EQ(cs_errno(cs), CSBUFSIZE);
-    YAZ_CHECK_EQ(bufsize, 16384);
+    YAZ_CHECK_EQ(bufsize, 4096);
     cs_close(cs);
     xfree(buf);
 }
