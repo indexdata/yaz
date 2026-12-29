@@ -573,6 +573,44 @@ static void check(int mode, const char *maximum, const char *start,
     odr_destroy(enc);
 }
 
+/* The Keep-Alive header of a client must not extend the idle timeout of
+   the server, and must not disable the timeout either. */
+static void check_keepalive_timeout(const char *alive, int idle_timeout,
+                                    int expected)
+{
+    struct comstack cs;
+    IOCHAN chan = iochan_create(-1, ir_session, EVENT_INPUT, 0);
+    WRBUF input = wrbuf_alloc();
+    statserv_options_block *cb = statserv_getcontrol();
+    int saved_idle_timeout = cb->idle_timeout;
+    association *assoc;
+
+    cb->idle_timeout = idle_timeout;
+    wrbuf_puts(input, "GET / HTTP/1.1\r\nHost: localhost\r\n");
+    if (alive)
+        wrbuf_printf(input, "Keep-Alive: %s\r\n", alive);
+    wrbuf_puts(input, "\r\n");
+    memset(&cs, 0, sizeof(cs));
+    cs.protocol = PROTO_HTTP;
+    cs.f_get = get;
+    cs.f_more = more;
+    cs.f_addrstr = addrstr;
+    cs.user = (void *) wrbuf_cstr(input);
+    assoc = create_association(chan, &cs, 0);
+    iochan_setdata(chan, assoc);
+    assoc->cs_get_mask = EVENT_INPUT;
+    ir_session(chan, EVENT_INPUT);
+
+    YAZ_CHECK(assoc->last_control == cb);
+    YAZ_CHECK(assoc->state != ASSOC_DEAD);
+    YAZ_CHECK(request_head(&assoc->outgoing) != 0);
+    YAZ_CHECK_EQ(chan->max_idle, expected);
+    destroy_association(assoc);
+    xfree(chan);
+    wrbuf_destroy(input);
+    cb->idle_timeout = saved_idle_timeout;
+}
+
 /* A response to HEAD ends with its header, also for an error page. */
 static void check_head(const char *method, int with_body)
 {
@@ -845,6 +883,19 @@ int main(int argc, char **argv)
             check_unknown_host("1.0", "Keep-Alive", 1, mode);
             check_unknown_host("1.0", 0, 1, mode);
         }
+        check_keepalive_timeout(0, 900, 15);
+        check_keepalive_timeout("30", 900, 30);
+        check_keepalive_timeout("3600", 900, 900);
+        check_keepalive_timeout("3600", 20, 20);
+        check_keepalive_timeout("0", 20, 20);
+        check_keepalive_timeout("4294967296", 20, 20);
+        check_keepalive_timeout("-1", 20, 15);
+        check_keepalive_timeout("timeout=3600", 20, 15);
+        check_keepalive_timeout(0, 5, 5);
+        check_keepalive_timeout("3", 5, 3);
+        /* idle_timeout 0: the server has no limit of its own */
+        check_keepalive_timeout("3600", 0, 3600);
+        check_keepalive_timeout("0", 0, 3600);
         check_head("GET", 1);
         check_head("HEAD", 0);
         check_no_handlers();

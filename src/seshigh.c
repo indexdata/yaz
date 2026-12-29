@@ -2408,14 +2408,19 @@ static void process_http_request(association *assoc, request *req)
     else
     {
         int t;
+        int idle_timeout = assoc->last_control->idle_timeout;
         const char *alive = z_HTTP_header_lookup(hreq->headers, "Keep-Alive");
 
         if (alive && yaz_isdigit(*(const unsigned char *) alive))
             t = atoi(alive);
         else
             t = 15;
-        if (t < 0 || t > 3600)
+        /* 0 would be no timeout at all */
+        if (t <= 0 || t > 3600)
             t = 3600;
+        /* client may shorten the idle timeout of the server, not extend it */
+        if (idle_timeout > 0 && t > idle_timeout)
+            t = idle_timeout;
         iochan_settimeout(assoc->client_chan,t);
         z_HTTP_header_add(o, &hres->headers, "Connection", "Keep-Alive");
     }
