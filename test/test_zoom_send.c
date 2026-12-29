@@ -171,6 +171,7 @@ static void check_sort_of_pending_search(void)
 
     /* The sort request for the pending search must have its own order */
     c->cs = &cs;
+    r->live_set = 2; /* as if the search has been answered */
     sort_requests = 0;
     YAZ_CHECK_EQ(send_Z3950_sort(c, r), zoom_pending);
     YAZ_CHECK_EQ(sort_requests, 1);
@@ -187,9 +188,10 @@ static int rcvconnect_ready(COMSTACK cs)
     return 0;
 }
 
-/* A result set whose search was never sent has no name and does not exist
-   on the target. Sorting it must fail without sending anything. */
-static void check_sort_without_search(void)
+/* A result set whose search was never sent does not exist on the target,
+   whether it is given a name or not. Sorting it must fail without sending
+   anything. */
+static void check_sort_without_search(const char *setname)
 {
     ZOOM_connection c = ZOOM_connection_create(0);
     ZOOM_resultset r;
@@ -199,6 +201,7 @@ static void check_sort_without_search(void)
     cs.f_put = put_request;
     c->cs = &cs;
     writes = 0;
+    ZOOM_connection_option_set(c, "setname", setname);
     r = ZOOM_connection_search_pqf(c, "@and x");
     YAZ_CHECK_EQ(ZOOM_connection_error(c, 0, 0), ZOOM_ERROR_INVALID_QUERY);
     ZOOM_resultset_sort(r, "yaz", "1=4 ia");
@@ -666,7 +669,8 @@ int main(int argc, char **argv)
                        zoom_complete, 0, 1);
     check_apdu_log();
 #endif
-    check_sort_without_search();
+    check_sort_without_search(0);
+    check_sort_without_search("myset");
     check_no_task();
     check_abandoned_redirect_on_connect();
     check_z3950_unexpected_response(Z_APDU_searchRequest,
