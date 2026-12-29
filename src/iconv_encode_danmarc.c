@@ -137,9 +137,17 @@ static size_t write_danmarc(yaz_iconv_t cd, yaz_iconv_encoder_t e,
     /* check for combining characters */
     if (yaz_danmarc_is_combining(x))
     {
+        if (w->sz >= MAX_COMP)
+        {
+            /* comp is full. Flush before x is saved: if that fails with
+               E2BIG, yaz_iconv passes x again and it must not be saved
+               twice */
+            size_t r = flush_danmarc(cd, e, outbuf, outbytesleft);
+            if (r)
+                return r;
+        }
         w->comp[w->sz++] = x;
-        if (w->sz < MAX_COMP)
-            return 0;
+        return 0;
     }
     /* x is NOT a combining character. Flush previous sequence */
     size_t r = flush_danmarc(cd, e, outbuf, outbytesleft);

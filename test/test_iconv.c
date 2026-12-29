@@ -912,7 +912,29 @@ static void tst_utf8_to_danmarc(void)
     YAZ_CHECK(tst_convert(cd, "0a" UTF8_ACUTE UTF8_CIRCUMFLEX "b",
                           "0@0302@0301ab"));
 
+    /** 4 combining chars, each written once */
+    YAZ_CHECK(tst_convert(cd, "x" UTF8_ACUTE UTF8_CIRCUMFLEX UTF8_TILDE
+                          UTF8_MACRON "b", "@0304@0303@0302@0301xb"));
+
     yaz_iconv_close(cd);
+}
+
+static void tst_utf8_to_danmarc_wrbuf(void)
+{
+    yaz_iconv_t cd = yaz_iconv_open("danmarc", "utf-8");
+    WRBUF b = wrbuf_alloc();
+
+    YAZ_CHECK(cd);
+    if (cd)
+    {
+        /** 4 combining chars and base char written by reset */
+        wrbuf_iconv_puts(b, cd, "x" UTF8_ACUTE UTF8_CIRCUMFLEX UTF8_TILDE
+                         UTF8_MACRON);
+        wrbuf_iconv_reset(b, cd);
+        YAZ_CHECK(!strcmp(wrbuf_cstr(b), "@0304@0303@0302@0301x"));
+        yaz_iconv_close(cd);
+    }
+    wrbuf_destroy(b);
 }
 
 static void tst_utf8_to_danmarc2(void)
@@ -932,6 +954,11 @@ static void tst_utf8_to_danmarc2(void)
     YAZ_CHECK(tst_convert(cd, "a" UTF8_CIRCUMFLEX UTF8_ACUTE, "\xB4^a"));
     YAZ_CHECK(tst_convert(cd, "a" UTF8_ACUTE UTF8_CIRCUMFLEX, "^\xB4" "a"));
     YAZ_CHECK(tst_convert(cd, "0a" UTF8_ACUTE UTF8_CIRCUMFLEX "b" , "0^\xB4" "ab"));
+
+    /** 5 combining chars, output buffer full when they are flushed */
+    YAZ_CHECK(tst_convert(cd, "0123456789abcdefg" UTF8_ACUTE UTF8_CIRCUMFLEX
+                          UTF8_LOWLINE UTF8_DIAERESIS UTF8_ACUTE "h",
+                          "0123456789abcdef" "\xA8_^\xB4" "g" "\xB4" "h"));
 
     yaz_iconv_close(cd);
 }
@@ -960,6 +987,7 @@ int main (int argc, char **argv)
 
     tst_danmarc_to_utf8();
     tst_utf8_to_danmarc();
+    tst_utf8_to_danmarc_wrbuf();
     tst_utf8_to_danmarc2();
 
     tst_latin1_to_marc8();
