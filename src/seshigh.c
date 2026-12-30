@@ -1834,7 +1834,8 @@ static void srw_bend_update(association *assoc,
                             int *http_code)
 {
     Z_SRW_updateRequest *srw_req = sr->u.update_request;
-    yaz_log(log_session, "SRWUpdate action=%s", srw_req->operation);
+    yaz_log(log_session, "SRWUpdate action=%s",
+            srw_req->operation ? srw_req->operation : "-");
     yaz_log(YLOG_DEBUG, "num_diag = %d", srw_res->num_diagnostics );
     srw_bend_init(assoc, headers,
                   &srw_res->diagnostics, &srw_res->num_diagnostics, sr);
