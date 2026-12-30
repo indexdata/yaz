@@ -33,6 +33,9 @@ void oid_oidcat(Odr_oid *t, const Odr_oid *s)
 
 int oid_oidcmp(const Odr_oid *o1, const Odr_oid *o2)
 {
+    /* optional OIDs, such as direct-reference of EXTERNAL, may be NULL */
+    if (!o1 || !o2)
+        return (o1 != 0) - (o2 != 0);
     while (*o1 == *o2 && *o1 > -1)
     {
         o1++;
@@ -50,6 +53,8 @@ int oid_oidlen(const Odr_oid *o)
 {
     int len = 0;
 
+    if (!o)
+        return 0;
     while (*(o++) >= 0)
         len++;
     return len;
@@ -61,7 +66,7 @@ char *oid_oid_to_dotstring(const Odr_oid *oid, char *oidbuf)
     char tmpbuf[20];
 
     oidbuf[0] = '\0';
-    for (int i = 0; oid[i] != -1 && i < OID_SIZE; i++)
+    for (int i = 0; oid && i < OID_SIZE && oid[i] != -1; i++)
     {
         yaz_snprintf(tmpbuf, sizeof(tmpbuf)-1, "%d", oid[i]);
         if (i > 0)

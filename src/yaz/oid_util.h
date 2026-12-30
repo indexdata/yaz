@@ -46,20 +46,23 @@ YAZ_EXPORT void oid_oidcat(Odr_oid *t, const Odr_oid *s);
     \retval 0 equal
     \retval >0 o1 greater than o2
     \retval <0 o1 less than o2
+
+    An OID may be NULL (absent). It is less than any other OID and equal to
+    NULL only.
 */
 YAZ_EXPORT int oid_oidcmp(const Odr_oid *o1, const Odr_oid *o2);
 
 
 /** \brief returns length of OIDs
     \param o OID
-    \returns length as number of Odr_oids
+    \returns length as number of Odr_oids; 0 if o is NULL
 */
 YAZ_EXPORT int oid_oidlen(const Odr_oid *o);
 
 /** \brief converts OID to string (dot notation)
     \param oid OID
     \param oidbuf resulting buffer which should be at least of size OID_STR_MAX
-    \returns result (same as oidbuf)
+    \returns result (same as oidbuf); an empty string if oid is NULL
 */
 YAZ_EXPORT char *oid_oid_to_dotstring(const Odr_oid *oid, char *oidbuf);
 

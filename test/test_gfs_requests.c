@@ -9,6 +9,7 @@
 #include <string.h>
 #include <yaz/test.h>
 #include <yaz/xmalloc.h>
+#include <yaz/oid_db.h>
 #include "../src/session.h"
 
 static const int *input;
@@ -21,10 +22,21 @@ static int delete_sets(void *handle, bend_delete_rr *rr)
     return 0;
 }
 
+static int es_requests;
+
+static int esrequest(void *handle, bend_esrequest_rr *rr)
+{
+    YAZ_CHECK(rr->esr->taskSpecificParameters &&
+              !rr->esr->taskSpecificParameters->direct_reference);
+    es_requests++;
+    return 0;
+}
+
 static bend_initresult *init(bend_initrequest *rr)
 {
     static bend_initresult result;
     rr->bend_delete = delete_sets;
+    rr->bend_esrequest = esrequest;
     return &result;
 }
 
@@ -35,6 +47,14 @@ static int get(COMSTACK cs, char **buf, int *size)
     Z_APDU *apdu = zget_APDU(enc, input[input_pos++]);
     char *pdu;
     int len = 0;
+    if (apdu->which == Z_APDU_extendedServicesRequest)
+    {   /* task parameters without the optional direct-reference */
+        Z_ExtendedServicesRequest *es = apdu->u.extendedServicesRequest;
+        es->packageType = odr_oiddup(enc, yaz_oid_extserv_database_update);
+        es->taskSpecificParameters =
+            z_ext_record_oid(enc, yaz_oid_recsyn_usmarc, "abc", 3);
+        es->taskSpecificParameters->direct_reference = 0;
+    }
     YAZ_CHECK(z_APDU(enc, &apdu, 0, 0));
     pdu = odr_getbuf(enc, &len, 0);
     xfree(*buf);
@@ -93,6 +113,7 @@ static int exchange(association *assoc, const int *apdus, int num)
 static void tst_no_response(void)
 {
     static const int init_only[] = { Z_APDU_initRequest };
+    static const int es_only[] = { Z_APDU_extendedServicesRequest };
     static const int trigger_only[] = { Z_APDU_triggerResourceControlRequest };
     static const int trigger_first[] = {
         Z_APDU_triggerResourceControlRequest,
@@ -125,6 +146,9 @@ static void tst_no_response(void)
 
     YAZ_CHECK_EQ(exchange(assoc, init_only, 1), 1);
     YAZ_CHECK_EQ(idle_requests(assoc), 1);
+
+    YAZ_CHECK_EQ(exchange(assoc, es_only, 1), 1);
+    YAZ_CHECK_EQ(es_requests, 1);
 
     /* triggerResourceControl has no response. The request behind it is
        still handled, and it does not follow the response ahead of it. */
