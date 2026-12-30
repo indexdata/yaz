@@ -7602,9 +7602,10 @@ int cql_transform_rpn2cql_wrbuf(cql_transform_t ct,
     <function>yaz_log_init</function>. If the log is directed to a file, the
     file size is checked at every write, and if it exceeds the limit given in
     <function>yaz_log_init_max_size</function>, the log is rotated. The
-    rotation keeps one old version (with a <literal>.1</literal> appended to
-    the name). The size defaults to 1GB. Setting it to zero will disable the
-    rotation feature.
+    rotation keeps up to ten old versions, with <literal>.0</literal>
+    (newest) to <literal>.9</literal> (oldest) appended to the name. The size
+    is given in bytes. It defaults to zero, which means that the log is not
+    rotated.
    </para>
    <screen>
     A typical yaz-log looks like this

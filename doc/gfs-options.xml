@@ -219,7 +219,7 @@
   <term><literal>-r </literal><replaceable>size</replaceable></term>
   <listitem><para>
    Maximum size of log file before rotation occurs, in kilobytes.
-   Default size is 1048576 k (=1 GB).
+   By default, the log file is not rotated based on its size.
   </para></listitem>
  </varlistentry>
  <varlistentry>
