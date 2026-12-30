@@ -970,8 +970,9 @@ static void listener(IOCHAN h, int event)
         if (!(new_chan = iochan_create(cs_fileno(new_line), ir_session,
                                        EVENT_INPUT, parent_chan->chan_id)))
         {
+            /* drop this connection only; the listener must survive */
             yaz_log(YLOG_FATAL, "Failed to create iochan");
-            iochan_destroy(h);
+            cs_close(new_line);
             return;
         }
 
@@ -980,7 +981,8 @@ static void listener(IOCHAN h, int event)
                                          control_block.apdufile)))
         {
             yaz_log(YLOG_FATAL, "Failed to create new assoc.");
-            iochan_destroy(h);
+            xfree(new_chan);
+            cs_close(new_line);
             return;
         }
         newas->cs_get_mask = EVENT_INPUT;
@@ -1262,12 +1264,15 @@ static void *new_session(void *vp)
                                    parent_chan->chan_id)))
     {
         yaz_log(YLOG_FATAL, "Failed to create iochan");
+        cs_close(new_line);
         return 0;
     }
     if (!(newas = create_association(new_chan, new_line,
                                      control_block.apdufile)))
     {
         yaz_log(YLOG_FATAL, "Failed to create new assoc.");
+        xfree(new_chan);
+        cs_close(new_line);
         return 0;
     }
     newas->cs_accept_mask = cs_accept_mask;
@@ -1325,6 +1330,9 @@ static void inetd_connection(int what)
             else
             {
                 yaz_log(YLOG_FATAL, "Failed to create association structure");
+                xfree(chan);
+                cs_close(line);
+                return;
             }
             chan->next = pListener;
             pListener = chan;
@@ -1332,6 +1340,7 @@ static void inetd_connection(int what)
         else
         {
             yaz_log(YLOG_FATAL, "Failed to create iochan");
+            cs_close(line);
         }
     }
     else
