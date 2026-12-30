@@ -228,6 +228,10 @@ association *create_association(IOCHAN channel, COMSTACK link,
             if (!(f = fopen(filename, "w")))
             {
                 yaz_log(YLOG_WARN|YLOG_ERRNO, "%s", filename);
+                odr_destroy(anew->print);
+                odr_destroy(anew->encode);
+                odr_destroy(anew->decode);
+                xfree(anew);
                 return 0;
             }
             setvbuf(f, 0, _IONBF, 0);
