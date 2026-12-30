@@ -814,6 +814,14 @@ int main (int argc, char **argv)
     tst_invalid_encoding("POST / HTTP/1.1\r\n"
                          "Transfer-Encoding: chunked\r\n"
                          "\r\n"
+                         "3;\nhej\r\n0\r\n\r\n");
+    tst_invalid_encoding("POST / HTTP/1.1\r\n"
+                         "Transfer-Encoding: chunked\r\n"
+                         "\r\n"
+                         "3\nhej\n0\n\n");
+    tst_invalid_encoding("POST / HTTP/1.1\r\n"
+                         "Transfer-Encoding: chunked\r\n"
+                         "\r\n"
                          "0\r\n");
     tst_invalid_encoding("POST / HTTP/1.1\r\n"
                          "Transfer-Encoding: chunked\r\n"

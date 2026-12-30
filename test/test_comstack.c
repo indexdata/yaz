@@ -264,7 +264,8 @@ static void tst_http_request(void)
 
 
     {
-        /* one header, one chunk LF only */
+        /* one header, one chunk LF only: fine for the header lines, but
+           the lines of a chunked body end in CRLF */
         const char *http_buf =
             /*12345678901234567890123456789 */
             "GET / HTTP/1.1\n"
@@ -274,8 +275,61 @@ static void tst_http_request(void)
             "123\n"
             "0\n\n";
 
-        YAZ_CHECK_EQ(cs_complete_auto(http_buf, 51), 0);
-        YAZ_CHECK_EQ(cs_complete_auto(http_buf, 52), 52);
+        YAZ_CHECK_EQ(cs_complete_auto(http_buf, 44), 0);
+        YAZ_CHECK_EQ(cs_complete_auto(http_buf, 45), -1);
+        YAZ_CHECK_EQ(cs_complete_auto(http_buf, 52), -1);
+    }
+
+    {
+        /* one header with LF only, one chunk */
+        const char *http_buf =
+            /*12345678901234567890123456789 */
+            "GET / HTTP/1.1\n"
+            "Transfer-Encoding: chunked\n"
+            "\n"
+            "3\r\n"
+            "123\r\n"
+            "0\r\n\r\n";
+
+        YAZ_CHECK_EQ(cs_complete_auto(http_buf, 55), 0);
+        YAZ_CHECK_EQ(cs_complete_auto(http_buf, 56), 56);
+    }
+
+    {
+        /* bare LF or CR in a chunked body. Whoever ends lines at CRLF only
+           would see another message than one who ends them at LF too */
+        static const char *const bodies[] = {
+            "3;\n123\r\n0\r\n\r\n",            /* in chunk extension */
+            "3;a=b\nc\r\n123\r\n0\r\n\r\n",
+            "3;a\rb\r\n123\r\n0\r\n\r\n",
+            "3\n123\r\n0\r\n\r\n",              /* after chunk size */
+            "3\r\n123\n0\r\n\r\n",             /* after chunk data */
+            "3\r\n123\r\n0\n\r\n",             /* after last chunk */
+            "3\r\n123\r\n0\r\n\n",             /* end of trailer section */
+            "3\r\n123\r\n0\r\nA: b\n\r\n",     /* in trailer field */
+            "3\r\n123\r\n0\r\nA: b\n\n",
+            "3\r\n123\r\n0\r\nA: b\rc\r\n\r\n",
+            0
+        };
+        const char *head =
+            "POST / HTTP/1.1\r\n"
+            "Transfer-Encoding: chunked\r\n"
+            "\r\n";
+        char http_buf[128];
+
+        for (i = 0; bodies[i]; i++)
+        {
+            strcpy(http_buf, head);
+            strcat(http_buf, bodies[i]);
+            YAZ_CHECK_EQ(cs_complete_auto(http_buf, (int) strlen(http_buf)),
+                         -1);
+        }
+        /* CRLF in those places, and a CR that may still become one */
+        strcpy(http_buf, head);
+        strcat(http_buf, "3;a=b\r\n123\r\n0\r\nA: b\r\n\r\n");
+        for (i = (int) strlen(head); i < (int) strlen(http_buf); i++)
+            YAZ_CHECK_EQ(cs_complete_auto(http_buf, i), 0);
+        YAZ_CHECK_EQ(cs_complete_auto(http_buf, i), i);
     }
 
     {
@@ -288,12 +342,12 @@ static void tst_http_request(void)
             "3\r\n"
             "123\r\n"
             "2\r\n"
-            "12\n"
+            "12\r\n"
             "0\r\n\r\n"
             "GET / HTTP/1.0\r\n";
 
-        YAZ_CHECK_EQ(cs_complete_auto(http_buf, 64), 0);
-        YAZ_CHECK_EQ(cs_complete_auto(http_buf, 65), 65);
+        YAZ_CHECK_EQ(cs_complete_auto(http_buf, 65), 0);
+        YAZ_CHECK_EQ(cs_complete_auto(http_buf, 66), 66);
     }
 
     {
