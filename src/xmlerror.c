@@ -38,6 +38,11 @@ static void xml_error_handler(void *ctx, const char *fmt, ...)
     size_t l = strlen(buf);
     if (l > 0 && buf[l-1] == '\n')
         buf[l-1] = '\0';
+    /* the message may quote the document, which must not start a new line
+       in the log */
+    for (char *cp = buf; *cp; cp++)
+        if ((unsigned char) *cp < ' ' || *cp == 127)
+            *cp = ' ';
     yaz_log(xml_error_log_level, "%s: %s", prefix, buf);
 
     va_end (ap);
