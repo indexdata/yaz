@@ -1,3 +1,29 @@
+--- 5.39.2 2026/12/30
+
+- ZOOM: fix crash when a server sends an unexpected Init, Scan or
+  Extended Services response. The fix in 5.39.0 was incomplete.
+  Contributed by Inanna Malick.
+- Fix crash in GFS, ZOOM and yaz-client for an EXTERNAL without OID.
+  oid_oidcmp, oid_oidlen and oid_oid_to_dotstring now accept NULL.
+- Fix buffer overflows in the danMARC encoder, in Solr requests with
+  several facets, and in cs_get after a message exceeds the receive
+  limit.
+- ZOOM: sorting a result set that was never searched gives Bib-1
+  diagnostic 30 instead of a crash.
+- Fix MARC XML and JSON and OPAC XML output in ISO-8859-1, MARC-8 and
+  danMARC. Quoting was wrong and characters were misplaced or lost.
+  Output in these character sets changes; UTF-8 output does not.
+- GFS: process pipelined requests one at a time, so that a client that
+  does not read the responses can not make the server use up memory.
+  Such a client is now disconnected by the idle timeout.
+- HTTP: require CRLF line endings in chunked bodies, to prevent request
+  smuggling. Requests and responses with LF only are rejected.
+- GFS: HTTP clients can no longer extend the idle timeout or turn it
+  off with a Keep-Alive header.
+- GFS: do not send a body in responses to HTTP HEAD requests.
+- GFS: do not log the value of x-password in SRU requests; replace
+  control characters in logged XML errors.
+
 --- 5.39.1 2026/12/28
 
 - Fix a one-byte buffer overflow when decoding strings with character
