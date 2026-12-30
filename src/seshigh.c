@@ -1819,7 +1819,8 @@ static void srw_bend_scan(association *assoc,
                      (srw_req->maximumTerms ?
                       *srw_req->maximumTerms : 1));
         /* there is no step size in SRU/W ??? */
-        wrbuf_printf(wr, "%s: %s ", srw_req->queryType, srw_req->scanClause);
+        wrbuf_printf(wr, "%s: %s ", srw_req->queryType,
+                     srw_req->scanClause ? srw_req->scanClause : "-");
         log_request_line(wr);
         wrbuf_destroy(wr);
     }
