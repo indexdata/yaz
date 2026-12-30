@@ -12,7 +12,9 @@
 #include <yaz/test.h>
 #include <yaz/srw.h>
 #include <yaz/diagbib1.h>
+#include <yaz/log.h>
 #include <yaz/pquery.h>
+#include <yaz/snprintf.h>
 #include <yaz/xmalloc.h>
 #include "../src/session.h"
 #if YAZ_HAVE_XML2
@@ -21,6 +23,8 @@
 
 static int calls, requested, bad_result;
 static char *pqf_clause = "@attr 1=4 term";
+static char *cql_clause = "term";
+static char scan_log[256];
 static char *input;
 static int input_len;
 
@@ -155,7 +159,7 @@ static void check(int mode, const char *maximum, int expected,
     else
     {
         Z_SRW_PDU *sr = yaz_srw_get_pdu(enc, Z_SRW_scan_request, "1.2");
-        sr->u.scan_request->scanClause = mode == 4 ? pqf_clause : "term";
+        sr->u.scan_request->scanClause = mode == 4 ? pqf_clause : cql_clause;
         if (mode == 4)
             sr->u.scan_request->queryType = "pqf";
         if (maximum)
@@ -226,6 +230,29 @@ static void check(int mode, const char *maximum, int expected,
     odr_destroy(enc);
 }
 
+#if YAZ_HAVE_XML2
+/* keeps the request log line for SRU scan */
+static void log_hook(int level, const char *msg, void *info)
+{
+    if (!strncmp(msg, "SRWScan ", 8))
+        yaz_snprintf(scan_log, sizeof(scan_log), "%s", msg);
+}
+
+/* A missing scan clause must not be passed as a string to the log. */
+static void check_log(char *clause, int diagnostic, const char *expected)
+{
+    char *saved = cql_clause;
+
+    cql_clause = clause;
+    *scan_log = '\0';
+    check(0, "1", diagnostic ? -1 : 1, diagnostic, 0);
+    cql_clause = saved;
+    YAZ_CHECK(!strcmp(scan_log, expected));
+    if (strcmp(scan_log, expected))
+        yaz_log(YLOG_WARN, "got '%s' expected '%s'", scan_log, expected);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     int mode, bad;
@@ -233,6 +260,11 @@ int main(int argc, char **argv)
     char *config[] = { "test_scan_limits", "-M", "2", 0 };
     YAZ_CHECK_INIT(argc, argv);
     YAZ_CHECK_LOG();
+#if YAZ_HAVE_XML2
+    /* before first association is created */
+    yaz_log_init_level(yaz_log_mask_str("request"));
+    yaz_log_set_handler(log_hook, 0);
+#endif
     statserv_getcontrol()->bend_init = init;
     YAZ_CHECK_EQ(statserv_max_scan_terms(), 1000);
     sprintf(int_max, "%d", INT_MAX);
@@ -264,6 +296,10 @@ int main(int argc, char **argv)
     pqf_clause = "@attr p=q term";
     check(4, "1", -1, 10, 0);
     pqf_clause = "@attr 1=4 term";
+
+    check_log("term", 0, "SRWScan Default OK 1 - 1+1 cql: term ");
+    check_log(0, 7, "SRWScan Default ERROR info:srw/diagnostic/1/7 - "
+              "1+1 cql: - ");
 #endif
     YAZ_CHECK_EQ(statserv_getcontrol()->options_func(3, config), 0);
     YAZ_CHECK_EQ(statserv_max_scan_terms(), 2);
