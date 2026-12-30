@@ -18,6 +18,7 @@
 #include <assert.h>
 #include <stdio.h>
 
+#include <yaz/atoi.h>
 #include <yaz/xmalloc.h>
 
 struct json_subst_info {
@@ -174,17 +175,6 @@ struct json_node *json_clone_node(const struct json_node *n)
 static struct json_node *json_parse_object(json_parser_t p);
 static struct json_node *json_parse_array(json_parser_t p);
 
-static int hex_digit(char c)
-{
-    if (c >= '0' && c <= '9')
-        return c - '0';
-    if (c >= 'a' && c <= 'f')
-        return c - 'a' + 10;
-    if (c >= 'A' && c <= 'F')
-        return c - 'A' + 10;
-    return -1;
-}
-
 static size_t json_one_char(const char **p, char *out)
 {
     if (**p == '\\' && p[0][1])
@@ -210,18 +200,13 @@ static size_t json_one_char(const char **p, char *out)
             *out = '\t'; break;
         case 'u':
             {
-                unsigned long code = 0;
+                unsigned long code;
                 char *outp = out;
                 int error;
                 size_t outbytesleft = 6;
                 /* not sscanf: it may scan the rest of the input each time */
-                for (int i = 1; i <= 4; i++)
-                {
-                    int digit = hex_digit(p[0][i]);
-                    if (digit < 0)
-                        return 0;
-                    code = code * 16 + digit;
-                }
+                if (yaz_atoul(16, *p + 1, 4, &code) != 4)
+                    return 0;
                 if (!yaz_write_UTF8_char(code, &outp, &outbytesleft, &error))
                 {
                     *p += 5;

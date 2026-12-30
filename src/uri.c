@@ -11,21 +11,11 @@
 #endif
 
 #include <stdlib.h>
+#include <yaz/atoi.h>
 #include <yaz/srw.h>
 #include <yaz/matchstr.h>
 #include <yaz/yaz-iconv.h>
 #include <yaz/snprintf.h>
-
-static int hex_digit (int ch)
-{
-    if (ch >= '0' && ch <= '9')
-        return ch - '0';
-    else if (ch >= 'a' && ch <= 'f')
-        return ch - 'a'+10;
-    else if (ch >= 'A' && ch <= 'F')
-        return ch - 'A'+10;
-    return -1;
-}
 
 static void encode_uri_char(char *dst, char ch)
 {
@@ -63,11 +53,10 @@ static unsigned char decode_uri_char(const char *path, size_t *len)
     }
     else if (*path == '%' && *len >= 3)
     {
-        int d1 = hex_digit(path[1]);
-        int d2 = hex_digit(path[2]);
-        if (d1 >= 0 && d2 >= 0)
+        int val;
+        if (yaz_atoi(16, path + 1, 2, &val) == 2)
         {
-            ch = d1 * 16 + d2;
+            ch = val;
             *len = 3;
         }
         else
