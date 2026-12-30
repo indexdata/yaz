@@ -10860,6 +10860,9 @@ openssl x509 -in server.pem -noout -subject -issuer -dates \
     Stefan Lohrum
    </para></listitem>
    <listitem><para>
+    Inanna Malick
+   </para></listitem>
+   <listitem><para>
     Ronald van der Meer
    </para></listitem>
    <listitem><para>
