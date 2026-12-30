@@ -530,6 +530,49 @@ static void tst_prefix_uri_len(void)
     YAZ_CHECK(tst_prefix_uri("", CQL_MAX_URI_LEN + 1, "") == 0);
 }
 
+/* Names that a prefix resolves are not copied for each clause. */
+static void tst_prefix_name_len(void)
+{
+    CQL_parser cp = cql_parser_create();
+    WRBUF w = wrbuf_alloc();
+    WRBUF name = wrbuf_alloc();
+    NMEM nmem = nmem_create();
+    int i;
+
+    for (i = 0; i < 10000; i++)
+        wrbuf_putc(name, 'd');
+    /* index, relation and relation modifier */
+    wrbuf_puts(w, "p.");
+    wrbuf_puts(w, wrbuf_cstr(name));
+    wrbuf_puts(w, " p.");
+    wrbuf_puts(w, wrbuf_cstr(name));
+    wrbuf_puts(w, "/p.");
+    wrbuf_puts(w, wrbuf_cstr(name));
+    wrbuf_puts(w, " ");
+    tst_balanced_terms(w, 200);
+    YAZ_CHECK_EQ(cql_parser_string(cp, wrbuf_cstr(w)), 0);
+
+    struct cql_node *cn = cql_parser_result(cp);
+    YAZ_CHECK(cn);
+    if (cn)
+    {
+        cql_apply_prefix(nmem, cn, "p", "u");
+        YAZ_CHECK(nmem_total(nmem) < 10000);
+        while (cn->which == CQL_NODE_BOOL)
+            cn = cn->u.boolean.right;
+        YAZ_CHECK(!strcmp(cn->u.st.index, wrbuf_cstr(name)));
+        YAZ_CHECK(!strcmp(cn->u.st.index_uri, "u"));
+        YAZ_CHECK(!strcmp(cn->u.st.relation, wrbuf_cstr(name)));
+        YAZ_CHECK(!strcmp(cn->u.st.relation_uri, "u"));
+        YAZ_CHECK(cn->u.st.modifiers &&
+                  !strcmp(cn->u.st.modifiers->u.st.index, wrbuf_cstr(name)));
+    }
+    nmem_destroy(nmem);
+    wrbuf_destroy(name);
+    wrbuf_destroy(w);
+    cql_parser_destroy(cp);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -543,6 +586,7 @@ int main(int argc, char **argv)
     tst_xcql_buf();
     tst_index_bytes();
     tst_prefix_uri_len();
+    tst_prefix_name_len();
     YAZ_CHECK_TERM;
 }
 /*
