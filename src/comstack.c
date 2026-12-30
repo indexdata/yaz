@@ -285,6 +285,9 @@ int cs_look (COMSTACK cs)
     return cs->event;
 }
 
+/* Lines of a chunked body end in CRLF only (RFC 9112, Section 7.1). Taking
+   a bare LF for a line ending as well would make us frame the message
+   differently from an intermediary that does not. */
 static int skip_crlf(const char *buf, int len, int *i)
 {
     if (*i < len)
@@ -294,13 +297,15 @@ static int skip_crlf(const char *buf, int len, int *i)
             (*i) += 2;
             return 1;
         }
-        else if (buf[*i] == '\n')
-        {
-            (*i)++;
-            return 1;
-        }
     }
     return 0;
+}
+
+/* A CR or LF that is not part of a line ending. A CR that is the last
+   octet of the buffer is not decided yet. */
+static int bare_cr_or_lf(const char *buf, int len, int i)
+{
+    return buf[i] == '\n' || (buf[i] == '\r' && i < len - 1);
 }
 
 static int http_token_char(char c)
@@ -337,7 +342,7 @@ int yaz_http_parse_chunks(const char *buf, int len, char *content_buf,
         while (i < len && i - line < 8192
                && (buf[i] == ' ' || buf[i] == '\t'))
             i++;
-        if (i < len && buf[i] != ';' && buf[i] != '\n'
+        if (i < len && buf[i] != ';'
             && !(buf[i] == '\r' && (i == len - 1 || buf[i + 1] == '\n')))
             return -1;
         /* skip chunk extension and consume the line ending */
@@ -349,6 +354,8 @@ int yaz_http_parse_chunks(const char *buf, int len, char *content_buf,
                 return 0;
             if (skip_crlf(buf, len, &i))
                 break;
+            if (bare_cr_or_lf(buf, len, i))
+                return -1;
             i++;
         }
 
@@ -416,6 +423,8 @@ int yaz_http_parse_chunks(const char *buf, int len, char *content_buf,
                 return incomplete;
             if (skip_crlf(buf, len, &i))
                 break;
+            if (bare_cr_or_lf(buf, len, i))
+                return -1;
             i++;
         }
     }
