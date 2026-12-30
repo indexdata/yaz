@@ -13,6 +13,7 @@
 
 static const int *input;
 static int input_num, input_pos;
+static int responses;
 
 static int delete_sets(void *handle, bend_delete_rr *rr)
 {
@@ -49,6 +50,13 @@ static int more(COMSTACK cs)
     return input_pos < input_num;
 }
 
+static int put(COMSTACK cs, char *buf, int size)
+{
+    YAZ_CHECK(size > 0);
+    responses++;
+    return 0;
+}
+
 static const char *addrstr(COMSTACK cs)
 {
     return "127.0.0.1";
@@ -67,22 +75,18 @@ static int idle_requests(association *assoc)
 /* Pass the APDUs in one input event. Returns the number of responses. */
 static int exchange(association *assoc, const int *apdus, int num)
 {
-    request *req;
-    int responses = 0;
+    responses = 0;
     input = apdus;
     input_num = num;
     input_pos = 0;
     ir_session(assoc->client_chan, EVENT_INPUT);
     YAZ_CHECK_EQ(input_pos, num);
-    YAZ_CHECK(!request_head(&assoc->incoming));
-    while ((req = request_deq(&assoc->outgoing)))
+    while (request_head(&assoc->outgoing))
     {
-        YAZ_CHECK(req->len_response > 0);
-        request_release(req);
-        responses++;
+        YAZ_CHECK_EQ(assoc->outgoing.num, 1);
+        ir_session(assoc->client_chan, EVENT_OUTPUT);
     }
-    assoc->cs_put_mask = 0;
-    iochan_clearflag(assoc->client_chan, EVENT_OUTPUT);
+    YAZ_CHECK(!request_head(&assoc->incoming));
     return responses;
 }
 
@@ -113,6 +117,7 @@ static void tst_no_response(void)
     cs.protocol = PROTO_Z3950;
     cs.f_get = get;
     cs.f_more = more;
+    cs.f_put = put;
     cs.f_addrstr = addrstr;
     assoc = create_association(chan, &cs, 0);
     assoc->cs_get_mask = EVENT_INPUT;

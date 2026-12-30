@@ -19,6 +19,9 @@ static const char *auth_user;
 static char connection[20];
 static const char *peer_address;
 
+static int pipelined; /* requests that follow in the same read */
+static int put_blocked; /* the client does not read its responses */
+
 static char dirs[2][FILENAME_MAX+1];
 
 static void check_dir(int n)
@@ -189,7 +192,16 @@ static int get(COMSTACK cs, char **buf, int *size)
 
 static int more(COMSTACK cs)
 {
-    return 0;
+    if (!pipelined)
+        return 0;
+    pipelined--;
+    return 1;
+}
+
+static int put(COMSTACK cs, char *buf, int size)
+{
+    cs->io_pending = put_blocked ? CS_WANT_WRITE : 0;
+    return put_blocked;
 }
 
 static const char *addrstr(COMSTACK cs)
@@ -333,8 +345,9 @@ static void tst_switch(int nonnull)
 }
 
 /* bend_assoc_is_alive is called while a request is being processed. Input
-   that arrives meanwhile must wait until that request is done. */
-static void tst_alive(void)
+   that arrives meanwhile must wait until that request is done and, if
+   unsent is set, until its response is sent. */
+static void tst_alive(int unsent)
 {
     struct comstack cs;
 #ifdef _WIN32
@@ -379,10 +392,30 @@ static void tst_alive(void)
     cs.f_get = get;
     cs.f_more = more;
     cs.f_addrstr = addrstr;
+    cs.f_put = put;
     assoc = create_association(chan, &cs, 0);
     iochan_setdata(chan, assoc);
 
-    send_search(assoc, "a.example", 200);
+    if (unsent)
+    {
+        cs.user = "GET /db?version=1.2&operation=searchRetrieve&"
+            "query=cql.allRecords%3D1 HTTP/1.1\r\nHost: a.example\r\n\r\n";
+        assoc->cs_get_mask = EVENT_INPUT;
+        put_blocked = 1;
+        ir_session(chan, EVENT_INPUT);
+        YAZ_CHECK_EQ(searches[0], 1);
+        YAZ_CHECK_EQ(chan->force_event, EVENT_INPUT);
+        chan->force_event = 0;
+        ir_session(chan, EVENT_INPUT); /* too early */
+        ir_session(chan, EVENT_OUTPUT);
+        YAZ_CHECK_EQ(searches[0], 1);
+        YAZ_CHECK_EQ(assoc->outgoing.num, 1);
+        YAZ_CHECK_EQ(iochan_getflags(chan), EVENT_OUTPUT);
+        put_blocked = 0;
+        ir_session(chan, EVENT_OUTPUT);
+    }
+    else
+        send_search(assoc, "a.example", 200);
     YAZ_CHECK_EQ(searches[0], 1);
 
     /* the request read during the search is left for the event loop */
@@ -405,6 +438,77 @@ static void tst_alive(void)
     close(fds[0]);
     close(fds[1]);
 #endif
+    gfs_server_list = 0;
+    control_block.xml_config[0] = 0;
+    statserv_setcontrol(&control_block);
+}
+
+/* A request waits until the response to the one before it is sent. */
+static void tst_pipeline(void)
+{
+    struct comstack cs;
+    IOCHAN chan = iochan_create(-1, ir_session, EVENT_INPUT, 0);
+    association *assoc;
+
+    memset(servers, 0, sizeof(servers));
+    memset(searches, 0, sizeof(searches));
+    use_handle = 0;
+    servers[0].cb = control_block;
+    servers[0].cb.bend_init = init;
+    gfs_server_list = servers;
+    strcpy(control_block.xml_config, "in-memory");
+    memset(&cs, 0, sizeof(cs));
+    cs.protocol = PROTO_HTTP;
+    cs.f_get = get;
+    cs.f_more = more;
+    cs.f_put = put;
+    cs.f_addrstr = addrstr;
+    cs.user = "GET /db?version=1.2&operation=searchRetrieve&"
+        "query=cql.allRecords%3D1 HTTP/1.1\r\nHost: a.example\r\n\r\n";
+    assoc = create_association(chan, &cs, 0);
+    iochan_setdata(chan, assoc);
+    assoc->cs_get_mask = EVENT_INPUT;
+
+    pipelined = 2; /* three requests in one read */
+    put_blocked = 1;
+    ir_session(chan, EVENT_INPUT);
+    ir_session(chan, EVENT_OUTPUT);
+    /* one response is held and nothing is read before it is sent */
+    YAZ_CHECK_EQ(searches[0], 1);
+    YAZ_CHECK_EQ(assoc->outgoing.num, 1);
+    YAZ_CHECK_EQ(assoc->incoming.num, 2);
+    YAZ_CHECK_EQ(iochan_getflags(chan), EVENT_OUTPUT);
+
+    put_blocked = 0;
+    ir_session(chan, EVENT_OUTPUT);
+    YAZ_CHECK_EQ(searches[0], 2);
+    YAZ_CHECK_EQ(assoc->outgoing.num, 1);
+    YAZ_CHECK_EQ(iochan_getflags(chan), EVENT_OUTPUT);
+    ir_session(chan, EVENT_OUTPUT);
+    YAZ_CHECK_EQ(searches[0], 3);
+    ir_session(chan, EVENT_OUTPUT);
+    YAZ_CHECK_EQ(searches[0], 3);
+    YAZ_CHECK(request_head(&assoc->outgoing) == 0);
+    YAZ_CHECK(request_head(&assoc->incoming) == 0);
+    YAZ_CHECK_EQ(iochan_getflags(chan), EVENT_INPUT);
+    YAZ_CHECK_EQ(chan->force_event, 0);
+
+    /* a closing session does not poll for input that it will not read */
+    cs.user = "GET /db?version=1.2&operation=searchRetrieve&"
+        "query=cql.allRecords%3D1 HTTP/1.1\r\nHost: a.example\r\n"
+        "Connection: close\r\n\r\n";
+    put_blocked = 1;
+    ir_session(chan, EVENT_INPUT);
+    ir_session(chan, EVENT_OUTPUT);
+    YAZ_CHECK_EQ(searches[0], 4);
+    YAZ_CHECK_EQ(assoc->state, ASSOC_DEAD);
+    YAZ_CHECK_EQ(iochan_getflags(chan), EVENT_OUTPUT);
+    put_blocked = 0;
+    ir_session(chan, EVENT_OUTPUT);
+    YAZ_CHECK_EQ(chan->force_event, EVENT_TIMEOUT);
+
+    destroy_association(assoc);
+    xfree(chan);
     gfs_server_list = 0;
     control_block.xml_config[0] = 0;
     statserv_setcontrol(&control_block);
@@ -562,7 +666,9 @@ int main(int argc, char **argv)
     statserv_setcontrol(&control_block);
     tst_switch(0);
     tst_switch(1);
-    tst_alive();
+    tst_alive(0);
+    tst_alive(1);
+    tst_pipeline();
     tst_auth("");
     tst_auth("&x-username=alice&x-password=wrong");
     tst_docpath();

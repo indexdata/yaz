@@ -206,6 +206,7 @@ association *create_association(IOCHAN channel, COMSTACK link,
     anew->cs_get_mask = 0;
     anew->cs_put_mask = 0;
     anew->cs_accept_mask = 0;
+    anew->input_waiting = 0;
     if (!(anew->decode = odr_createmem(ODR_DECODE)) ||
         !(anew->encode = odr_createmem(ODR_ENCODE)))
         return 0;
@@ -312,6 +313,24 @@ static void do_close(association *a, int reason, const char *message)
     do_close_req(a, reason, message, req);
 }
 
+/*
+ * Process requests that have been read. Stops when there is a response to
+ * send. The remaining requests wait until ir_session has sent it. Otherwise
+ * a client that does not read its responses could make us hold any number
+ * of them. If the association is closing the rest is released right away.
+ */
+static void process_incoming(association *assoc)
+{
+    request *req;
+
+    while ((!request_head(&assoc->outgoing) || assoc->state == ASSOC_DEAD)
+           && (req = request_head(&assoc->incoming))
+           && req->state == REQUEST_IDLE)
+    {
+        request_deq(&assoc->incoming);
+        process_gdu_request(assoc, req);
+    }
+}
 
 int ir_read(IOCHAN h, int event)
 {
@@ -462,7 +481,6 @@ void ir_session(IOCHAN h, int event)
     int res;
     association *assoc = (association *)iochan_getdata(h);
     COMSTACK conn = assoc->client_link;
-    request *req;
 
     assert(h && conn && assoc);
     if (event == EVENT_TIMEOUT)
@@ -511,14 +529,19 @@ void ir_session(IOCHAN h, int event)
     }
     if (event & assoc->cs_get_mask) /* input */
     {
-        if (!ir_read(h, event))
-            return;
-        /* keep going past requests that get no response */
-        while ((req = request_head(&assoc->incoming))
-               && req->state == REQUEST_IDLE)
+        if (request_head(&assoc->outgoing))
+        {   /* read no more until output is sent. The event may come from
+               ir_is_alive and is not repeated by poll: remember it, unless
+               it is cs_put that waits for input */
+            if (event & ~assoc->cs_put_mask & EVENT_INPUT)
+                assoc->input_waiting = 1;
+        }
+        else
         {
-            request_deq(&assoc->incoming);
-            process_gdu_request(assoc, req);
+            assoc->input_waiting = 0;
+            if (!ir_read(h, event))
+                return;
+            process_incoming(assoc);
         }
     }
     if (event & assoc->cs_put_mask)
@@ -550,6 +573,13 @@ void ir_session(IOCHAN h, int event)
                 iochan_setflag(h, assoc->cs_get_mask);
                 if (assoc->state == ASSOC_DEAD)
                     iochan_setevent(assoc->client_chan, EVENT_TIMEOUT);
+                else
+                {   /* proceed with requests that were read already */
+                    process_incoming(assoc);
+                    if (assoc->input_waiting && assoc->state != ASSOC_DEAD
+                        && !request_head(&assoc->outgoing))
+                        iochan_setevent(h, EVENT_INPUT);
+                }
             }
             else
             {
@@ -561,6 +591,7 @@ void ir_session(IOCHAN h, int event)
                 assoc->cs_put_mask |= EVENT_OUTPUT;
             if (conn->io_pending & CS_WANT_READ)
                 assoc->cs_put_mask |= EVENT_INPUT;
+            iochan_clearflag(h, EVENT_OUTPUT|EVENT_INPUT);
             iochan_setflag(h, assoc->cs_put_mask);
         }
     }
@@ -2577,21 +2608,11 @@ static int process_gdu_response(association *assoc, request *req, Z_GDU *res)
     odr_reset(assoc->encode);
     req->state = REQUEST_IDLE;
     request_enq(&assoc->outgoing, req);
-    /* turn the work over to the ir_session handler */
+    /* turn the work over to the ir_session handler. It resumes input and
+       proceeds with the incoming queue when the response is sent */
+    iochan_clearflag(assoc->client_chan, EVENT_INPUT);
     iochan_setflag(assoc->client_chan, EVENT_OUTPUT);
     assoc->cs_put_mask = EVENT_OUTPUT;
-    /* Is there more work to be done? give that to the input handler too */
-    for (;;)
-    {
-        req = request_head(&assoc->incoming);
-        if (req && req->state == REQUEST_IDLE)
-        {
-            request_deq(&assoc->incoming);
-            process_gdu_request(assoc, req);
-        }
-        else
-            break;
-    }
     return 0;
 }
 
