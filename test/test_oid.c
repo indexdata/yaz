@@ -74,6 +74,16 @@ static void tst(void)
     n = oid_name_to_dotstring(CLASS_DIAGSET, "1.2.840.10003.3.1", oid_buf);
     YAZ_CHECK(!n);
 
+    /* optional OIDs that are absent */
+    YAZ_CHECK_EQ(oid_oidcmp(0, 0), 0);
+    YAZ_CHECK(oid_oidcmp(0, yaz_oid_attset_bib_1) < 0);
+    YAZ_CHECK(oid_oidcmp(yaz_oid_attset_bib_1, 0) > 0);
+    YAZ_CHECK_EQ(oid_oidlen(0), 0);
+    YAZ_CHECK(!strcmp(oid_oid_to_dotstring(0, oid_buf), ""));
+    n = yaz_oid_to_string_buf(0, 0, oid_buf);
+    YAZ_CHECK(n && !strcmp(n, ""));
+    YAZ_CHECK(!yaz_oid_is_iso2709(0));
+
     nmem_destroy(nmem);
     odr_destroy(odr);
 }

@@ -10,6 +10,7 @@
 #include <yaz/otherinfo.h>
 #include <yaz/charneg.h>
 #include <yaz/oid_db.h>
+#include <yaz/record_render.h>
 
 static Z_InitRequest *decode_init(ODR odr, const char *buf, int len)
 {
@@ -94,12 +95,37 @@ static void tst_external_without_oid(void)
     odr_destroy(odr);
 }
 
+/* a server may leave out the OID of a record */
+static void tst_record_without_oid(void)
+{
+    ODR odr = odr_createmem(ODR_ENCODE);
+    WRBUF w = wrbuf_alloc();
+    Z_NamePlusRecord npr;
+    const char *res;
+    int len = 0;
+
+    memset(&npr, 0, sizeof(npr));
+    npr.which = Z_NamePlusRecord_databaseRecord;
+    npr.u.databaseRecord =
+        z_ext_record_oid(odr, yaz_oid_recsyn_usmarc, "abc", 3);
+    npr.u.databaseRecord->direct_reference = 0;
+    YAZ_CHECK_EQ(npr.u.databaseRecord->which, Z_External_octet);
+
+    res = yaz_record_render(&npr, 0, w, "render", &len);
+    YAZ_CHECK(res && len == 3 && !memcmp(res, "abc", 3));
+    res = yaz_record_render(&npr, 0, w, "syntax", &len);
+    YAZ_CHECK(res && !strcmp(res, "none"));
+    wrbuf_destroy(w);
+    odr_destroy(odr);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
     YAZ_CHECK_LOG();
     tst_category_without_oid();
     tst_external_without_oid();
+    tst_record_without_oid();
     YAZ_CHECK_TERM;
 }
 /*

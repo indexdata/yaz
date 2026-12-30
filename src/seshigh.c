@@ -3975,7 +3975,7 @@ static Z_APDU *process_ESRequest(association *assoc, request *reqb)
     esrequest.taskPackageExt = 0;
     esrequest.referenceId = req->referenceId;
 
-    if (ext)
+    if (ext && ext->direct_reference)
     {
         oid_class oclass;
         ext_name = yaz_oid_to_string_buf(ext->direct_reference, &oclass,
