@@ -84,6 +84,15 @@ static void tst1(void)
 
     YAZ_CHECK(expect(p, "\"\\u61\"", "error:invalid character"));
 
+    YAZ_CHECK(expect(p, "\"\\u004a\\u004B1\"", "\"JK1\""));
+
+    /* exactly four hex digits; no sign, prefix or blanks */
+    YAZ_CHECK(expect(p, "\"\\u+061\"", "error:invalid character"));
+    YAZ_CHECK(expect(p, "\"\\u0x61\"", "error:invalid character"));
+    YAZ_CHECK(expect(p, "\"\\u 0061\"", "error:invalid character"));
+    YAZ_CHECK(expect(p, "\"\\u006g\"", "error:invalid character"));
+    YAZ_CHECK(expect(p, "\"\\u006", "error:invalid character"));
+
     YAZ_CHECK(expect(p, "[ 1234 ]", "[1234]"));
 
     YAZ_CHECK(expect(p, "[ -12e2 ]", "[-1200]"));

@@ -174,6 +174,17 @@ struct json_node *json_clone_node(const struct json_node *n)
 static struct json_node *json_parse_object(json_parser_t p);
 static struct json_node *json_parse_array(json_parser_t p);
 
+static int hex_digit(char c)
+{
+    if (c >= '0' && c <= '9')
+        return c - '0';
+    if (c >= 'a' && c <= 'f')
+        return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F')
+        return c - 'A' + 10;
+    return -1;
+}
+
 static size_t json_one_char(const char **p, char *out)
 {
     if (**p == '\\' && p[0][1])
@@ -198,22 +209,26 @@ static size_t json_one_char(const char **p, char *out)
         case 't':
             *out = '\t'; break;
         case 'u':
-            if (p[0][1] > 0 && p[0][2] > 0 && p[0][3] > 0 && p[0][4] > 0)
             {
-                unsigned code;
+                unsigned long code = 0;
                 char *outp = out;
                 int error;
                 size_t outbytesleft = 6;
-                int no_read = 0;
-                sscanf(*p + 1, "%4x%n", &code, &no_read);
-                if (no_read != 4)
-                    return 0;
+                /* not sscanf: it may scan the rest of the input each time */
+                for (int i = 1; i <= 4; i++)
+                {
+                    int digit = hex_digit(p[0][i]);
+                    if (digit < 0)
+                        return 0;
+                    code = code * 16 + digit;
+                }
                 if (!yaz_write_UTF8_char(code, &outp, &outbytesleft, &error))
                 {
                     *p += 5;
                     return outp - out;
                 }
             }
+            return 0;
         default:
             return 0;
         }
