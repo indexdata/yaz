@@ -102,8 +102,8 @@ YAZ_EXPORT void yaz_log_time_format(const char *fmt);
 /** \brief sets limit in bytes for size for log file
     \param mx size in bytes
 
-    Sets the max size for a log file. Zero means no limit.
-    Negative means built-in limit (1GB)
+    Sets the max size for a log file. Zero or negative means no limit,
+    which is the default.
 */
 YAZ_EXPORT void yaz_log_init_max_size(int mx);
 

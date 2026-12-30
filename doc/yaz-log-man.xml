@@ -53,14 +53,16 @@
      <para>
       Specify the file where the log is to be written. If none is specified,
       <filename>stderr</filename> is used. The log is appended to this file.
-      If the file grows overly large, it is silently rotated: It is renamed to
+      By default, there is no limit on the size of the file. A program can
+      set a limit. For the YAZ frontend server (yaz-ztest), it is given with
+      option <literal>-r</literal>.
+      If the file exceeds the limit, it is silently rotated: It is renamed to
+      <replaceable>logfile</replaceable>.0, and a new file is opened. Older
+      files are renamed to
       <replaceable>logfile</replaceable>.1,
-      <replaceable>logfile</replaceable>.2, .., 9
-      (old such file is deleted), and a
-      new file is opened. The limit defaults to 1GB, but can be set by the
-      program.
-      The rotating limit can be specified with option <literal>-r</literal>
-      for the YAZ frontend server (yaz-ztest).
+      <replaceable>logfile</replaceable>.2, and so on. The oldest is
+      <replaceable>logfile</replaceable>.9, which is deleted by the next
+      rotation.
      </para>
      <para>
       Rotation can also be implicitly enabled by using a filename
