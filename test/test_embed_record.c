@@ -373,6 +373,21 @@ int main(int argc, char **argv)
 "  </datafield>\n"
 "</record></my>\n"));
 
+    /* Each selected text node is decoded on its own, not together with
+       the text nodes that follow it. */
+    YAZ_CHECK(test_render(
+                  "xml; base64=/my/text()", 0,
+                  "<my>QUFB<b/>QkJC<b/>Q0ND</my>",
+                  "<?xml version=\"1.0\"?>\n"
+                  "<my>AAA<b/>BBB<b/>CCC</my>\n"));
+
+    /* Text that is not base64 does not affect the text before it. */
+    YAZ_CHECK(test_render(
+                  "xml; base64=/my/text()", 0,
+                  "<my>QUFB<b/>!!!!</my>",
+                  "<?xml version=\"1.0\"?>\n"
+                  "<my>AAA<b/>!!!!</my>\n"));
+
     /* embedded XML record with a reference to an entity of its DTD */
     YAZ_CHECK(test_render(
                   "xml; base64=/my/text()", 0,

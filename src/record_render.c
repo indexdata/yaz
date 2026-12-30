@@ -20,7 +20,6 @@
 #include <yaz/yaz-iconv.h>
 #include <yaz/proto.h>
 #include <yaz/oid_db.h>
-#include <yaz/nmem_xml.h>
 #include <yaz/base64.h>
 #include "xml_util.h"
 
@@ -338,8 +337,10 @@ static const char *base64_render(NMEM nmem, WRBUF wrbuf,
                         xmlNode *ptr = nodes->nodeTab[i];
                         if (ptr->type == XML_TEXT_NODE)
                         {
-                            const char *input =
-                                nmem_text_node_cdata(ptr, nmem);
+                            /* this node only; the text nodes that follow
+                               are selected (or not) by the expression */
+                            const char *input = ptr->content ?
+                                (const char *) ptr->content : "";
                             char *output = nmem_malloc(
                                 nmem, strlen(input) + 1);
                             if (yaz_base64decode(input, output) == 0)
