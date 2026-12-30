@@ -1140,6 +1140,17 @@ static void tst_array_to_uri(void)
     }
     xfree(query_string);
 
+    /* names are checked, also the first one */
+    YAZ_CHECK_EQ(yaz_uri_to_array("b=2&foo bar=1", odr, &names, &values), 0);
+    YAZ_CHECK_EQ(yaz_uri_to_array("foo bar=1&b=2", odr, &names, &values), 0);
+    YAZ_CHECK_EQ(yaz_uri_to_array("?foo bar=1", odr, &names, &values), 0);
+    YAZ_CHECK_EQ(yaz_uri_to_array("foo\tbar=1", odr, &names, &values), 0);
+    YAZ_CHECK_EQ(yaz_uri_to_array("foo\177=1", odr, &names, &values), 0);
+    YAZ_CHECK_EQ(yaz_uri_to_array("\303\246=1", odr, &names, &values), 0);
+    /* values are not */
+    YAZ_CHECK_EQ(yaz_uri_to_array("a=b c&d=\303\246", odr, &names, &values),
+                 2);
+
     odr_destroy(odr);
 }
 
@@ -1168,6 +1179,7 @@ static void tst_encode_sru_extra(void)
     YAZ_CHECK_EQ(extra_args_count("&"), 0);
     /* bad name */
     YAZ_CHECK_EQ(extra_args_count("x=1&foo bar=2"), 0);
+    YAZ_CHECK_EQ(extra_args_count("foo bar=1"), 0);
 }
 
 static void tst_surrogate_diagnostics(void)

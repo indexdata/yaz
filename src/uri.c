@@ -109,16 +109,15 @@ void yaz_array_to_uri(char **path, ODR o, char **name, char **value)
 
 int yaz_uri_to_array(const char *path, ODR o, char ***name, char ***val)
 {
-    int no = 2;
+    int no = 1; /* one for the terminating NULL */
     *name = 0;
     if (*path == '?')
         path++;
     if (!*path)
         return 0;
     const char *cp = path;
-    while ((cp = strchr(cp, '&')))
+    while (cp)
     {
-        cp++;
         no++;
         while (*cp && *cp != '=' && *cp != '&')
         {
@@ -127,6 +126,9 @@ int yaz_uri_to_array(const char *path, ODR o, char ***name, char ***val)
                 return 0;
             cp++;
         }
+        cp = strchr(cp, '&');
+        if (cp)
+            cp++;
     }
     *name = (char **) odr_malloc(o, no * sizeof(char*));
     *val = (char **) odr_malloc(o, no * sizeof(char*));
