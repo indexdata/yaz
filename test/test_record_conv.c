@@ -813,6 +813,33 @@ static void tst_convert5(void)
     nmem_destroy(nmem);
 }
 
+static WRBUF log_text;
+
+static void log_handler(int level, const char *msg, void *info)
+{
+    wrbuf_puts(log_text, msg);
+    wrbuf_puts(log_text, "|");
+}
+
+/* An error message may quote the document. It must stay on one line. */
+static void tst_error_log(void)
+{
+    const char *xml = "<a xmlns:x=\"%&#10;FORGED&#13;LINE\"/>";
+    xmlDocPtr doc;
+
+    log_text = wrbuf_alloc();
+    yaz_log_xml_errors(0, YLOG_WARN);
+    yaz_log_set_handler(log_handler, 0);
+    doc = yaz_xml_parse_memory(xml, strlen(xml));
+    yaz_log_set_handler(0, 0);
+    yaz_log_xml_errors(0, 0 /* disable log */);
+    xmlFreeDoc(doc);
+
+    YAZ_CHECK(strstr(wrbuf_cstr(log_text), "FORGED"));
+    YAZ_CHECK(!strpbrk(wrbuf_cstr(log_text), "\r\n"));
+    wrbuf_destroy(log_text);
+}
+
 #endif
 
 int main(int argc, char **argv)
@@ -820,6 +847,7 @@ int main(int argc, char **argv)
     YAZ_CHECK_INIT(argc, argv);
     yaz_log_xml_errors(0, 0 /* disable log */);
 #if YAZ_HAVE_XML2
+    tst_error_log();
     tst_configure();
     tst_convert_r();
 #endif
