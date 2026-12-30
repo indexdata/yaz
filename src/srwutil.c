@@ -1247,8 +1247,9 @@ void yaz_encode_sru_extra(Z_SRW_PDU *sr, ODR odr, const char *extra_args)
         char **name;
         char **val;
         Z_SRW_extra_arg **ea = &sr->extra_args;
-        yaz_uri_to_array(extra_args, odr, &name, &val);
-
+        /* name is not set if extra_args is empty or has a bad name */
+        if (yaz_uri_to_array(extra_args, odr, &name, &val) == 0)
+            return;
         while (*name)
         {
             ea = append_extra_arg(odr, ea, *name, *val);

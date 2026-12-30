@@ -1143,6 +1143,33 @@ static void tst_array_to_uri(void)
     odr_destroy(odr);
 }
 
+static int extra_args_count(const char *extra_args)
+{
+    ODR odr = odr_createmem(ODR_ENCODE);
+    Z_SRW_PDU *sr = yaz_srw_get(odr, Z_SRW_searchRetrieve_request);
+    Z_SRW_extra_arg *ea;
+    int no = 0;
+
+    yaz_encode_sru_extra(sr, odr, extra_args);
+    for (ea = sr->extra_args; ea; ea = ea->next)
+        no++;
+    odr_destroy(odr);
+    return no;
+}
+
+static void tst_encode_sru_extra(void)
+{
+    YAZ_CHECK_EQ(extra_args_count(0), 0);
+    YAZ_CHECK_EQ(extra_args_count("x=1"), 1);
+    YAZ_CHECK_EQ(extra_args_count("x=1&y=2"), 2);
+    /* nothing to add */
+    YAZ_CHECK_EQ(extra_args_count(""), 0);
+    YAZ_CHECK_EQ(extra_args_count("?"), 0);
+    YAZ_CHECK_EQ(extra_args_count("&"), 0);
+    /* bad name */
+    YAZ_CHECK_EQ(extra_args_count("x=1&foo bar=2"), 0);
+}
+
 static void tst_surrogate_diagnostics(void)
 {
     const char *diagnostic = "<diagnostic xmlns=\""
@@ -1238,6 +1265,7 @@ int main(int argc, char **argv)
     tst_sru_echoed_args();
 #endif
     tst_array_to_uri();
+    tst_encode_sru_extra();
     tst_sru_surrogate();
     YAZ_CHECK_TERM;
 }
