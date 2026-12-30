@@ -107,6 +107,7 @@ typedef struct association
     int cs_get_mask;
     int cs_put_mask;
     int cs_accept_mask;
+    int input_waiting;            /* input event came while output is unsent */
 
     struct bend_initrequest *init;
     char *srw_ident;              /* SRU: who init is for; NULL otherwise */

@@ -356,11 +356,21 @@ static void check_pipeline(int mode)
     iochan_setdata(chan, assoc);
     assoc->cs_get_mask = EVENT_INPUT;
     ir_session(chan, EVENT_INPUT);
+    if (mode == 3)
+    {   /* close waits until the init response is sent */
+        YAZ_CHECK_EQ(assoc->state, ASSOC_UP);
+        YAZ_CHECK_EQ(assoc->incoming.num, 2);
+        YAZ_CHECK_EQ(assoc->outgoing.num, 1);
+        ir_session(chan, EVENT_OUTPUT);
+        YAZ_CHECK_EQ(responses_sent, 1);
+        responses_sent = 0;
+    }
 
     YAZ_CHECK_EQ(input.pos, input.num);
     YAZ_CHECK_EQ(searched + presented + fetched + explained, 0);
     YAZ_CHECK_EQ(assoc->state, mode < 4 ? ASSOC_DEAD : ASSOC_UP);
-    YAZ_CHECK(!request_head(&assoc->incoming));
+    /* the request behind init waits until the init response is sent */
+    YAZ_CHECK_EQ(assoc->incoming.num, mode == 4);
     response = request_head(&assoc->outgoing);
     YAZ_CHECK(response != 0);
     if (response)
