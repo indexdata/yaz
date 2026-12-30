@@ -35,7 +35,7 @@ YAZ_EXPORT void yaz_thread_join(yaz_thread_t *tp, void **value_ptr);
 /** \brief detach thread
     \param tp thread_id reference .. Will be 0 upon completion
 */
-void yaz_thread_detach(yaz_thread_t *tp);
+YAZ_EXPORT void yaz_thread_detach(yaz_thread_t *tp);
 
 YAZ_END_CDECL
 

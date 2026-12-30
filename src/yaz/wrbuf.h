@@ -142,9 +142,9 @@ YAZ_EXPORT void wrbuf_printf(WRBUF b, const char *fmt, ...)
     \returns -1 if invalid sequence was encountered (truncation in effect)
     \returns 0 if buffer could be converted and written
 */
-int wrbuf_iconv_write2(WRBUF b, yaz_iconv_t cd, const char *buf,
-                       size_t size,
-                       void (*wfunc)(WRBUF, const char *, size_t));
+YAZ_EXPORT int wrbuf_iconv_write2(WRBUF b, yaz_iconv_t cd, const char *buf,
+                                  size_t size,
+                                  void (*wfunc)(WRBUF, const char *, size_t));
 
 /** \brief General writer of string using iconv and cdata
     \param b WRBUF
@@ -154,8 +154,8 @@ int wrbuf_iconv_write2(WRBUF b, yaz_iconv_t cd, const char *buf,
     \returns -1 if invalid sequence was encountered (truncation in effect)
     \returns 0 if buffer could be converted and written
 */
-int wrbuf_iconv_puts2(WRBUF b, yaz_iconv_t cd, const char *buf,
-                      void (*wfunc)(WRBUF, const char *, size_t));
+YAZ_EXPORT int wrbuf_iconv_puts2(WRBUF b, yaz_iconv_t cd, const char *buf,
+                                 void (*wfunc)(WRBUF, const char *, size_t));
 
 
 /** \brief writer of string using iconv and cdata

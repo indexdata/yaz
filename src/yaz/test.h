@@ -14,9 +14,6 @@
 #include <stdio.h>
 #include <yaz/nmem.h>
 
-/** \brief Get the verbosity level */
-int yaz_test_get_verbosity(void);
-
 /** \brief Test OK */
 #define YAZ_TEST_TYPE_OK 1
 /** \brief Test failed */
@@ -69,6 +66,8 @@ int yaz_test_get_verbosity(void);
 #define YAZ_CHECK_LOG() yaz_check_init_log(argv[0])
 
 YAZ_BEGIN_CDECL
+/** \brief Get the verbosity level */
+YAZ_EXPORT int yaz_test_get_verbosity(void);
 
 /** \brief used by macro. Should not be called directly */
 YAZ_EXPORT void yaz_check_init1(int *argc, char ***argv);
