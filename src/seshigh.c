@@ -1268,6 +1268,9 @@ static void srw_bend_search(association *assoc,
                     srw_res->resultSetIdleTime =
                         odr_intdup(assoc->encode, *rr.srw_setnameIdleTime );
                 }
+                /* need not outlive the next bend_present or bend_fetch */
+                rr.extra_response_data =
+                    odr_strdup_null(assoc->encode, rr.extra_response_data);
 
                 srw_res->facetList = yaz_oi_get_facetlist(&rr.search_info);
                 if (start > rr.hits || start < 1)
@@ -1413,7 +1416,18 @@ static void srw_bend_search(association *assoc,
                                 this_length = srw_res->records[j].recordData_len;
                             data_length += this_length;
                             if (srw_res->records[j].recordData_buf)
+                            {
+                                /* Keep our own copy: the next fetch may
+                                   overwrite, move or free the backend's
+                                   buffer. Done after the size was taken,
+                                   so the copy is not counted as well. */
+                                srw_res->records[j].recordData_buf =
+                                    odr_strdupn(
+                                        assoc->encode,
+                                        srw_res->records[j].recordData_buf,
+                                        srw_res->records[j].recordData_len);
                                 j++;
+                            }
                             if (last_in_set)
                                 break;
                             /* Count record data even when the backend keeps
