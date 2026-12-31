@@ -97,12 +97,42 @@ void test3(void)
     YAZ_CHECK(!decode_nested_string(ODR_BITSTRING, 100000));
 }
 
+/** \brief decode again after odr_extract_mem and release, without reset */
+void test4(void)
+{
+    char buf[] = "\x30\x04\x30\x02\x30\x00";
+    ODR odr = odr_createmem(ODR_DECODE);
+    size_t total = 0;
+
+    /* rounds 0 and 1 stop with one SEQUENCE still open */
+    for (int i = 0; i < 4; i++)
+    {
+        void *seq = 0;
+
+        odr_setbuf(odr, buf, sizeof(buf) - 1, 0);
+        YAZ_CHECK(!*odr_get_element_path(odr));
+        YAZ_CHECK(odr_sequence_begin(odr, &seq, 0, 0) &&
+                  odr_sequence_begin(odr, &seq, 0, 0) &&
+                  odr_sequence_begin(odr, &seq, 0, 0) &&
+                  odr_sequence_end(odr) &&
+                  odr_sequence_end(odr) &&
+                  (i < 2 || odr_sequence_end(odr)));
+        /* nothing of an earlier round is reused: same amount every time */
+        if (i == 0)
+            total = odr_total(odr);
+        YAZ_CHECK(odr_total(odr) == total);
+        odr_release_mem(odr_extract_mem(odr));
+    }
+    odr_destroy(odr);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
     test1();
     test2();
     test3();
+    test4();
     YAZ_CHECK_TERM;
 }
 /*

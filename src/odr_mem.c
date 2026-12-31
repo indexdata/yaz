@@ -25,6 +25,12 @@ NMEM odr_extract_mem(ODR o)
     NMEM r = o->mem;
 
     o->mem = nmem_create();
+    /* the stack and the path array are in r, which the caller may free */
+    o->op->stack_first = 0;
+    o->op->stack_top = 0;
+    o->op->stack_depth = 0;
+    o->op->tmp_names_sz = 0;
+    o->op->tmp_names_buf = 0;
     return r;
 }
 
