@@ -840,6 +840,45 @@ static void tst_error_log(void)
     wrbuf_destroy(log_text);
 }
 
+static void write_xsl(const char *filename, const char *body)
+{
+    FILE *f = fopen(filename, "w");
+    YAZ_CHECK(f != 0);
+    if (!f)
+        return;
+    fprintf(f, "<xsl:stylesheet version=\"1.0\""
+            " xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">"
+            "%s</xsl:stylesheet>", body);
+    fclose(f);
+}
+
+/* each record compiles the stylesheet anew, so an import can go missing
+   once configure has succeeded. Run with valgrind or ASan to see leaks */
+static void tst_xslt_import(void)
+{
+    const char *conf =
+        "<backend><xslt stylesheet=\"test_record_conv1.tmp\"/></backend>";
+    xmlDocPtr doc = yaz_xml_parse_memory(conf, strlen(conf));
+    yaz_record_conv_t p = yaz_record_conv_create();
+
+    write_xsl("test_record_conv1.tmp",
+              "<xsl:import href=\"test_record_conv2.tmp\"/>");
+    write_xsl("test_record_conv2.tmp",
+              "<xsl:output method=\"text\"/>"
+              "<xsl:template match=\"/\">b</xsl:template>");
+
+    YAZ_CHECK_EQ(yaz_record_conv_configure(p, xmlDocGetRootElement(doc)), 0);
+    YAZ_CHECK(conv_convert_test(p, "<a/>", "b"));
+
+    YAZ_CHECK_EQ(remove("test_record_conv2.tmp"), 0);
+    YAZ_CHECK(conv_convert_test(p, "<a/>", 0));
+    YAZ_CHECK_EQ(yaz_record_conv_configure(p, xmlDocGetRootElement(doc)), -1);
+
+    YAZ_CHECK_EQ(remove("test_record_conv1.tmp"), 0);
+    yaz_record_conv_destroy(p);
+    xmlFreeDoc(doc);
+}
+
 #endif
 
 int main(int argc, char **argv)
@@ -857,6 +896,7 @@ int main(int argc, char **argv)
     tst_convert3();
     tst_convert4();
     tst_convert5();
+    tst_xslt_import();
 #endif
     YAZ_CHECK_TERM;
 }

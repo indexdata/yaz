@@ -231,8 +231,8 @@ static void *construct_xslt(const xmlNode *ptr,
         }
         /* need to copy this before passing it to the processor. It will
            be encapsulated in the xsp and destroyed by xsltFreeStylesheet */
-        xsltStylesheetPtr xsp =
-            xsltParseStylesheetDoc(xmlCopyDoc(info->xsp_doc, 1));
+        xmlDocPtr xsp_doc = xmlCopyDoc(info->xsp_doc, 1);
+        xsltStylesheetPtr xsp = xsltParseStylesheetDoc(xsp_doc);
         if (!xsp)
         {
             wrbuf_printf(wr_error, "Element: <xslt stylesheet=\"%s\"/>:"
@@ -247,6 +247,7 @@ static void *construct_xslt(const xmlNode *ptr,
                          "EXSLT not supported"
 #endif
                          ")");
+            xmlFreeDoc(xsp_doc); /* compile failed, copy is still ours */
             xmlFreeDoc(info->xsp_doc);
             nmem_destroy(info->nmem);
         }
@@ -303,7 +304,10 @@ static int convert_xslt(void *vinfo, WRBUF record, WRBUF wr_error)
             ret = -1;
         }
         xmlFreeDoc(doc);
-        xsltFreeStylesheet(xsp); /* frees xsp_doc too */
+        if (xsp)
+            xsltFreeStylesheet(xsp); /* frees xsp_doc too */
+        else
+            xmlFreeDoc(xsp_doc); /* compile failed, copy is still ours */
     }
     return ret;
 }
