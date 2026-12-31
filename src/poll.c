@@ -89,8 +89,10 @@ int yaz_poll_select(struct yaz_poll_fd *fds, int num_fds, int sec, int nsec)
         r = 0;
     }
     else
-#endif
         r = select(max_fd+1, &input, &output, &except, (sec == -1 ? 0 : &tv));
+#else
+    r = select(max_fd+1, &input, &output, &except, (sec == -1 ? 0 : &tv));
+#endif
     if (r >= 0)
     {
         for (i = 0; i < num_fds; i++)
