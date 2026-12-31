@@ -955,6 +955,8 @@ int tcpip_rcvconnect(COMSTACK h)
             cs_set_error(h, CSPROTERR, "unexpected data before TLS handshake");
             return -1;
         }
+        /* an earlier attempt (address fallback) may have left credentials */
+        tcpip_release_cred(&sp->cred_ptr);
         sp->cred_ptr = tcpip_create_cred();
         if (h->flags & CS_FLAGS_CHECK_CERT)
         {
