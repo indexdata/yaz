@@ -82,7 +82,15 @@ int yaz_poll_select(struct yaz_poll_fd *fds, int num_fds, int sec, int nsec)
     tv.tv_sec = sec;
     tv.tv_usec = nsec / 1000;
 
-    r = select(max_fd+1, &input, &output, &except, (sec == -1 ? 0 : &tv));
+#ifdef _WIN32
+    if (!input.fd_count && !output.fd_count && !except.fd_count)
+    {   /* Winsock select rejects three empty sets; wait as Unix does */
+        Sleep(sec == -1 ? INFINITE : sec * 1000 + nsec / 1000000);
+        r = 0;
+    }
+    else
+#endif
+        r = select(max_fd+1, &input, &output, &except, (sec == -1 ? 0 : &tv));
     if (r >= 0)
     {
         for (i = 0; i < num_fds; i++)

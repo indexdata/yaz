@@ -139,9 +139,12 @@ int iochan_event_loop(IOCHAN *iochans, int *watch_sig)
             }
             else
             {
+                /* A retry could fail the same way for ever: carry on with
+                   no I/O ready, so that forced events, timeouts and the
+                   removal of destroyed channels are not skipped */
                 yaz_log(YLOG_WARN|YLOG_ERRNO, "yaz_poll");
-                xfree(fds);
-                continue;
+                for (i = 0; i < no_fds; i++)
+                    fds[i].output_mask = yaz_poll_none;
             }
         }
         now = time(0);
