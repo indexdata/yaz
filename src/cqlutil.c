@@ -150,7 +150,8 @@ const char *cql_uri(void)
 /* uri is shared by all nodes that it resolves. The name after the prefix is
    not copied either: it is part of the string that the node already has.
    Many nodes may share that string, so a copy for each could be large. */
-static void apply_prefix_r(struct cql_node *n, const char *prefix, char *uri)
+static void apply_prefix_r(struct cql_node *n, const char *prefix,
+                           size_t prefix_len, char *uri)
 {
     if (n->which == CQL_NODE_ST)
     {
@@ -158,8 +159,8 @@ static void apply_prefix_r(struct cql_node *n, const char *prefix, char *uri)
         {   /* not yet resolved.. */
             char *cp = strchr(n->u.st.index, '.');
             if (prefix && cp &&
-                strlen(prefix) == (size_t) (cp - n->u.st.index) &&
-                !cql_strncmp(n->u.st.index, prefix, strlen(prefix)))
+                prefix_len == (size_t) (cp - n->u.st.index) &&
+                !cql_strncmp(n->u.st.index, prefix, prefix_len))
             {
                 n->u.st.index_uri = uri;
                 n->u.st.index = cp + 1;
@@ -173,8 +174,8 @@ static void apply_prefix_r(struct cql_node *n, const char *prefix, char *uri)
         {
             char *cp = strchr(n->u.st.relation, '.');
             if (prefix && cp &&
-                strlen(prefix) == (size_t)(cp - n->u.st.relation) &&
-                !cql_strncmp(n->u.st.relation, prefix, strlen(prefix)))
+                prefix_len == (size_t)(cp - n->u.st.relation) &&
+                !cql_strncmp(n->u.st.relation, prefix, prefix_len))
             {
                 n->u.st.relation_uri = uri;
                 n->u.st.relation = cp + 1;
@@ -187,8 +188,8 @@ static void apply_prefix_r(struct cql_node *n, const char *prefix, char *uri)
             {
                 char *cp = strchr(mod->u.st.index, '.');
                 if (prefix && cp &&
-                    strlen(prefix) == (size_t) (cp - mod->u.st.index) &&
-                    !cql_strncmp(mod->u.st.index, prefix, strlen(prefix)))
+                    prefix_len == (size_t) (cp - mod->u.st.index) &&
+                    !cql_strncmp(mod->u.st.index, prefix, prefix_len))
                 {
                     mod->u.st.index_uri = uri;
                     mod->u.st.index = cp + 1;
@@ -198,12 +199,12 @@ static void apply_prefix_r(struct cql_node *n, const char *prefix, char *uri)
     }
     else if (n->which == CQL_NODE_BOOL)
     {
-        apply_prefix_r(n->u.boolean.left, prefix, uri);
-        apply_prefix_r(n->u.boolean.right, prefix, uri);
+        apply_prefix_r(n->u.boolean.left, prefix, prefix_len, uri);
+        apply_prefix_r(n->u.boolean.right, prefix, prefix_len, uri);
     }
     else if (n->which == CQL_NODE_SORT)
     {
-        apply_prefix_r(n->u.sort.search, prefix, uri);
+        apply_prefix_r(n->u.sort.search, prefix, prefix_len, uri);
     }
 }
 
@@ -211,8 +212,10 @@ struct cql_node *cql_apply_prefix(NMEM nmem,
                                   struct cql_node *n, const char *prefix,
                                   const char *uri)
 {
-    /* one copy of the URI per call, not one per resolved node */
-    apply_prefix_r(n, prefix, nmem_strdup_null(nmem, uri));
+    /* the URI is copied and the prefix measured once per call, rather
+       than once for each node */
+    apply_prefix_r(n, prefix, prefix ? strlen(prefix) : 0,
+                   nmem_strdup_null(nmem, uri));
     return n;
 }
 
