@@ -46,6 +46,7 @@
 #include <yaz/comstack.h>
 #include <yaz/statserv.h>
 #include <yaz/log.h>
+#include <yaz/matchstr.h>
 
 
 #if HAVE_TCPD_H
@@ -59,6 +60,29 @@ static pthread_mutex_t tcpd_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 int allow_severity = LOG_INFO;  /* not YLOG !! */
 int deny_severity = LOG_WARNING;
+
+/* returns 0 only if getaddrinfo has to look the name up, i.e. if it is not
+   an address in any notation (127.0.0.1, 2130706433, 0x7f000001, ::1, ..) */
+static int is_numeric_host(const char *name)
+{
+    struct addrinfo hints, *addresses = 0;
+    memset(&hints, 0, sizeof(hints));
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    hints.ai_flags = AI_NUMERICHOST;
+    int r = getaddrinfo(name, 0, &hints, &addresses);
+    if (!r)
+        freeaddrinfo(addresses);
+    return r != EAI_NONAME;
+}
+
+/* returns 1 if the lookup of name was for that very name, rather than for
+   one from a search domain or the target of an alias */
+static int is_canonical_host(const char *name, const struct addrinfo *ai)
+{
+    return !yaz_strcasecmp(name, "localhost") ||
+        (ai->ai_canonname && !yaz_strcasecmp(name, ai->ai_canonname));
+}
 
 #endif
 
@@ -87,7 +111,10 @@ int check_ip_tcpd(void *cd, const char *addr, int len, int type)
         }
 
         /* Run both DNS lookups in the session, outside the libwrap lock.
-           Never trust a PTR name unless it resolves back to this peer. */
+           Never trust a PTR name unless it resolves back to this peer.
+           libwrap does not verify a name that it is given, so make the
+           same checks as its sock_hostname: the name must not be numeric,
+           must be canonical and must fit, as libwrap truncates it. */
         if (!getnameinfo(sa, len, host_name, sizeof(host_name), 0, 0,
                          NI_NAMEREQD))
         {
@@ -95,10 +122,14 @@ int check_ip_tcpd(void *cd, const char *addr, int len, int type)
             memset(&hints, 0, sizeof(hints));
             hints.ai_family = type;
             hints.ai_socktype = SOCK_STREAM;
+            hints.ai_flags = AI_CANONNAME;
             name = STRING_PARANOID;
-            if (!getaddrinfo(host_name, 0, &hints, &addresses))
+            if (strlen(host_name) < sizeof(request_info.client->name) &&
+                !is_numeric_host(host_name) &&
+                !getaddrinfo(host_name, 0, &hints, &addresses))
             {
-                for (ai = addresses; ai; ai = ai->ai_next)
+                ai = is_canonical_host(host_name, addresses) ? addresses : 0;
+                for (; ai; ai = ai->ai_next)
                 {
                     if (ai->ai_family == AF_INET && type == AF_INET &&
                         ai->ai_addrlen >= sizeof(struct sockaddr_in) &&
