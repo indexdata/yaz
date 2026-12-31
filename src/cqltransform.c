@@ -380,13 +380,17 @@ static const char *cql_lookup_property(cql_transform_t ct,
                                        const char *pat3)
 {
     char pattern[120];
+    /* pat3 comes from the query and this lookup is repeated for every
+       word of a search clause, so do not scan beyond what pattern holds */
+    int max = (int) sizeof pattern;
 
     if (pat1 && pat2 && pat3)
-        yaz_snprintf(pattern, sizeof pattern, "%s.%s.%s", pat1, pat2, pat3);
+        yaz_snprintf(pattern, sizeof pattern, "%s.%s.%.*s", pat1, pat2,
+                     max, pat3);
     else if (pat1 && pat2)
         yaz_snprintf(pattern, sizeof pattern, "%s.%s", pat1, pat2);
     else if (pat1 && pat3)
-        yaz_snprintf(pattern, sizeof pattern, "%s.%s", pat1, pat3);
+        yaz_snprintf(pattern, sizeof pattern, "%s.%.*s", pat1, max, pat3);
     else if (pat1)
         yaz_snprintf(pattern, sizeof pattern, "%s", pat1);
     else

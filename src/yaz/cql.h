@@ -56,11 +56,22 @@ void cql_parser_destroy(CQL_parser cp);
  */
 #define CQL_MAX_MODIFIERS 1024
 
+/** \brief maximum number of bytes that search terms in a query may share
+
+    The index, the relation, each relation modifier (name and value) and
+    the URI of each prefix assignment are given once, but apply to every
+    search term in their scope and are written again for each of them
+    (cql_to_xml and others). Their lengths are therefore added up once per
+    search term, e.g. 18 for title = (x or y or z). Parsing fails for a
+    query that exceeds the limit.
+ */
+#define CQL_MAX_SHARED_BYTES 1048576
+
 /** \brief parses a CQL query (string)
     \param cp CQL parser
     \param str CQL string
     \retval 0 success
-    \retval !=0 failure (syntax error or CQL_MAX_MODIFIERS exceeded)
+    \retval !=0 failure (syntax error or a CQL_MAX_ limit exceeded)
  */
 YAZ_EXPORT
 int cql_parser_string(CQL_parser cp, const char *str);

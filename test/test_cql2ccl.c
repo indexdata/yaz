@@ -539,7 +539,7 @@ static void tst_prefix_name_len(void)
     NMEM nmem = nmem_create();
     int i;
 
-    for (i = 0; i < 10000; i++)
+    for (i = 0; i < 1000; i++)
         wrbuf_putc(name, 'd');
     /* index, relation and relation modifier */
     wrbuf_puts(w, "p.");
@@ -573,6 +573,54 @@ static void tst_prefix_name_len(void)
     cql_parser_destroy(cp);
 }
 
+/* parses pre + len octets + post + balanced terms; returns parser result */
+static int tst_shared(CQL_parser cp, const char *pre, size_t len,
+                      const char *post, int terms)
+{
+    WRBUF w = wrbuf_alloc();
+    int r;
+
+    wrbuf_puts(w, pre);
+    while (len--)
+        wrbuf_putc(w, 'x');
+    wrbuf_puts(w, post);
+    tst_balanced_terms(w, terms);
+    r = cql_parser_string(cp, wrbuf_cstr(w));
+    wrbuf_destroy(w);
+    return r;
+}
+
+static void tst_shared_bytes(void)
+{
+    CQL_parser cp = cql_parser_create();
+    int max = CQL_MAX_SHARED_BYTES / 1024; /* terms that fit the limit */
+
+    /* each term shares 1024 octets; a refused query must not affect the
+       next one on the same parser */
+    YAZ_CHECK(tst_shared(cp, "", 1023, " = ", max + 1) != 0);
+    YAZ_CHECK(tst_shared(cp, "", 1023, " = ", max) == 0);
+    YAZ_CHECK(tst_shared(cp, "t a.", 1021, " ", max + 1) != 0);
+    YAZ_CHECK(tst_shared(cp, "t a.", 1021, " ", max) == 0);
+    YAZ_CHECK(tst_shared(cp, ">", 1022, " t = ", max + 1) != 0);
+    YAZ_CHECK(tst_shared(cp, ">", 1022, " t = ", max) == 0);
+    YAZ_CHECK(tst_shared(cp, ">p=", 1020, " p.t = ", max + 1) != 0);
+    YAZ_CHECK(tst_shared(cp, ">p=", 1020, " p.t = ", max) == 0);
+    /* 2048 octets and half the terms, so CQL_MAX_MODIFIERS is not hit */
+    YAZ_CHECK(tst_shared(cp, "t =/", 2046, " ", max / 2 + 1) != 0);
+    YAZ_CHECK(tst_shared(cp, "t =/", 2046, " ", max / 2) == 0);
+    YAZ_CHECK(tst_shared(cp, "t =/m=", 2045, " ", max / 2 + 1) != 0);
+    YAZ_CHECK(tst_shared(cp, "t =/m=", 2045, " ", max / 2) == 0);
+    /* a URI or an index does not count for terms after its scope */
+    YAZ_CHECK(tst_shared(cp, "(>", 1022, " a) or t = ", max + 1) == 0);
+    YAZ_CHECK(tst_shared(cp, "", 1023, " = a or t = ", max + 1) == 0);
+    /* search terms are not limited; neither is a prefix name, which is
+       not kept in the tree */
+    YAZ_CHECK(tst_shared(cp, "", CQL_MAX_SHARED_BYTES + 1, " or ", 1) == 0);
+    YAZ_CHECK(tst_shared(cp, ">", CQL_MAX_SHARED_BYTES + 1, "=u p.t = ",
+                         max + 1) == 0);
+    cql_parser_destroy(cp);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -587,6 +635,7 @@ int main(int argc, char **argv)
     tst_index_bytes();
     tst_prefix_uri_len();
     tst_prefix_name_len();
+    tst_shared_bytes();
     YAZ_CHECK_TERM;
 }
 /*

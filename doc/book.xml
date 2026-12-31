@@ -6726,6 +6726,15 @@ int cql_parser_string(CQL_parser cp, const char *str);
       syntax error.
      </para>
      <para>
+      In the same way, the length of an index, of a relation, of the name
+      and value of a relation modifier and of the URI of a prefix assignment
+      is counted once for each search term in their scope. The total may be
+      at most 1048576 bytes (<literal>CQL_MAX_SHARED_BYTES</literal>).
+      For example, <literal>title = (x or y or z)</literal> counts as 18,
+      and a term without an index counts as 17
+      (<literal>cql.serverChoice =</literal>).
+     </para>
+     <para>
       <synopsis>
 int cql_parser_stream(CQL_parser cp,
                       int (*getbyte)(void *client_data),

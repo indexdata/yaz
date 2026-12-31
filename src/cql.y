@@ -56,6 +56,11 @@
         int modifiers;
         /** number of prefix assignments in effect at current position */
         int prefixes;
+        /** sum of the URI lengths of those prefix assignments */
+        size_t uri_bytes;
+        /** bytes of shared strings (index, relation, modifiers, URIs)
+            added up for every search term of this query */
+        size_t shared_bytes;
     };
 
 /** Max number of nested prefix assignments. Each one makes a pass
@@ -136,8 +141,10 @@ cqlQuery:
         YYABORT;
     if (++((CQL_parser) parm)->prefixes > CQL_MAX_PREFIXES)
         YYABORT;
+    ((CQL_parser) parm)->uri_bytes += strlen($4.buf);
   } cqlQuery {
     ((CQL_parser) parm)->prefixes--;
+    ((CQL_parser) parm)->uri_bytes -= strlen($4.buf);
     $$.cql = cql_apply_prefix(((CQL_parser) parm)->nmem,
                               $6.cql, $2.buf, $4.buf);
     $$.depth = $6.depth;
@@ -148,8 +155,10 @@ cqlQuery:
           YYABORT;
       if (++((CQL_parser) parm)->prefixes > CQL_MAX_PREFIXES)
           YYABORT;
+      ((CQL_parser) parm)->uri_bytes += strlen($2.buf);
   } cqlQuery {
     ((CQL_parser) parm)->prefixes--;
+    ((CQL_parser) parm)->uri_bytes -= strlen($2.buf);
     $$.cql = cql_apply_prefix(((CQL_parser) parm)->nmem,
                               $4.cql, 0, $2.buf);
     $$.depth = $4.depth;
@@ -291,7 +300,8 @@ int yyerror(void *locp, char *s)
  * relation rel. Each term gets its own modifier nodes, because
  * cql_apply_prefix resolves them per term. The strings are not modified
  * in place and are shared with rel rather than copied for every term.
- * Returns 0 if the query exceeds CQL_MAX_MODIFIERS.
+ * Whoever walks the tree (cql_to_xml, ..) still handles them once per term.
+ * Returns 0 if the query exceeds CQL_MAX_MODIFIERS or CQL_MAX_SHARED_BYTES.
  */
 static struct cql_node *term_node(CQL_parser cp, struct cql_node *rel)
 {
@@ -301,16 +311,23 @@ static struct cql_node *term_node(CQL_parser cp, struct cql_node *rel)
 
     st->u.st.index = rel->u.st.index;
     st->u.st.relation = rel->u.st.relation;
+    cp->shared_bytes += strlen(st->u.st.index) + strlen(st->u.st.relation)
+        + cp->uri_bytes;
     for (mod = rel->u.st.modifiers; mod; mod = mod->u.st.modifiers)
     {
         if (cp->modifiers >= CQL_MAX_MODIFIERS)
             return 0;
         cp->modifiers++;
+        cp->shared_bytes += strlen(mod->u.st.index);
+        if (mod->u.st.term)
+            cp->shared_bytes += strlen(mod->u.st.term);
         *mp = (struct cql_node *) nmem_malloc(cp->nmem, sizeof(**mp));
         **mp = *mod;
         mp = &(*mp)->u.st.modifiers;
     }
     *mp = 0;
+    if (cp->shared_bytes > CQL_MAX_SHARED_BYTES)
+        return 0;
     return st;
 }
 
@@ -493,6 +510,8 @@ int cql_parser_stream(CQL_parser cp,
     cp->client_data = client_data;
     cp->modifiers = 0;
     cp->prefixes = 0;
+    cp->uri_bytes = 0;
+    cp->shared_bytes = 0;
     cql_parse(cp);
     if (cp->top)
         return 0;
@@ -513,6 +532,8 @@ CQL_parser cql_parser_create(void)
     cp->strict = 0;
     cp->modifiers = 0;
     cp->prefixes = 0;
+    cp->uri_bytes = 0;
+    cp->shared_bytes = 0;
     return cp;
 }
 
