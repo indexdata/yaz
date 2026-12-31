@@ -23,6 +23,7 @@ static int expected_number;
 static int fetched;
 static int fetch_limit;
 static const char *fetch_record = "<record/>";
+static WRBUF backend_buf;
 static int searched;
 static int presented;
 static int explained;
@@ -39,6 +40,12 @@ static int search(void *handle, bend_search_rr *rr)
     YAZ_CHECK(rr->present_number >= 0 && rr->present_number <= INT_MAX);
     searched++;
     rr->hits = hits;
+    if (backend_buf)
+    {
+        wrbuf_rewind(backend_buf);
+        wrbuf_puts(backend_buf, "<extra>from search</extra>");
+        rr->extra_response_data = (char *) wrbuf_cstr(backend_buf);
+    }
     return 0;
 }
 
@@ -60,6 +67,12 @@ static int fetch(void *handle, bend_fetch_rr *rr)
     fetched++;
     YAZ_CHECK(rr->number >= 1 && rr->number <= hits);
     rr->record = (char *) fetch_record;
+    if (backend_buf)
+    {
+        wrbuf_rewind(backend_buf);
+        wrbuf_printf(backend_buf, "<record>number %d.</record>", rr->number);
+        rr->record = (char *) wrbuf_cstr(backend_buf);
+    }
     rr->len = (int) strlen(rr->record);
     return 0;
 }
@@ -575,6 +588,15 @@ static void check(int mode, const char *maximum, const char *start,
                         odr_atoi(start) + fetched);
                 YAZ_CHECK(strstr(text, marker) != 0);
             }
+            if (backend_buf)
+            {
+                YAZ_CHECK(strstr(text, "from search") != 0);
+                for (int i = 1; i <= count; i++)
+                {
+                    sprintf(marker, "number %d.", i);
+                    YAZ_CHECK(strstr(text, marker) != 0);
+                }
+            }
         }
     }
     destroy_association(assoc);
@@ -966,6 +988,12 @@ int main(int argc, char **argv)
                 cb->maxrecordsize = maxrecordsize;
                 fetch_limit = 0;
             }
+            /* A backend is free to format its search data and every record
+               into one buffer that the next bend_ call overwrites. */
+            backend_buf = wrbuf_alloc();
+            check(mode, "3", "1", 3, 3, 0);
+            wrbuf_destroy(backend_buf);
+            backend_buf = 0;
             check(mode, "1", "0", 10, 0, mode == 2 ? 61 : 6);
             /* On 32-bit targets these products can fit in size_t but exceed
                the allocator's quarter-size limit. Reject before present. */
