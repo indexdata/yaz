@@ -471,7 +471,7 @@ static long marcdump_read_iso2709(yaz_marc_t mt, const char *from, const char *t
             if (cfile_no++)
                 fprintf(cfile, ",");
             fprintf(cfile, "\n");
-            for (int i = 0; i < r; i++)
+            for (int i = 0; i < record_len; i++)
             {
                 const char *p = buf;
                 if ((i & 15) == 0)

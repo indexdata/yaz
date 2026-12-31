@@ -135,7 +135,8 @@ binmarc_convert "json"  "json" "" json
 echo "binmarc -> json: $?"
 
 # A record that cannot be decoded (field length beyond record) must be
-# reported and left out of the C file made by option -c.
+# reported and left out of the C file made by option -c. The C file
+# for a good record must hold every byte of that record.
 GOOD=marc-files/cfile-good.marc
 BAD=marc-files/cfile-bad.marc
 printf '00050nam a2200037 a 4500245001200000\03600\037aA title\036\035' > $GOOD
@@ -144,6 +145,19 @@ cat $GOOD >> $BAD
 ../util/yaz-marcdump -c $GOOD.c $GOOD >/dev/null
 if test $? != "0"; then
     echo "$GOOD: yaz-marcdump returned error"
+    ecode=1
+fi
+diff - $GOOD.c <<'EOF'
+char *marc_records[] = {
+
+  "00050nam a220003"
+  "7 a 450024500120"
+  "0000" "\x1E" "00" "\x1F" "aA title"
+  "" "\x1E" "" "\x1D" ""
+};
+EOF
+if test $? != "0"; then
+    echo "$GOOD: $GOOD.c does not hold the complete record"
     ecode=1
 fi
 ../util/yaz-marcdump -c $BAD.c $BAD >/dev/null 2>&1
