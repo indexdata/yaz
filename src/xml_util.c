@@ -85,6 +85,7 @@ static int has_entity_ref(const xmlNode *ptr)
 int yaz_xml_is_standalone(xmlNodePtr root)
 {
     xmlBufferPtr buf;
+    xmlOutputBufferPtr out;
     xmlParserCtxtPtr ctxt;
     xmlDocPtr doc;
     int ok = 0;
@@ -94,7 +95,15 @@ int yaz_xml_is_standalone(xmlNodePtr root)
     buf = xmlBufferCreate();
     if (!buf)
         return 0;
-    if (xmlNodeDump(buf, root->doc, root, 0, 0) >= 0)
+    /* Not xmlNodeDump: when memory runs out it leaves buf with content
+       that is already freed. An output buffer only appends to buf and
+       reports the failure on close. Grow buf by doubling, since the
+       output arrives in small pieces. */
+    xmlBufferSetAllocationScheme(buf, XML_BUFFER_ALLOC_DOUBLEIT);
+    out = xmlOutputBufferCreateBuffer(buf, 0);
+    if (out)
+        xmlNodeDumpOutput(out, root->doc, root, 0, 0, 0);
+    if (out && xmlOutputBufferClose(out) >= 0)
     {
         ctxt = xmlNewParserCtxt();
         if (ctxt)
