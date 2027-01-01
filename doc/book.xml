@@ -3491,6 +3491,9 @@ export LDFLAGS="-L$prefix/lib $LDFLAGS"</screen>
     is returned on failure. On failure <literal>error_string</literal> and
     <literal>error_pos</literal> hold the error message and position of
     first error in original CCL string.
+    If the CCL string is valid, but can not be converted to RPN,
+    <literal>ccl_error</literal> is
+    <literal>CCL_ERR_RPN_CONVERSION</literal> and the position is 0.
    </para>
   </sect1>
   <sect1 id="zoom.events"><title>Events</title>

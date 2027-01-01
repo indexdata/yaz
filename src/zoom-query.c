@@ -324,6 +324,13 @@ ZOOM_API(int)
         ccl_rpn_delete(rpn);
         ret = ZOOM_query_prefix(s, wrbuf_cstr(wr));
         wrbuf_destroy(wr);
+        if (ret)
+        {
+            /* valid CCL, but the PQF parser refused the result */
+            *ccl_error = CCL_ERR_RPN_CONVERSION;
+            *error_string = ccl_err_msg(*ccl_error);
+            *error_pos = 0;
+        }
     }
     ccl_qual_rm(&bibset);
     return ret;
