@@ -1073,6 +1073,11 @@ ZOOM_API(size_t)
 ZOOM_API(const char*)
     ZOOM_facet_field_get_term(ZOOM_facet_field field, size_t idx, int *freq)
 {
+    if (idx >= field->num_terms)
+    {
+        *freq = 0;
+        return 0;
+    }
     *freq = odr_int_to_int(field->facet_terms[idx].frequency);
     return field->facet_terms[idx].term;
 }

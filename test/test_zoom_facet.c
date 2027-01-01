@@ -50,9 +50,12 @@ static void check_z3950_no_use_attribute(void)
         YAZ_CHECK(f);
         if (f)
         {
+            int freq = -1;
             const char *name = ZOOM_facet_field_name(f);
             YAZ_CHECK(name && !strcmp(name, ""));
             YAZ_CHECK_EQ(ZOOM_facet_field_term_count(f), 0);
+            YAZ_CHECK(ZOOM_facet_field_get_term(f, 0, &freq) == 0);
+            YAZ_CHECK_EQ(freq, 0);
         }
         YAZ_CHECK(ZOOM_resultset_get_facet_field(&r, "title") == 0);
     }
@@ -102,6 +105,9 @@ static void check_sru_no_index(void)
             term = ZOOM_facet_field_get_term(f, 0, &freq);
             YAZ_CHECK(term && !strcmp(term, "water"));
             YAZ_CHECK_EQ(freq, 1);
+            YAZ_CHECK(ZOOM_facet_field_get_term(f, 1, &freq) == 0);
+            YAZ_CHECK_EQ(freq, 0);
+            YAZ_CHECK(ZOOM_facet_field_get_term(f, (size_t) -1, &freq) == 0);
         }
         f = ZOOM_resultset_get_facet_field(&r, "title");
         YAZ_CHECK(f);
