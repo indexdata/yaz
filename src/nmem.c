@@ -147,6 +147,8 @@ void *nmem_malloc(NMEM n, size_t size)
         yaz_log(YLOG_FATAL, "calling nmem_malloc with an null pointer");
         abort();
     }
+    if (size == 0)
+        size = 1; /* otherwise the result could be the end of a full block */
     struct nmem_block *p = n->blocks;
     /* top may exceed size due to alignment. Avoid size + top as it may
        wrap around */

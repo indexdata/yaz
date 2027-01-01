@@ -126,6 +126,20 @@ void tst_nmem_malloc_huge(void)
 #endif
 }
 
+void tst_nmem_malloc_zero(void)
+{
+    NMEM n = nmem_create();
+    char *full = (char *) nmem_malloc(n, 4104); /* fills its own block */
+    char *zero1 = (char *) nmem_malloc(n, 0);
+    char *zero2 = (char *) nmem_malloc(n, 0);
+    char *next = (char *) nmem_malloc(n, 1);
+
+    YAZ_CHECK(zero1 != full + 4104);
+    YAZ_CHECK(zero1 != zero2);
+    YAZ_CHECK(zero2 != next);
+    nmem_destroy(n);
+}
+
 void tst_nmem_strsplit(void)
 {
     NMEM nmem = nmem_create();
@@ -268,6 +282,7 @@ int main (int argc, char **argv)
     YAZ_CHECK_INIT(argc, argv);
     YAZ_CHECK_LOG();
     tst_nmem_malloc();
+    tst_nmem_malloc_zero();
     tst_nmem_malloc_huge();
     tst_nmem_strsplit();
     tst_nmem_printf();
