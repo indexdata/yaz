@@ -847,6 +847,20 @@ static void tst_complexity(void)
     YAZ_CHECK_EQ(ZOOM_query_ccl2rpn(zoom, "a", 0,
                                   &error, &error_string, &pos), 0);
 
+    /* The CCL parser takes 257 terms; as PQF they are one level too deep. */
+    wrbuf_rewind(query);
+    for (i = 0; i < 257; i++)
+        wrbuf_puts(query, i ? " and a" : "a");
+    check_complexity(parser, wrbuf_cstr(query), 0);
+    error_string = 0;
+    pos = -1;
+    YAZ_CHECK_EQ(ZOOM_query_ccl2rpn(zoom, wrbuf_cstr(query), 0,
+                                  &error, &error_string, &pos), -1);
+    YAZ_CHECK_EQ(error, CCL_ERR_RPN_CONVERSION);
+    YAZ_CHECK(error_string &&
+              !strcmp(error_string, "CCL to RPN conversion failed"));
+    YAZ_CHECK_EQ(pos, 0);
+
     /* One expression step, two per term, one per result-set operand. */
     wrbuf_rewind(query);
     for (i = 0; i < (CCL_MAX_STEPS - 2) / 2; i++)

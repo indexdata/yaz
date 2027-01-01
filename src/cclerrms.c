@@ -31,7 +31,8 @@ static char *err_msg_array[] = {
     "Right truncation not supported",
     "Embedded truncation not supported",
     "Single character mask not supported",
-    "Query complexity limit exceeded"
+    "Query complexity limit exceeded",
+    "CCL to RPN conversion failed"
 };
 
 const char *ccl_err_msg(int ccl_errno)

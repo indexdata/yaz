@@ -72,6 +72,7 @@ YAZ_BEGIN_CDECL
 #define CCL_ERR_TRUNC_NOT_EMBED  13
 #define CCL_ERR_TRUNC_NOT_SINGLE 14
 #define CCL_ERR_COMPLEXITY       15
+#define CCL_ERR_RPN_CONVERSION   16
 
 /** Maximum simultaneous expression/split-list parsing calls. */
 #define CCL_MAX_DEPTH 256
