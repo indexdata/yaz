@@ -51,7 +51,7 @@ def server(cert, key):
     ctx.load_cert_chain(cert, key)
     httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
     httpd.requests = []
-    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread = threading.Thread(target=httpd.serve_forever, args=(0.01,), daemon=True)
     thread.start()
     try:
         yield httpd
@@ -62,6 +62,8 @@ def server(cert, key):
 
 
 class CACertTests(unittest.TestCase):
+    serial = 10
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory(prefix="yaz-cacert-")
@@ -98,10 +100,42 @@ class CACertTests(unittest.TestCase):
         openssl("x509", "-req", "-in", cls.path / "server.csr",
                 "-signkey", cls.path / "server.key", "-out", cls.path / "self.pem",
                 "-days", "2", "-sha256", "-extfile", cls.path / "server.ext")
+        cls.issue("client-only", "server", "ca",
+                  (cls.path / "server.ext").read_text().replace("serverAuth", "clientAuth"))
+        cls.issue("any-usage", "server", "ca", (cls.path / "server.ext").read_text()
+                  .replace("serverAuth", "anyExtendedKeyUsage"))
+        for name, issuer, usage in (("server-ca", "ca", "serverAuth"),
+                                    ("any-ca", "ca", "anyExtendedKeyUsage"),
+                                    ("client-ca", "ca", "clientAuth"),
+                                    ("nested-ca", "client-ca", None)):
+            openssl("req", "-new", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=" + name,
+                    "-keyout", cls.path / (name + ".key"), "-out", cls.path / (name + ".csr"))
+            cls.issue(name, name, issuer,
+                      "basicConstraints=critical,CA:TRUE\n"
+                      "keyUsage=critical,keyCertSign,cRLSign\n"
+                      + ("extendedKeyUsage=%s\n" % usage if usage else ""))
+            cls.issue("by-" + name, "server", name, (cls.path / "server.ext").read_text())
+            cls.concat("chain-" + name, "by-" + name, name)
+        cls.concat("chain-extra", "by-server-ca", "client-ca", "server-ca")
+        cls.concat("all-ca", "ca", "server-ca", "client-ca", "nested-ca")
         (cls.path / "bundle.pem").write_bytes(
             (cls.path / "other.pem").read_bytes() + (cls.path / "ca.pem").read_bytes())
         (cls.path / "empty.pem").write_text("")
         (cls.path / "invalid.pem").write_text("not a certificate\n")
+
+    @classmethod
+    def issue(cls, name, csr, issuer, ext):
+        cls.serial += 1
+        (cls.path / (name + ".ext")).write_text(ext)
+        openssl("x509", "-req", "-in", cls.path / (csr + ".csr"),
+                "-CA", cls.path / (issuer + ".pem"), "-CAkey", cls.path / (issuer + ".key"),
+                "-set_serial", cls.serial, "-out", cls.path / (name + ".pem"),
+                "-days", "2", "-sha256", "-extfile", cls.path / (name + ".ext"))
+
+    @classmethod
+    def concat(cls, name, *parts):
+        (cls.path / (name + ".pem")).write_bytes(
+            b"".join((cls.path / (part + ".pem")).read_bytes() for part in parts))
 
     def fetch(self, client, endpoint, cafile=None, verify=False, check_false=False,
               short=False):
@@ -140,6 +174,14 @@ class CACertTests(unittest.TestCase):
             ("wrong CA", "other.pem", False, "localhost", "server", False, False),
             ("wrong host", "ca.pem", False, "127.0.0.1", "server", False, False),
             ("expired", "ca.pem", False, "localhost", "expired", False, False),
+            ("client-only cert", "ca.pem", False, "localhost", "client-only", False, False),
+            ("any usage cert", "ca.pem", False, "localhost", "any-usage", True, False),
+            ("server CA sent", "ca.pem", False, "localhost", "chain-server-ca", True, False),
+            ("any usage CA sent", "ca.pem", False, "localhost", "chain-any-ca", False, False),
+            ("client CA sent", "ca.pem", False, "localhost", "chain-client-ca", False, False),
+            ("unused client CA sent", "ca.pem", False, "localhost", "chain-extra", True, False),
+            ("server CA in bundle", "all-ca.pem", False, "localhost", "by-server-ca", True, False),
+            ("client CA in bundle", "all-ca.pem", False, "localhost", "by-client-ca", True, False),
             ("missing", "missing.pem", False, "localhost", "server", False, False),
             ("empty", "empty.pem", False, "localhost", "server", False, False),
             ("invalid", "invalid.pem", False, "localhost", "server", False, False),

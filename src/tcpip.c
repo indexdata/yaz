@@ -839,7 +839,13 @@ static int check_cert(COMSTACK h, tcpip_state *sp)
         char vtmp[YAZ_TCPIP_HOST_PORT_BUFSIZE];
         const char *check_host = sp->connect_host ? sp->connect_host : sp->host_port;
         parse_host_port(check_host, vtmp, sizeof vtmp, &vhost, &vport);
-        int vr = gnutls_certificate_verify_peers3(sp->session, vhost, &status);
+        gnutls_typed_vdata_st data[2];
+        memset(data, 0, sizeof(data));
+        data[0].type = GNUTLS_DT_DNS_HOSTNAME;
+        data[0].data = (unsigned char *) vhost;
+        data[1].type = GNUTLS_DT_KEY_PURPOSE_OID;
+        data[1].data = (unsigned char *) GNUTLS_KP_TLS_WWW_SERVER;
+        int vr = gnutls_certificate_verify_peers(sp->session, data, 2, &status);
         if (vr < 0)
         {
             yaz_log(log_level, "TLS certificate verification error: %s",

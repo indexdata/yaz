@@ -123,16 +123,18 @@ dnl
 dnl
 dnl
 dnl ------ GNU TLS
+dnl 3.3.0 is the first version with gnutls_certificate_verify_peers
 AC_SUBST([SSL_CFLAGS])
 AC_SUBST([SSL_LIBS])
 gnutls=default
 AC_ARG_WITH([gnutls], [  --with-gnutls[=PREFIX]    GNU TLS library in PREFIX],
 	[gnutls=$withval])
 if test "$gnutls" != "no"; then
+	gnutlsreq=3.3.0
 	gnutlsver=no
 	if test "$gnutls" != "yes" -a "$gnutls" != "default"; then
 		if test -x $gnutls/bin/pkg-config; then
-			if $gnutls/bin/pkg-config --exists gnutls; then
+			if $gnutls/bin/pkg-config --exists "gnutls >= $gnutlsreq"; then
 				SSL_CFLAGS=`$gnutls/bin/pkg-config --cflags gnutls`
 				SSL_LIBS="`$gnutls/bin/pkg-config --libs gnutls`"
 				gnutlsver=`$gnutls/bin/pkg-config --modversion gnutls`
@@ -140,14 +142,14 @@ if test "$gnutls" != "no"; then
 		fi
 	else
 		if test "$PKG_CONFIG" != "NONE"; then
-			if $PKG_CONFIG --exists gnutls; then
+			if $PKG_CONFIG --exists "gnutls >= $gnutlsreq"; then
 				SSL_CFLAGS=`$PKG_CONFIG --cflags gnutls`
 				SSL_LIBS="`$PKG_CONFIG --libs gnutls`"
 				gnutlsver=`$PKG_CONFIG --modversion gnutls`
 			fi
 		fi
 	fi
-	AC_MSG_CHECKING([for GNU TLS])
+	AC_MSG_CHECKING([for GNU TLS >= $gnutlsreq])
 	if test "$gnutlsver" != "no"; then
 		AC_DEFINE([HAVE_GNUTLS_H],[1],[Define to 1 if GNUTLS is present])
 		AC_MSG_RESULT([$gnutlsver])
@@ -155,7 +157,7 @@ if test "$gnutls" != "no"; then
 		SSL_CFLAGS=""
 		AC_MSG_RESULT([None])
 		if test "$gnutls" != "default"; then
-			AC_MSG_ERROR([GNU TLS development libraries missing])
+			AC_MSG_ERROR([GNU TLS development libraries missing, or older than $gnutlsreq])
 		fi
 	fi
 fi
