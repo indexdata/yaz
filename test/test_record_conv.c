@@ -300,6 +300,28 @@ static void tst_convert1(void)
     YAZ_CHECK(conv_convert_test(p, solrmarc_rec, marcxml_rec));
     yaz_record_conv_destroy(p);
 
+    /* a short record ending in '#' is copied as is, whatever lies after it */
+    YAZ_CHECK(conv_configure_test("<backend><solrmarc/></backend>", 0, &p));
+    if (p)
+    {
+        WRBUF w = wrbuf_alloc();
+
+        wrbuf_puts(w, "#65;");
+        wrbuf_rewind(w);
+        YAZ_CHECK_EQ(yaz_record_conv_record(p, "#", 1, w), 0);
+        YAZ_CHECK(!strcmp(wrbuf_cstr(w), "#"));
+
+        wrbuf_rewind(w);
+        wrbuf_puts(w, "x#65;");
+        wrbuf_rewind(w);
+        YAZ_CHECK_EQ(yaz_record_conv_record(p, "x#", 2, w), 0);
+        YAZ_CHECK(!strcmp(wrbuf_cstr(w), "x#"));
+        wrbuf_destroy(w);
+
+        YAZ_CHECK(conv_convert_test(p, "#65;", "A"));
+        yaz_record_conv_destroy(p);
+    }
+
     YAZ_CHECK(conv_configure_test("<backend>"
                                   "<xslt stylesheet=\"test_record_conv.xsl\"/>"
                                   "<xslt stylesheet=\"test_record_conv.xsl\"/>"

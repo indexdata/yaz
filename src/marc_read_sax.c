@@ -46,7 +46,7 @@ static int get_attribute(const char *name, int nb_attributes, const xmlChar **at
             size_t len = end - buf;
             for (size_t i = 0; i < len; i++) {
                 wrbuf_putc(result, buf[i]);
-                if (i < len - 4 && buf[i] == '&'
+                if (i + 4 < len && buf[i] == '&'
                      && buf[i+1] == '#' && buf[i+2] == '3' && buf[i+3] == '8' && buf[i+4] == ';')
                     i += 4;
             }

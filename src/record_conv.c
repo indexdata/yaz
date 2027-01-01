@@ -432,7 +432,7 @@ static int convert_solrmarc(void *info, WRBUF record, WRBUF wr_error)
     for (i = 0; i < sz; i++)
     {
         int ch;
-        if (buf[i] == '#' && i < sz - 3 && buf[i+3] == ';'
+        if (buf[i] == '#' && i + 3 < sz && buf[i+3] == ';'
             && atoi_n_check(buf+i+1, 2, &ch))
             i += 3;
         else
