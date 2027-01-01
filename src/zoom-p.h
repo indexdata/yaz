@@ -22,8 +22,6 @@
 #include <hiredis/hiredis.h>
 #endif
 
-#define SHPTR 1
-
 typedef struct ZOOM_Event_p *ZOOM_Event;
 
 typedef enum {
@@ -131,9 +129,6 @@ struct ZOOM_resultset_p {
     char **databaseNames;
     int num_databaseNames;
     YAZ_MUTEX mutex;
-#if SHPTR
-    struct WRBUF_shptr *record_wrbuf;
-#endif
     ZOOM_resultset next;
     char *req_facets;
     ZOOM_facet_field *res_facets;

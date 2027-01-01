@@ -2529,6 +2529,7 @@ export LDFLAGS="-L$prefix/lib $LDFLAGS"</screen>
     function returns a pointer to certain record information. The
     nature (type) of the pointer depends on the parameter,
     <parameter>type</parameter>.
+    The pointer is valid for as long as the record.
    </para>
    <para>
     The <parameter>type</parameter> is a string of the format:

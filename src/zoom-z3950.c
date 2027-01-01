@@ -30,8 +30,6 @@
 #include <yaz/snprintf.h>
 #include <yaz/facet.h>
 
-#include <yaz/shptr.h>
-
 /*
  * This wrapper is just for logging failed lookups.  It would be nicer
  * if it could cause failure when a lookup fails, but that's hard.

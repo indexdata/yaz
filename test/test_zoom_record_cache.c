@@ -5,6 +5,8 @@
 #if HAVE_CONFIG_H
 #include <config.h>
 #endif
+#include <yaz/matchstr.h>
+#include <yaz/proto.h>
 #include <yaz/test.h>
 #include <yaz/wrbuf.h>
 #include "../src/zoom-p.h"
@@ -176,6 +178,59 @@ static void check_record_positions(void)
 }
 #endif
 
+static Z_NamePlusRecord *marc_record(ODR o, size_t title_len)
+{
+    Z_NamePlusRecord *npr = (Z_NamePlusRecord *) odr_malloc(o, sizeof(*npr));
+    WRBUF w = wrbuf_alloc();
+    size_t i;
+
+    wrbuf_printf(w, "%05dnam a2200037   4500245%04d00000\03610\037a",
+                 (int) title_len + 43, (int) title_len + 5);
+    for (i = 0; i < title_len; i++)
+        wrbuf_putc(w, 'x');
+    wrbuf_puts(w, "\036\035");
+    npr->databaseName = 0;
+    npr->which = Z_NamePlusRecord_databaseRecord;
+    npr->u.databaseRecord =
+        z_ext_record_usmarc(o, wrbuf_buf(w), (int) wrbuf_len(w));
+    wrbuf_destroy(w);
+    return npr;
+}
+
+/* A string from ZOOM_record_get is valid for as long as its record, also
+   if more is asked of that record or of others */
+static void check_text_lifetime(void)
+{
+    ZOOM_connection c = ZOOM_connection_create(0);
+    ZOOM_resultset r;
+    ZOOM_record rec0, rec1;
+    const char *raw0, *xml0, *xml1;
+    char *raw0_copy, *xml0_copy;
+
+    c->async = 1; /* nothing to connect to: the search stays queued */
+    r = ZOOM_connection_search_pqf(c, "water");
+    ZOOM_record_cache_add(r, marc_record(r->record_odr, 900), 0, 0, 0, 0, 0);
+    ZOOM_record_cache_add(r, marc_record(r->record_odr, 5000), 1, 0, 0, 0, 0);
+    rec0 = ZOOM_resultset_record_immediate(r, 0);
+    rec1 = ZOOM_resultset_record_immediate(r, 1);
+
+    raw0 = ZOOM_record_get(rec0, "raw", 0);
+    YAZ_CHECK(raw0);
+    raw0_copy = odr_strdup_null(r->odr, raw0);
+    xml0 = ZOOM_record_get(rec0, "xml", 0);
+    YAZ_CHECK(xml0 && xml0 != raw0);
+    xml0_copy = odr_strdup_null(r->odr, xml0);
+    xml1 = ZOOM_record_get(rec1, "xml", 0);
+    YAZ_CHECK(xml1 && xml1 != xml0);
+    YAZ_CHECK(ZOOM_record_get(rec0, "raw", 0) == raw0);
+    YAZ_CHECK(ZOOM_record_get(rec0, "xml", 0) == xml0);
+    YAZ_CHECK(!yaz_strcmp_null(raw0, raw0_copy));
+    YAZ_CHECK(!yaz_strcmp_null(xml0, xml0_copy));
+
+    ZOOM_resultset_destroy(r);
+    ZOOM_connection_destroy(c);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -185,6 +240,7 @@ int main(int argc, char **argv)
     check_cache_memory();
     check_record_positions();
 #endif
+    check_text_lifetime();
     YAZ_CHECK_TERM;
 }
 /*
