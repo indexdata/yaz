@@ -999,6 +999,16 @@ LDFLAGS="-L/opt/readline/lib $LDFLAGS" ./configure</screen>
        </screen>
      </para>
      <para>
+       Make sure that the headers and the library of libxml2 are the same
+       version. If another directory with libxml2, such as that of the macOS
+       SDK, comes first in <literal>LDFLAGS</literal>, &yaz; may compile with
+       the headers from Homebrew, but use the older library of the system and
+       crash. To see which library is used, run the following after the build:
+       <screen>
+         otool -L src/.libs/libyaz.5.dylib
+       </screen>
+     </para>
+     <para>
        The macOS SDK includes <literal>libedit</literal>, which provides
        a Readline-compatible interface. With the default SDK search paths,
        <command>configure</command> detects it automatically.
