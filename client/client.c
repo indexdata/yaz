@@ -793,6 +793,30 @@ static int session_connect(void)
     return r;
 }
 
+#if YAZ_HAVE_XML2
+/* Connects for an SRU request, if not already connected. protocol is that of
+   the previous connection, so cur_host may turn out to be a Z39.50 target.
+   In that case Init is sent. Unless the SRU request can be sent, out is reset
+   and what the caller has stored there is gone. Returns 1 if the SRU request
+   can be sent; 0 otherwise. */
+static int session_connect_SRW(void)
+{
+    if (!conn && session_connect() == 2)
+    {
+        if (auto_wait)
+            wait_and_handle_response(0);
+        printf("Target is Z39.50. SRU request not sent\n");
+        return 0;
+    }
+    if (!conn)
+    {
+        odr_reset(out); /* release what the caller has stored there */
+        return 0;
+    }
+    return 1;
+}
+#endif
+
 static int cmd_open(const char *arg)
 {
     if (arg)
@@ -2419,6 +2443,11 @@ static int cmd_update_common(const char *arg, int version)
     if (protocol == PROTO_HTTP)
         return send_SRW_update(action_no, recid, rec_buf, rec_len);
 #endif
+    if (only_z3950())
+    {
+        odr_reset(out); /* release the record */
+        return 1;
+    }
     return send_Z3950_update(version, action_no, recid, rec_buf, rec_len);
 }
 
@@ -2426,9 +2455,7 @@ static int cmd_update_common(const char *arg, int version)
 static int send_SRW_update(int action_no, const char *recid,
                            char *rec_buf, int rec_len)
 {
-    if (!conn)
-        session_connect();
-    if (!conn)
+    if (!session_connect_SRW())
         return 0;
     else
     {
@@ -2684,9 +2711,7 @@ static int cmd_explain(const char *arg)
     if (protocol != PROTO_HTTP)
         return 0;
 #if YAZ_HAVE_XML2
-    if (!conn)
-        session_connect();
-    if (conn)
+    if (session_connect_SRW())
     {
         Z_SRW_PDU *sr = 0;
 
@@ -2872,9 +2897,7 @@ static int cmd_find(const char *arg)
     if (protocol == PROTO_HTTP)
     {
 #if YAZ_HAVE_XML2
-        if (!conn)
-            session_connect();
-        if (!conn)
+        if (!session_connect_SRW())
             return 0;
         if (!send_SRW_searchRequest(arg))
             return 0;
@@ -3245,9 +3268,7 @@ static int cmd_show(const char *arg)
     if (protocol == PROTO_HTTP)
     {
 #if YAZ_HAVE_XML2
-        if (!conn)
-            session_connect();
-        if (!conn)
+        if (!session_connect_SRW())
             return 0;
         if (!send_SRW_presentRequest(arg))
             return 0;
@@ -3639,9 +3660,7 @@ static int cmd_scan_common(const char *set, const char *arg)
     if (protocol == PROTO_HTTP)
     {
 #if YAZ_HAVE_XML2
-        if (!conn)
-            session_connect();
-        if (!conn)
+        if (!session_connect_SRW())
             return 0;
         if (send_SRW_scanRequest(scan_query, pos_p, scan_size) < 0)
             return 0;
