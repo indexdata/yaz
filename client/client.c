@@ -4032,7 +4032,10 @@ static int cmd_set_berfile(const char *arg)
 
 static int cmd_set_apdufile(const char *arg)
 {
-    if (apdu_file && apdu_file != stderr && apdu_file != stderr)
+    /* print is also used when the APDU log is off, and must not refer to a
+       closed file */
+    odr_setprint_noclose(print, stderr);
+    if (apdu_file && apdu_file != stderr)
         fclose(apdu_file);
     if (!strcmp(arg, ""))
         apdu_file = 0;

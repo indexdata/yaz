@@ -5,7 +5,7 @@ bin_PROGRAMS=yaz-client
 EXTRA_PROGRAMS=bertorture
 
 check_PROGRAMS = test_client_history
-check_SCRIPTS = test_client_history.sh
+check_SCRIPTS = test_client_history.sh test_client_commands.sh
 TESTS = $(check_PROGRAMS) $(check_SCRIPTS)
 EXTRA_DIST = default.bib $(check_SCRIPTS)
 
