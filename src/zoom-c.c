@@ -28,12 +28,6 @@
 #include <yaz/facet.h>
 #include <yaz/copy_types.h>
 
-#include <yaz/shptr.h>
-
-#if SHPTR
-YAZ_SHPTR_TYPE(WRBUF)
-#endif
-
 static int log_api0 = 0;
 static int log_details0 = 0;
 
@@ -746,12 +740,6 @@ ZOOM_resultset ZOOM_resultset_create(void)
     r->facets_names = 0;
     r->mutex = 0;
     yaz_mutex_create(&r->mutex);
-#if SHPTR
-    {
-        WRBUF w = wrbuf_alloc();
-        YAZ_SHPTR_INIT(r->record_wrbuf, w);
-    }
-#endif
     resultset_use(1);
     r->mc_key = 0;
     r->live_set = 0;
@@ -932,9 +920,6 @@ static void resultset_destroy(ZOOM_resultset r)
         odr_destroy(r->odr);
         odr_destroy(r->record_odr);
         yaz_mutex_destroy(&r->mutex);
-#if SHPTR
-        YAZ_SHPTR_DEC(r->record_wrbuf, wrbuf_destroy);
-#endif
         wrbuf_destroy(r->mc_key);
         resultset_use(-1);
         xfree(r);

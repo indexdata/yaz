@@ -217,7 +217,8 @@ ZOOM_resultset_facets_names(ZOOM_resultset r)
 /* ----------------------------------------------------------- */
 /* records */
 
-/* get record information, in a form given by type */
+/* get record information, in a form given by type. The result is valid
+   for as long as the record */
 ZOOM_API(const char *)
 ZOOM_record_get(ZOOM_record rec, const char *type, int *len);
 

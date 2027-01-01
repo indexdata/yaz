@@ -19,19 +19,17 @@
 
 #include <yaz/diagbib1.h>
 #include <yaz/record_render.h>
-#include <yaz/shptr.h>
 
-#if SHPTR
-YAZ_SHPTR_TYPE(WRBUF)
-#endif
+/* text returned by ZOOM_record_get. Lives as long as its record */
+struct ZOOM_record_text {
+    struct ZOOM_record_text *next;
+    size_t len;
+    char buf[];
+};
 
 struct ZOOM_record_p {
     ODR odr;
-#if SHPTR
-    struct WRBUF_shptr *record_wrbuf;
-#else
-    WRBUF wrbuf;
-#endif
+    struct ZOOM_record_text *texts;
 
     Z_NamePlusRecord *npr;
     const char *schema;
@@ -124,12 +122,7 @@ static ZOOM_record record_cache_add(ZOOM_resultset r,
         size_t h = record_hash(pos, r->record_hash_size);
         rc = (ZOOM_record_cache) odr_malloc(r->record_odr, sizeof(*rc));
         rc->rec.odr = 0;
-#if SHPTR
-        YAZ_SHPTR_INC(r->record_wrbuf);
-        rc->rec.record_wrbuf = r->record_wrbuf;
-#else
-        rc->rec.wrbuf = 0;
-#endif
+        rc->rec.texts = 0;
         rc->elementSetName = odr_strdup_null(r->record_odr, elementSetName);
 
         rc->syntax = odr_strdup_null(r->record_odr, syntax);
@@ -235,11 +228,7 @@ ZOOM_API(ZOOM_record)
 
     ZOOM_record nrec = (ZOOM_record) xmalloc(sizeof(*nrec));
     nrec->odr = odr_createmem(ODR_DECODE);
-#if SHPTR
-    nrec->record_wrbuf = 0;
-#else
-    nrec->wrbuf = 0;
-#endif
+    nrec->texts = 0;
     odr_setbuf(nrec->odr, buf, size, 0);
     if (!z_NamePlusRecord(nrec->odr, &nrec->npr, 0, 0))
     {
@@ -263,13 +252,12 @@ static void ZOOM_record_release(ZOOM_record rec)
     if (!rec)
         return;
 
-#if SHPTR
-    if (rec->record_wrbuf)
-        YAZ_SHPTR_DEC(rec->record_wrbuf, wrbuf_destroy);
-#else
-    if (rec->wrbuf)
-        wrbuf_destroy(rec->wrbuf);
-#endif
+    while (rec->texts)
+    {
+        struct ZOOM_record_text *t = rec->texts;
+        rec->texts = t->next;
+        xfree(t);
+    }
 
     if (rec->odr)
         odr_destroy(rec->odr);
@@ -291,6 +279,24 @@ ZOOM_API(void)
     odr_reset(r->record_odr);
 }
 
+/* returns a copy of buf that the record owns. An existing copy is reused,
+   so that the record does not grow if the same text is asked for again */
+static const char *record_keep_text(ZOOM_record rec,
+                                    const char *buf, size_t len)
+{
+    struct ZOOM_record_text *t;
+
+    for (t = rec->texts; t; t = t->next)
+        if (t->len == len && !memcmp(t->buf, buf, len))
+            return t->buf;
+    t = (struct ZOOM_record_text *) xmalloc(sizeof(*t) + len + 1);
+    memcpy(t->buf, buf, len);
+    t->buf[len] = '\0';
+    t->len = len;
+    t->next = rec->texts;
+    rec->texts = t;
+    return t->buf;
+}
 
 ZOOM_API(const char *)
     ZOOM_record_get(ZOOM_record rec, const char *type_spec, int *len)
@@ -301,19 +307,16 @@ ZOOM_API(const char *)
     if (!rec || !rec->npr)
         return 0;
 
-#if SHPTR
-    if (!rec->record_wrbuf)
-    {
-        WRBUF w = wrbuf_alloc();
-        YAZ_SHPTR_INIT(rec->record_wrbuf, w);
-    }
-    WRBUF wrbuf = rec->record_wrbuf->ptr;
-#else
-    if (!rec->wrbuf)
-        rec->wrbuf = wrbuf_alloc();
-    WRBUF wrbuf = rec->wrbuf;
-#endif
-    return yaz_record_render(rec->npr, rec->schema, wrbuf, type_spec, len);
+    /* The result is either part of the record or made in w. That depends
+       on the record syntax, which the server decides, so the caller can not
+       tell. Make both valid for as long as the record */
+    WRBUF w = wrbuf_alloc();
+    const char *ret =
+        yaz_record_render(rec->npr, rec->schema, w, type_spec, len);
+    if (ret == wrbuf_buf(w))
+        ret = record_keep_text(rec, ret, wrbuf_len(w));
+    wrbuf_destroy(w);
+    return ret;
 }
 
 ZOOM_API(int)
