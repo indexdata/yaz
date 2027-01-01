@@ -902,10 +902,12 @@ static void tst_srw_bad_text(void)
 }
 
 /* recordData with packing XML is a copy of the root element only: a record
-   with references to entities of its DTD is left out */
+   with a document type declaration is left out */
 static void tst_srw_record_xml(void)
 {
     static const char *data[] = {
+        "<r>a &amp; &#228;</r>",
+        "<!DOCTYPE r><r/>",
         "<!DOCTYPE r SYSTEM \"r.dtd\"><r>a &amp; &#228;</r>",
         "<!DOCTYPE r SYSTEM \"r.dtd\"><r>a &any;</r>",
         "<!DOCTYPE r [<!ENTITY e \"x\">]><r>a &e;</r>",
@@ -950,13 +952,12 @@ static void tst_srw_record_xml(void)
         {
             YAZ_CHECK(strstr(buf, "recordData><r>a &amp; &#xE4;</r></"));
         }
-        else if (buf && i != 4)
+        else if (buf)
         {
             YAZ_CHECK(!strstr(buf, "recordData"));
         }
-        /* Some libxml2 versions resolve the namespace entity to http://x.
-           Keeping that standalone root is safe; the full response must
-           always be well-formed, including its namespace bindings. */
+        /* The full response must always be well-formed, including its
+           namespace bindings. */
         if (buf)
         {
             xmlParserCtxtPtr ctxt = xmlNewParserCtxt();

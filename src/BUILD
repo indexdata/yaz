@@ -231,7 +231,7 @@ cc_library(
 	 "thread_create", "spipe", "url", "backtrace"
 	 ])
 	 + h_dir(".", ["cclp", "comstack-p", "iconv-p", "mime", "mutex-p",
-	   "odr-priv", "sru-p", "zoom-p", "config", "diag-entry", "xml_util"
+	   "odr-priv", "sru-p", "zoom-p", "config", "diag-entry"
 	 ])
 	 ,
     hdrs = h_dir("yaz", Z3950_FILES + [

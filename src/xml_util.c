@@ -4,24 +4,19 @@
  */
 /**
  * \file xml_util.c
- * \brief Private XML utilities
+ * \brief XML utilities
  */
 #if HAVE_CONFIG_H
 #include <config.h>
 #endif
 
 #include <limits.h>
-#include "xml_util.h"
+#include <yaz/srw.h>
+#include <yaz/xml_util.h>
+#include "sru-p.h"
 
 #if YAZ_HAVE_XML2
 #include <libxml/parserInternals.h>
-
-xmlDocPtr yaz_xml_parse_memory(const char *buf, size_t len)
-{
-    if (len > INT_MAX)
-        return NULL;
-    return xmlParseMemory(buf, (int) len);
-}
 
 /* SAX internalSubset: called when the name of the document type is read
    and before any of its declarations are */
@@ -35,7 +30,7 @@ static void refuse_doctype(void *ctx, const xmlChar *name,
     xmlStopParser(ctxt);
 }
 
-xmlDocPtr yaz_xml_parse_memory_no_dtd(const char *buf, size_t len)
+xmlDocPtr yaz_xml_parse_memory(const char *buf, size_t len)
 {
     xmlDocPtr doc;
     xmlParserCtxtPtr ctxt;
@@ -48,10 +43,20 @@ xmlDocPtr yaz_xml_parse_memory_no_dtd(const char *buf, size_t len)
     if (!ctxt)
         return NULL;
     ctxt->sax->internalSubset = refuse_doctype;
+    /* Without recovery, libxml2 makes no SAX calls after an error, but goes
+       on parsing. An error before the DTD would then let the DTD through.
+       The document is not well-formed, so it is refused below anyway. */
+#if LIBXML_VERSION >= 21400
+    xmlCtxtSetOptions(ctxt, xmlCtxtGetOptions(ctxt) | XML_PARSE_RECOVER);
+#else
+    ctxt->recovery = 1;
+#endif
     xmlParseDocument(ctxt);
     doc = ctxt->myDoc;
     ctxt->myDoc = NULL;
-    if (!ctxt->wellFormed)
+    /* at a limit for memory the parser stops, but it may leave wellFormed as
+       it is, also if there is no root element yet */
+    if (!ctxt->wellFormed || ctxt->errNo == XML_ERR_NO_MEMORY)
     {
         xmlFreeDoc(doc);
         doc = NULL;
@@ -60,28 +65,8 @@ xmlDocPtr yaz_xml_parse_memory_no_dtd(const char *buf, size_t len)
     return doc;
 }
 
-static int has_entity_ref(const xmlNode *ptr)
-{
-    const xmlAttr *attr;
-    const xmlNode *c;
-
-    if (!ptr)
-        return 0;
-    if (ptr->type == XML_ENTITY_REF_NODE)
-        return 1;
-    if (ptr->type != XML_ELEMENT_NODE)
-        return 0;
-    for (attr = ptr->properties; attr; attr = attr->next)
-        for (c = attr->children; c; c = c->next)
-            if (has_entity_ref(c))
-                return 1;
-    for (c = ptr->children; c; c = c->next)
-        if (has_entity_ref(c))
-            return 1;
-    return 0;
-}
-/* Check the serialized root without its DTD. In particular, namespace
-   values can serialize badly even when there are no entity-ref nodes. */
+/* Check the serialized root. In particular, libxml2 does not escape
+   namespace values, and accepts prefixes that are not declared. */
 int yaz_xml_is_standalone(xmlNodePtr root)
 {
     xmlBufferPtr buf;
@@ -90,7 +75,7 @@ int yaz_xml_is_standalone(xmlNodePtr root)
     xmlDocPtr doc;
     int ok = 0;
 
-    if (!root || has_entity_ref(root))
+    if (!root)
         return 0;
     buf = xmlBufferCreate();
     if (!buf)

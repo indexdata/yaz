@@ -67,6 +67,7 @@
 #include <yaz/facet.h>
 #include <yaz/cookie.h>
 #include <yaz/snprintf.h>
+#include <yaz/xml_util.h>
 
 #if HAVE_READLINE_READLINE_H
 #include <readline/readline.h>
@@ -933,7 +934,7 @@ static void print_xml_record(const char *buf, int len)
     if (pretty_xml)
     {
         xmlKeepBlanksDefault(0); /* get get xmlDocFormatMemory to work! */
-        xmlDocPtr doc = xmlParseMemory(buf, len);
+        xmlDocPtr doc = yaz_xml_parse_memory(buf, len);
         if (doc)
         {
             xmlChar *xml_mem;

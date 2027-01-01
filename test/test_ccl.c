@@ -13,7 +13,7 @@
 #include <yaz/xmalloc.h>
 #include <yaz/zoom.h>
 
-#include "xml_util.h"
+#include <yaz/xml_util.h>
 #if YAZ_HAVE_XML2
 #include <libxml/parser.h>
 #endif

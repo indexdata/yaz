@@ -24,7 +24,7 @@
 #include <libxslt/xslt.h>
 #endif
 
-#include "xml_util.h"
+#include <yaz/xml_util.h>
 
 yaz_record_conv_t conv_configure(const char *xmlstring, WRBUF w)
 {
@@ -881,6 +881,107 @@ static void tst_xslt_import(void)
 
 #endif
 
+#if YAZ_HAVE_XML2
+static int dtd_errors;
+
+static void count_dtd_errors(void *data, const xmlError *error)
+{
+    if (error->line >= 3)
+        dtd_errors++;
+}
+
+/* A document type declaration is refused, and its contents (from line 3)
+   are not parsed, also if there is an error before it. */
+static void tst_refuse_dtd(void)
+{
+    static const char *prolog[] = {
+        "",
+        "<?xml version=\"1.0\"?>",
+        "<?xml ?>",
+        "<?xml version='9'?>",
+        "<?xml version='1.0' standalone='x'?>",
+        "<!-- -- -->",
+        "<!-- \xff -->",
+        "<?xml version='1.0'?><?xml x?>",
+        0
+    };
+    static const char *doctype[] = {
+        "<!DOCTYPE r [",
+        "<!DOCTYPE [",
+        "<!DOCTYPE r SYSTEM [",
+        "<!DOCTYPE r SYSTEM 'r.dtd' [",
+        0
+    };
+    int i, j;
+    WRBUF w = wrbuf_alloc();
+
+    xmlSetStructuredErrorFunc(0, (xmlStructuredErrorFunc) count_dtd_errors);
+    for (i = 0; prolog[i]; i++)
+        for (j = 0; doctype[j]; j++)
+        {
+            wrbuf_rewind(w);
+            wrbuf_printf(w, "%s\n%s\n<!BAD>]>\n<r/>", prolog[i], doctype[j]);
+            dtd_errors = 0;
+            YAZ_CHECK(!yaz_xml_parse_memory(wrbuf_buf(w), wrbuf_len(w)));
+            YAZ_CHECK_EQ(dtd_errors, 0);
+        }
+    xmlSetStructuredErrorFunc(0, 0);
+
+    /* no recovery of a document that is not well-formed */
+    YAZ_CHECK(!yaz_xml_parse_memory("<r><a></r>", 10));
+    YAZ_CHECK(!yaz_xml_parse_memory("<r>&e;</r>", 10));
+    YAZ_CHECK(!yaz_xml_parse_memory("<r/><r/>", 8));
+    YAZ_CHECK(!yaz_xml_parse_memory("", 0));
+    xmlDocPtr doc = yaz_xml_parse_memory("<r>&lt;&#65;</r>", 16);
+    YAZ_CHECK(doc);
+    xmlFreeDoc(doc);
+    wrbuf_destroy(w);
+}
+
+/* Some versions of libxml2 stop at a limit for the total length of names. If
+   that is before the root element, the document is reported as well-formed,
+   but has no root. Others parse all of it. */
+static void tst_no_root(void)
+{
+    const int name_len = 45000, no = 400;
+    WRBUF w = wrbuf_alloc();
+
+    for (int i = 0; i < no; i++)
+    {
+        wrbuf_printf(w, "<?p%d", i);
+        for (int j = 0; j < name_len; j++)
+            wrbuf_putc(w, 'x');
+        wrbuf_puts(w, "?>");
+    }
+    wrbuf_puts(w, "<r/>");
+
+    xmlDocPtr doc = yaz_xml_parse_memory(wrbuf_buf(w), wrbuf_len(w));
+    YAZ_CHECK(!doc || xmlDocGetRootElement(doc));
+    xmlFreeDoc(doc);
+    wrbuf_destroy(w);
+}
+
+/* XSLT and XPath do not get a record with entities */
+static void tst_conv_dtd(void)
+{
+    const char *conf = "<backend><select path=\"/r\"/></backend>";
+    const char *rec = "<!DOCTYPE r [<!ENTITY e \"x\">]><r>&e;</r>";
+    WRBUF out = wrbuf_alloc();
+    yaz_record_conv_t p = yaz_record_conv_create();
+    xmlDocPtr doc = yaz_xml_parse_memory(conf, strlen(conf));
+
+    YAZ_CHECK_EQ(yaz_record_conv_configure(p, xmlDocGetRootElement(doc)), 0);
+    YAZ_CHECK_EQ(yaz_record_conv_record(p, "<r>x</r>", 8, out), 0);
+    YAZ_CHECK(!strcmp(wrbuf_cstr(out), "x"));
+    wrbuf_rewind(out); /* the record is appended to it */
+    YAZ_CHECK(yaz_record_conv_record(p, rec, strlen(rec), out) != 0);
+    YAZ_CHECK(!strcmp(yaz_record_conv_get_error(p), "xmlParseMemory failed"));
+    xmlFreeDoc(doc);
+    yaz_record_conv_destroy(p);
+    wrbuf_destroy(out);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -889,6 +990,9 @@ int main(int argc, char **argv)
     tst_error_log();
     tst_configure();
     tst_convert_r();
+    tst_refuse_dtd();
+    tst_no_root();
+    tst_conv_dtd();
 #endif
 #if YAZ_HAVE_XSLT
     tst_convert1();

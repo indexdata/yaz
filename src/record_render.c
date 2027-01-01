@@ -21,7 +21,9 @@
 #include <yaz/proto.h>
 #include <yaz/oid_db.h>
 #include <yaz/base64.h>
-#include "xml_util.h"
+#include <yaz/xml_util.h>
+#include <yaz/srw.h>
+#include "sru-p.h"
 
 #if YAZ_HAVE_XML2
 #include <libxml/parser.h>
@@ -290,7 +292,7 @@ static int replace_node(NMEM nmem, xmlNode *ptr,
     if (res && len >= 0)
     {
         xmlDoc *doc = yaz_xml_parse_memory(res, len);
-        /* Keep XML that cannot stand alone without its DTD as text. */
+        /* Keep XML that cannot be embedded as text. */
         if (doc && yaz_xml_is_standalone(xmlDocGetRootElement(doc)))
         {
             xmlNode *nptr = xmlDocCopyNode(xmlDocGetRootElement(doc),

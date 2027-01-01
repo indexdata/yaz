@@ -57,6 +57,13 @@ void add_xsd_integer(xmlNodePtr ptr, const char *elem, const Odr_int *val);
 xmlNodePtr add_xsd_string_n(xmlNodePtr ptr, const char *elem, const char *val,
                             int len);
 
+/** \brief whether an element can be embedded in another document
+    \param root root of a document from yaz_xml_parse_memory
+    \retval 1 it serializes as well-formed, namespace-well-formed XML
+    \retval 0 it does not
+*/
+int yaz_xml_is_standalone(xmlNodePtr root);
+
 void add_XML_n(xmlNodePtr ptr, const char *elem, char *val, int len,
                xmlNsPtr ns_ptr);
 

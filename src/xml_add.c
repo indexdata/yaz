@@ -20,18 +20,18 @@
 #if YAZ_HAVE_XML2
 #include <libxml/chvalid.h>
 #include "sru-p.h"
-#include "xml_util.h"
+#include <yaz/xml_util.h>
 
 void add_XML_n(xmlNodePtr ptr, const char *elem, char *val, int len,
                xmlNsPtr ns_ptr)
 {
     if (val)
     {
-        xmlDocPtr doc = xmlParseMemory(val,len);
+        xmlDocPtr doc = yaz_xml_parse_memory(val, len);
         if (doc)
         {
             xmlNodePtr t = xmlDocGetRootElement(doc);
-            /* The embedded root must remain valid without its DTD. */
+            /* The embedded root must be well-formed by itself. */
             if (yaz_xml_is_standalone(t))
             {
                 xmlNodePtr c = xmlNewChild(ptr, ns_ptr, BAD_CAST elem, 0);

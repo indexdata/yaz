@@ -18,7 +18,7 @@
 
 #include <libxml/parser.h>
 #include <libxml/tree.h>
-#include "xml_util.h"
+#include <yaz/xml_util.h>
 
 yaz_retrieval_t conv_configure(const char *xmlstring, WRBUF w)
 {
