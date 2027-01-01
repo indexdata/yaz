@@ -115,7 +115,8 @@ class CACertTests(unittest.TestCase):
                       "keyUsage=critical,keyCertSign,cRLSign\n"
                       + ("extendedKeyUsage=%s\n" % usage if usage else ""))
             cls.issue("by-" + name, "server", name, (cls.path / "server.ext").read_text())
-            cls.concat("chain-" + name, "by-" + name, name)
+            cls.concat("chain-" + name, "by-" + name, name,
+                       *([] if issuer == "ca" else [issuer]))
         cls.concat("chain-extra", "by-server-ca", "client-ca", "server-ca")
         cls.concat("all-ca", "ca", "server-ca", "client-ca", "nested-ca")
         (cls.path / "bundle.pem").write_bytes(
@@ -179,6 +180,7 @@ class CACertTests(unittest.TestCase):
             ("server CA sent", "ca.pem", False, "localhost", "chain-server-ca", True, False),
             ("any usage CA sent", "ca.pem", False, "localhost", "chain-any-ca", False, False),
             ("client CA sent", "ca.pem", False, "localhost", "chain-client-ca", False, False),
+            ("CA below client CA sent", "ca.pem", False, "localhost", "chain-nested-ca", False, False),
             ("unused client CA sent", "ca.pem", False, "localhost", "chain-extra", True, False),
             ("server CA in bundle", "all-ca.pem", False, "localhost", "by-server-ca", True, False),
             ("client CA in bundle", "all-ca.pem", False, "localhost", "by-client-ca", True, False),
