@@ -155,8 +155,24 @@ ZOOM_resultset_destroy(ZOOM_resultset r);
 
 /** release result set from connection.
 
-    The result will will no longer be able to perform retrievals
+    The result will no longer be able to perform retrievals
     from the connection from which it was created.
+
+    The result set gets its own copy of the options of the connection, and
+    does not see later changes to them. Callbacks set with
+    ZOOM_options_set_callback are still called, with the same handle. So,
+    the handle must be valid for as long as the result set exists.
+
+    A value that was returned by ZOOM_resultset_option_get before the release
+    may still belong to the connection, and is then no longer valid when that
+    option of the connection is changed. Copy the value, or get it again
+    after the release.
+
+    The result set may be destroyed by another thread than the one that uses
+    the connection. It may also be used by another thread, but only when the
+    connection has no pending tasks for it, since their responses are stored
+    in the result set. What an option callback refers to must be protected
+    by the application if more threads use it.
 */
 ZOOM_API(void)
 ZOOM_resultset_release(ZOOM_resultset r);

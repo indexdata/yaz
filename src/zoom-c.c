@@ -611,7 +611,8 @@ ZOOM_API(void)
     }
 }
 
-ZOOM_API(void) ZOOM_resultset_release(ZOOM_resultset r)
+/* removes result set from its connection */
+static void resultset_unlink(ZOOM_resultset r)
 {
     if (r->connection)
     {
@@ -629,6 +630,15 @@ ZOOM_API(void) ZOOM_resultset_release(ZOOM_resultset r)
         }
         r->connection = 0;
     }
+}
+
+ZOOM_API(void) ZOOM_resultset_release(ZOOM_resultset r)
+{
+    resultset_unlink(r);
+    /* The options may now be used by another thread. That also goes for a
+       result set whose connection was destroyed before this */
+    if (!r->old_options)
+        r->old_options = ZOOM_options_detach(r->options);
 }
 
 ZOOM_API(void)
@@ -732,6 +742,8 @@ ZOOM_resultset ZOOM_resultset_create(void)
     r->r_sort_spec = 0;
     r->query = 0;
     r->connection = 0;
+    r->options = 0;
+    r->old_options = 0;
     r->databaseNames = 0;
     r->num_databaseNames = 0;
     r->req_facets = 0;
@@ -914,9 +926,10 @@ static void resultset_destroy(ZOOM_resultset r)
 
         yaz_log(log_details0, "%p ZOOM_connection resultset_destroy: Deleting resultset (%p) ", r->connection, r);
         ZOOM_resultset_cache_reset(r);
-        ZOOM_resultset_release(r);
+        resultset_unlink(r);
         ZOOM_query_destroy(r->query);
         ZOOM_options_destroy(r->options);
+        ZOOM_options_destroy(r->old_options);
         odr_destroy(r->odr);
         odr_destroy(r->record_odr);
         yaz_mutex_destroy(&r->mutex);

@@ -25,11 +25,16 @@
 #include <yaz/log.h>
 #include <yaz/snprintf.h>
 
-#if YAZ_POSIX_THREADS
+#ifdef _WIN32
+#include <windows.h>
+#elif YAZ_POSIX_THREADS
 #include <pthread.h>
 #endif
 
-#if YAZ_POSIX_THREADS
+#ifdef _WIN32
+/* Unlike a critical section, this needs no call to initialize it */
+static SRWLOCK nmem_mutex = SRWLOCK_INIT;
+#elif YAZ_POSIX_THREADS
 static pthread_mutex_t nmem_mutex = PTHREAD_MUTEX_INITIALIZER;
 #endif
 static size_t no_nmem_handles = 0;
@@ -73,14 +78,18 @@ static int log_level_initialized = 0;
 
 static void nmem_lock(void)
 {
-#if YAZ_POSIX_THREADS
+#ifdef _WIN32
+    AcquireSRWLockExclusive(&nmem_mutex);
+#elif YAZ_POSIX_THREADS
     pthread_mutex_lock(&nmem_mutex);
 #endif
 }
 
 static void nmem_unlock(void)
 {
-#if YAZ_POSIX_THREADS
+#ifdef _WIN32
+    ReleaseSRWLockExclusive(&nmem_mutex);
+#elif YAZ_POSIX_THREADS
     pthread_mutex_unlock(&nmem_mutex);
 #endif
 }

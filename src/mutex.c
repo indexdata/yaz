@@ -127,12 +127,19 @@ void yaz_mutex_leave(YAZ_MUTEX p)
 #ifdef _WIN32
         LeaveCriticalSection(&p->handle);
 #elif YAZ_POSIX_THREADS
+        /* when unlocked, another thread may destroy p. So copy what is
+           needed for the message. Do not log before that, since a log
+           handler may use the same mutex */
+        int log_level = p->log_level;
+        char *name = log_level ? strdup(p->name) : 0;
+
         pthread_mutex_unlock(&p->handle);
-        if (p->log_level)
+        if (log_level)
         {
-            yaz_log(p->log_level,
+            yaz_log(log_level,
                     "yaz_mutex_leave: %p tid=%p name=%s unlock",
-                    p, (void *) pthread_self(), p->name);
+                    (void *) p, (void *) pthread_self(), name ? name : "");
+            free(name);
         }
 #endif
     }

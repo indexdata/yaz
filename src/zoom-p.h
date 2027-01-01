@@ -125,6 +125,9 @@ struct ZOOM_resultset_p {
     size_t record_hash_size; /* buckets; initially RECORD_HASH_SIZE */
     size_t record_hash_count; /* records in all buckets */
     ZOOM_options options;
+    ZOOM_options old_options; /* holds what options inherited from before
+                                 release, 0 if not released. Not read, but
+                                 the application may have values from it */
     ZOOM_connection connection;
     char **databaseNames;
     int num_databaseNames;
@@ -206,6 +209,7 @@ typedef enum {
 } zoom_ret;
 
 void ZOOM_options_addref (ZOOM_options opt);
+ZOOM_options ZOOM_options_detach(ZOOM_options opt);
 
 void ZOOM_handle_Z3950_apdu(ZOOM_connection c, Z_APDU *apdu);
 
