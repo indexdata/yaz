@@ -525,11 +525,6 @@ ILL_APDU *getresponse( COMSTACK stack, ODR in_odr ){
     yaz_log(YLOG_DEBUG,"Got a response of %d bytes at %p. res=%d", len_in,buf_in, res);
     if (res<0) {
         yaz_log(YLOG_FATAL,"Could not receive packet. code %d",res );
-        yaz_log(YLOG_DEBUG,"%02x %02x %02x %02x %02x %02x %02x %02x ...",
-                buf_in[0], buf_in[1], buf_in[2], buf_in[3],
-                buf_in[4], buf_in[5], buf_in[6], buf_in[7]  );
-        yaz_log(YLOG_DEBUG,"PDU Dump:");
-        odr_dumpBER(yaz_log_file(), buf_in, len_in);
         exit (5);
     }
     odr_setbuf(in_odr, buf_in, res, 0);
@@ -542,11 +537,8 @@ ILL_APDU *getresponse( COMSTACK stack, ODR in_odr ){
         yaz_snprintf(msg, sizeof(msg), "ODR code %d:%d element=%-20s",
                 err, x, element ? element : "<unknown>");
         yaz_log(YLOG_FATAL,"Error decoding incoming packet: %s",msg);
-        yaz_log(YLOG_DEBUG,"%02x %02x %02x %02x %02x %02x %02x %02x ...",
-                buf_in[0], buf_in[1], buf_in[2], buf_in[3],
-                buf_in[4], buf_in[5], buf_in[6], buf_in[7]  );
         yaz_log(YLOG_DEBUG,"PDU Dump:");
-        odr_dumpBER(yaz_log_file(), buf_in, len_in);
+        odr_dumpBER(yaz_log_file(), buf_in, res);
         yaz_log(YLOG_FATAL,"Error decoding incoming packet: %s",msg);
         exit(6);
     }

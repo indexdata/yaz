@@ -905,6 +905,65 @@ static void tst_connect_surplus(void)
 #endif
 }
 
+/* The proxy hangs up before its status line is complete. The bytes behind
+   the reply in the receive buffer are leftovers, not part of the reply. */
+static void check_connect_truncated(const char *reply, const char *stale)
+{
+    COMSTACK cs;
+    char *buf;
+    size_t len = strlen(reply);
+    int fd[2], r, saved_errno;
+
+    r = socketpair(AF_UNIX, SOCK_STREAM, 0, fd);
+    saved_errno = errno;
+    if (r == -1 && (saved_errno == EPERM || saved_errno == EACCES))
+    {
+        fprintf(stderr, "Skipping CONNECT truncated: socketpair denied\n");
+        return;
+    }
+    YAZ_CHECK_EQ(r, 0);
+    if (r != 0)
+        return;
+    cs = yaz_tcpip_create3(fd[0], CS_FLAGS_BLOCKING, PROTO_HTTP,
+                           "target.example:80", 0, 0);
+    YAZ_CHECK(cs);
+    if (!cs)
+    {
+        close(fd[0]);
+        close(fd[1]);
+        return;
+    }
+    YAZ_CHECK_EQ(write(fd[1], reply, len), len);
+    shutdown(fd[1], SHUT_WR);
+    /* plant the missing tail in a block the receive buffer may reuse */
+    buf = (char *) xmalloc(4096);
+    strcpy(buf + len, stale);
+    xfree(buf);
+    cs->state = CS_ST_CONNECTING;
+    r = cs_rcvconnect(cs);
+    saved_errno = errno;
+    /* Some sandboxes permit socketpair but deny send. */
+    if (r == -1 && cs_errno(cs) == CSYSERR
+        && (saved_errno == EPERM || saved_errno == EACCES))
+        fprintf(stderr, "Skipping CONNECT truncated: send denied\n");
+    else
+    {
+        YAZ_CHECK_EQ(r, -1);
+        YAZ_CHECK_EQ(cs_errno(cs), CSPROTERR);
+    }
+    cs_close(cs);
+    close(fd[1]);
+}
+
+static void tst_connect_truncated(void)
+{
+    check_connect_truncated("HTTP/1.0 200 Connection established\r", "\n");
+    check_connect_truncated("HTTP/1.0 200 Connection established", "\r\n");
+    check_connect_truncated("HTTP/1.0 200", " OK\r\n");
+    check_connect_truncated("HTTP/1.0 20", "0 OK\r\n");
+    check_connect_truncated("HT", "TP/1.0 200 OK\r\n");
+}
+
 static void tst_head_only_transport(CS_TYPE type)
 {
     static const char head[] =
@@ -1225,6 +1284,7 @@ int main (int argc, char **argv)
 #endif
     tst_redirect_connect();
     tst_connect_surplus();
+    tst_connect_truncated();
 #endif
     YAZ_CHECK_TERM;
 }

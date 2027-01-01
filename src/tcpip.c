@@ -918,7 +918,9 @@ int tcpip_rcvconnect(COMSTACK h)
                 return r;
             if (r <= 0)
                 return -1;
-            if (!yaz_decode_http_response_first(sp->connect_response_buf, sp->connect_response_len, &code, 0, 0, 0, 0))
+            /* only r bytes are received; connect_response_len is the size
+               of the buffer */
+            if (!yaz_decode_http_response_first(sp->connect_response_buf, r, &code, 0, 0, 0, 0))
             {
                 yaz_log(log_level, "tcpip_rcvconnect connect failed: bad response");
                 cs_set_error(h, CSPROTERR, 0);
