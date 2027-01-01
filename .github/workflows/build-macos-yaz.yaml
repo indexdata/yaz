@@ -56,9 +56,11 @@ jobs:
               echo "LDFLAGS=-L$(brew --prefix readline)/lib"
             else
               # Prefer the SDK's libedit readline headers and library stubs.
+              # The SDK has older versions of libxml2 and libxslt, too. Put
+              # Homebrew's first, as their headers are the ones we use.
               sdk_path="$(xcrun --show-sdk-path)"
               echo "CPPFLAGS=-I$sdk_path/usr/include"
-              echo "LDFLAGS=-L$sdk_path/usr/lib"
+              echo "LDFLAGS=-L$(brew --prefix libxml2)/lib -L$(brew --prefix libxslt)/lib -L$sdk_path/usr/lib"
             fi
             echo "XML_CATALOG_FILES=$(brew --prefix)/etc/xml/catalog"
             echo "TCLSH=$(brew --prefix tcl-tk@8)/bin/tclsh8.6"
