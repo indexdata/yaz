@@ -10,6 +10,11 @@
 #include <config.h>
 #endif
 
+/* makes select accept descriptors from FD_SETSIZE and up on macOS */
+#ifndef _DARWIN_UNLIMITED_SELECT
+#define _DARWIN_UNLIMITED_SELECT 1
+#endif
+
 #include <assert.h>
 #include <string.h>
 #include <errno.h>
@@ -38,29 +43,36 @@
 #endif
 
 /*
-  Note that yaz_poll_select is limited as to how many file
-  descriptors it can multiplex due to its use of select() which in
-  turn uses the statically defined fd_set type to be a bitmap of the
-  file descriptors to check.  On Ubuntu 6.06 (and almost certainly on
-  Debian, and probably on all Linuxes, and maybe all Unixes) this is
-  by default set to 1024 (though it may be possible to override this
-  using a #define before including <sys/select.h> -- I've not tried
-  this).  1024 file descriptors is a lot, but not enough in all
-  cases, e.g. when running IRSpy on a large target database.  So you
-  should ensure that YAZ uses ZOOM_yaz_poll_poll() when possible.
+  On Unix, fd_set is a bitmap with room for descriptors below FD_SETSIZE,
+  usually 1024. A process may have more than that, so yaz_poll_select uses
+  arrays of fd_set that are long enough for the largest descriptor.
+  On Windows, fd_set is a list of sockets and FD_SET checks its length. One
+  is enough there.
 */
+#ifdef _WIN32
+#define FDS_INDEX(fd) 0
+#define FDS_BIT(fd) (fd)
+#else
+#define FDS_INDEX(fd) ((fd) / FD_SETSIZE)
+#define FDS_BIT(fd) ((fd) % FD_SETSIZE)
+#endif
+
 int yaz_poll_select(struct yaz_poll_fd *fds, int num_fds, int sec, int nsec)
 {
     struct timeval tv;
-    fd_set input, output, except;
     int i, r;
     int max_fd = 0;
 
-    FD_ZERO(&input);
-    FD_ZERO(&output);
-    FD_ZERO(&except);
-
     assert(num_fds >= 0);
+    for (i = 0; i < num_fds; i++)
+        if (max_fd < fds[i].fd)
+            max_fd = fds[i].fd;
+
+    size_t no_sets = FDS_INDEX(max_fd) + 1;
+    fd_set *input = (fd_set *) xcalloc(3 * no_sets, sizeof(*input));
+    fd_set *output = input + no_sets;
+    fd_set *except = output + no_sets;
+
     for (i = 0; i < num_fds; i++)
     {
         enum yaz_poll_mask mask = fds[i].input_mask;
@@ -71,27 +83,25 @@ int yaz_poll_select(struct yaz_poll_fd *fds, int num_fds, int sec, int nsec)
             continue;
 
         if (mask & yaz_poll_read)
-            FD_SET(fd, &input);
+            FD_SET(FDS_BIT(fd), &input[FDS_INDEX(fd)]);
         if (mask & yaz_poll_write)
-            FD_SET(fd, &output);
+            FD_SET(FDS_BIT(fd), &output[FDS_INDEX(fd)]);
         if (mask & yaz_poll_except)
-            FD_SET(fd, &except);
-        if (max_fd < fd)
-            max_fd = fd;
+            FD_SET(FDS_BIT(fd), &except[FDS_INDEX(fd)]);
     }
     tv.tv_sec = sec;
     tv.tv_usec = nsec / 1000;
 
 #ifdef _WIN32
-    if (!input.fd_count && !output.fd_count && !except.fd_count)
+    if (!input->fd_count && !output->fd_count && !except->fd_count)
     {   /* Winsock select rejects three empty sets; wait as Unix does */
         Sleep(sec == -1 ? INFINITE : sec * 1000 + nsec / 1000000);
         r = 0;
     }
     else
-        r = select(max_fd+1, &input, &output, &except, (sec == -1 ? 0 : &tv));
+        r = select(max_fd+1, input, output, except, (sec == -1 ? 0 : &tv));
 #else
-    r = select(max_fd+1, &input, &output, &except, (sec == -1 ? 0 : &tv));
+    r = select(max_fd+1, input, output, except, (sec == -1 ? 0 : &tv));
 #endif
     if (r >= 0)
     {
@@ -102,16 +112,17 @@ int yaz_poll_select(struct yaz_poll_fd *fds, int num_fds, int sec, int nsec)
             if (!r)
                 yaz_poll_add(mask, yaz_poll_timeout);
             else if (fd >= 0) {
-                if (FD_ISSET(fd, &input))
+                if (FD_ISSET(FDS_BIT(fd), &input[FDS_INDEX(fd)]))
                     yaz_poll_add(mask, yaz_poll_read);
-                if (FD_ISSET(fd, &output))
+                if (FD_ISSET(FDS_BIT(fd), &output[FDS_INDEX(fd)]))
                     yaz_poll_add(mask, yaz_poll_write);
-                if (FD_ISSET(fd, &except))
+                if (FD_ISSET(FDS_BIT(fd), &except[FDS_INDEX(fd)]))
                     yaz_poll_add(mask, yaz_poll_except);
             }
             fds[i].output_mask = mask;
         }
     }
+    xfree(input);
     return r;
 }
 
