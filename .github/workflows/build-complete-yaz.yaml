@@ -32,7 +32,7 @@ jobs:
             tclsh xsltproc docbook docbook-xml docbook-xsl \
             pkg-config libxslt1-dev libgnutls28-dev \
             libreadline-dev libwrap0-dev libicu-dev libstemmer-dev \
-            libhiredis-dev libmemcached-dev
+            libhiredis-dev libmemcached-dev python3 openssl
 
       - name: Run buildconf
         run: ./buildconf.sh
@@ -48,6 +48,9 @@ jobs:
 
       - name: Build and test with GCC
         run: make -j4 check
+
+      - name: Test TLS certificate checks
+        run: python3 test/test_tls_cacert.py
 
       - name: Build distribution archive
         run: make -j4 dist

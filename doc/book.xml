@@ -718,7 +718,7 @@ LDFLAGS="-L/opt/readline/lib $LDFLAGS" ./configure</screen>
 	<para>&yaz; will be linked with the GNU TLS libraries and
 	an SSL COMSTACK will be provided. By default configure enables
 	SSL support for YAZ if the GNU TLS development libraries are found
-	on the system.
+	on the system. Version 3.3.0 or later is required.
 	</para>
        </listitem>
       </varlistentry>
@@ -10475,6 +10475,12 @@ void odr_choice_bias(ODR o, int what);
      certificates in the client bundle, never a CA or server private key.
      The server certificate must name the host used to connect in its Subject
      Alternative Name (SAN); trusting a CA does not disable hostname checking.
+     If the server certificate has an Extended Key Usage, it must include
+     <literal>serverAuth</literal> or <literal>anyExtendedKeyUsage</literal>.
+     If a CA certificate that the server sends, and that is used to verify the
+     server certificate, has one, it must include <literal>serverAuth</literal>.
+     The Extended Key Usage of CA certificates in the client bundle is not
+     checked.
      For several trusted CAs, concatenate their PEM certificates into one bundle.
     </para>
     <para>
