@@ -916,6 +916,8 @@ int tcpip_rcvconnect(COMSTACK h)
             yaz_log(log_level, "tcpip_rcvconnect connect get r=%ld", (long) r);
             if (r == 1)
                 return r;
+            if (r == 0)
+                cs_set_error(h, CSPROTERR, "connection closed by proxy");
             if (r <= 0)
                 return -1;
             /* only r bytes are received; connect_response_len is the size
@@ -1434,8 +1436,8 @@ int tcpip_get(COMSTACK h, char **buf, int *bufsize)
                 }
 #endif
             }
-            else if (!res)
-                return hasread;
+            else if (!res) /* closed. 1 would mean incomplete */
+                return hasread > 1 ? hasread : 0;
         }
         hasread += res;
         if (hasread > h->max_recv_bytes)
@@ -1509,6 +1511,16 @@ int tcpip_put(COMSTACK h, char *buf, int size)
     yaz_log(log_level, "tcpip_put h=%p size=%d", h, size);
     h->io_pending = 0;
     h->event = CS_DATA;
+#if HAVE_GNUTLS_H
+    if (h->type == ssl_type && !state->session
+        && !(state->connect_request && state->connect_phase == 0
+             && buf == wrbuf_buf(state->connect_request)
+             && (size_t) size == wrbuf_len(state->connect_request)))
+    {   /* only the CONNECT request may be sent without TLS */
+        cs_set_error(h, CSOUTSTATE, 0);
+        return -1;
+    }
+#endif
     if (state->towrite < 0)
     {
         state->towrite = size;
