@@ -25,3 +25,8 @@ printf '%s\n' 'set_apdufile' 'quit' > "$dir/input"
 run_client -a "$dir/apdu.log"
 printf '%s\n' "set_apdufile $dir/none/apdu.log" 'quit' > "$dir/input"
 run_client -a "$dir/apdu.log"
+
+# Update without a connection
+printf '%s\n' 'base Default' 'update insert 1 abc' 'quit' > "$dir/input"
+run_client
+grep 'Not connected yet' "$dir/output" > /dev/null

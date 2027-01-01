@@ -5,6 +5,7 @@
 # test_odrcodec.c is generated support for test_odr, not a test program.
 TEST_PROGRAMS = \
     $(BINDIR)\test_charneg.exe \
+    $(BINDIR)\test_client_connect.exe \
     $(BINDIR)\test_client_record.exe \
     $(BINDIR)\test_ccl.exe \
     $(BINDIR)\test_comstack.exe \
@@ -102,6 +103,12 @@ $(TEST_LIB_OBJS)
 
 $(TEST_PROGRAMS): $(TEST_LIB) $(WINDIR)\tests.mak
 
+$(BINDIR)\test_client_connect.exe: $(OBJDIR)\test_client_connect.obj \
+    $(OBJDIR)\test_client_admin.obj $(OBJDIR)\test_client_tabcomplete.obj \
+    $(OBJDIR)\test_client_fhistory.obj
+	$(LINK_TEST) $(OBJDIR)\test_client_connect.obj $(OBJDIR)\test_client_admin.obj \
+        $(OBJDIR)\test_client_tabcomplete.obj $(OBJDIR)\test_client_fhistory.obj /out:$@
+
 $(BINDIR)\test_client_record.exe: $(OBJDIR)\test_client_record.obj \
     $(OBJDIR)\test_client_admin.obj $(OBJDIR)\test_client_tabcomplete.obj \
     $(OBJDIR)\test_client_fhistory.obj
@@ -152,7 +159,7 @@ $(BINDIR)\test_daemon_no_passwd.exe: $(OBJDIR)\test_daemon_no_passwd.obj
 	$(LINK_TEST) $(OBJDIR)\test_daemon_no_passwd.obj /out:$@
 
 $(BINDIR)\test_daemon.exe: $(SRCDIR)\daemon.c
-$(OBJDIR)\test_client_record.obj: $(CLIENTDIR)\client.c
+$(OBJDIR)\test_client_connect.obj $(OBJDIR)\test_client_record.obj: $(CLIENTDIR)\client.c
 $(BINDIR)\test_gfs_vhosts.exe $(BINDIR)\test_statserv_startup.exe: $(SRCDIR)\statserv.c
 
 $(OBJDIR)\test_url_transport.obj: $(SRCDIR)\url.c
