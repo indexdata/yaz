@@ -67,6 +67,7 @@ TEST_PROGRAMS = \
     $(BINDIR)\test_zoom_facet.exe \
     $(BINDIR)\test_zoom_record.exe \
     $(BINDIR)\test_zoom_record_cache.exe \
+    $(BINDIR)\test_zoom_release.exe \
     $(BINDIR)\test_zoom_scan.exe \
     $(BINDIR)\test_zoom_send.exe
 

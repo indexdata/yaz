@@ -25,6 +25,7 @@ struct ZOOM_options_entry {
 };
 
 struct ZOOM_options_p {
+    YAZ_MUTEX mutex;          /* for refcount only */
     int refcount;
     void *callback_handle;
     ZOOM_options_callback callback_func;
@@ -56,13 +57,31 @@ static void append_entry(struct ZOOM_options_entry **e,
     (*e)->next = 0;
 }
 
-ZOOM_API(ZOOM_options)
-    ZOOM_options_dup(ZOOM_options src)
+/* copies made so far. Options may be reached by more than one path, since
+   each has two parents, but are only copied once */
+struct options_copies {
+    struct {
+        ZOOM_options src;
+        ZOOM_options dst;
+    } *ar;
+    size_t num;
+    size_t max;
+};
+
+static ZOOM_options options_dup(ZOOM_options src, int with_callbacks,
+                                struct options_copies *copies)
 {
     if (!src)
         return 0;
     else
     {
+        for (size_t i = 0; i < copies->num; i++)
+            if (copies->ar[i].src == src)
+            {
+                ZOOM_options_addref(copies->ar[i].dst);
+                return copies->ar[i].dst;
+            }
+
         ZOOM_options dst = ZOOM_options_create();
         struct ZOOM_options_entry *src_e = src->entries;
         struct ZOOM_options_entry **dst_e = &dst->entries;
@@ -73,10 +92,53 @@ ZOOM_API(ZOOM_options)
             dst_e = &(*dst_e)->next;
             src_e = src_e->next;
         }
-        dst->parent1 = ZOOM_options_dup(src->parent1);
-        dst->parent2 = ZOOM_options_dup(src->parent2);
+        if (with_callbacks)
+        {
+            dst->callback_func = src->callback_func;
+            dst->callback_handle = src->callback_handle;
+        }
+        if (copies->num == copies->max)
+        {
+            copies->max = copies->max ? 2 * copies->max : 8;
+            copies->ar = xrealloc(copies->ar,
+                                  copies->max * sizeof(*copies->ar));
+        }
+        copies->ar[copies->num].src = src;
+        copies->ar[copies->num].dst = dst;
+        copies->num++;
+
+        dst->parent1 = options_dup(src->parent1, with_callbacks, copies);
+        dst->parent2 = options_dup(src->parent2, with_callbacks, copies);
         return dst;
     }
+}
+
+ZOOM_API(ZOOM_options)
+    ZOOM_options_dup(ZOOM_options src)
+{
+    struct options_copies copies = {0, 0, 0};
+    ZOOM_options dst = options_dup(src, 0, &copies);
+
+    xfree(copies.ar);
+    return dst;
+}
+
+/* Replaces the parents of opt with copies that nobody else refers to.
+   Returns options that hold the old parents. Destroy it when values that
+   were returned from them are no longer in use */
+ZOOM_options ZOOM_options_detach(ZOOM_options opt)
+{
+    ZOOM_options parent1 = opt->parent1;
+    ZOOM_options parent2 = opt->parent2;
+    ZOOM_options old = ZOOM_options_create_with_parent2(parent1, parent2);
+    struct options_copies copies = {0, 0, 0};
+
+    opt->parent1 = options_dup(parent1, 1, &copies);
+    opt->parent2 = options_dup(parent2, 1, &copies);
+    xfree(copies.ar);
+    ZOOM_options_destroy(parent1);
+    ZOOM_options_destroy(parent2);
+    return old;
 }
 
 ZOOM_API(ZOOM_options)
@@ -98,23 +160,27 @@ ZOOM_API(ZOOM_options)
 {
     ZOOM_options opt = (ZOOM_options) xmalloc(sizeof(*opt));
 
+    opt->mutex = 0;
+    yaz_mutex_create(&opt->mutex);
     opt->refcount = 1;
     opt->callback_func = 0;
     opt->callback_handle = 0;
     opt->entries = 0;
     opt->parent1= parent1;
     if (parent1)
-        (parent1->refcount)++;
+        ZOOM_options_addref(parent1);
     opt->parent2= parent2;
     if (parent2)
-        (parent2->refcount)++;
+        ZOOM_options_addref(parent2);
     return opt;
 }
 
 
 void ZOOM_options_addref(ZOOM_options opt)
 {
+    yaz_mutex_enter(opt->mutex);
     (opt->refcount)++;
+    yaz_mutex_leave(opt->mutex);
 }
 
 ZOOM_API(ZOOM_options_callback)
@@ -135,8 +201,10 @@ ZOOM_API(void)
 {
     if (!opt)
         return;
-    (opt->refcount)--;
-    if (opt->refcount == 0)
+    yaz_mutex_enter(opt->mutex);
+    int refcount = --(opt->refcount);
+    yaz_mutex_leave(opt->mutex);
+    if (refcount == 0)
     {
         ZOOM_options_destroy(opt->parent1);
         ZOOM_options_destroy(opt->parent2);
@@ -149,6 +217,7 @@ ZOOM_API(void)
             e = e->next;
             xfree(e0);
         }
+        yaz_mutex_destroy(&opt->mutex);
         xfree(opt);
     }
 }

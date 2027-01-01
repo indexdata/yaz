@@ -35,6 +35,7 @@ struct ZOOM_query_p {
     Z_Query *z_query;
     int sort_strategy;
     Z_SortKeySpecList *sort_spec;
+    YAZ_MUTEX mutex;          /* for refcount only */
     int refcount;
     ODR odr_sort_spec;
     ODR odr_query;
@@ -214,6 +215,8 @@ ZOOM_API(ZOOM_query)
 {
     ZOOM_query s = (ZOOM_query) xmalloc(sizeof(*s));
 
+    s->mutex = 0;
+    yaz_mutex_create(&s->mutex);
     s->refcount = 1;
     s->z_query = 0;
     s->sort_spec = 0;
@@ -232,14 +235,17 @@ ZOOM_API(void)
     if (!s)
         return;
 
-    (s->refcount)--;
-    if (s->refcount == 0)
+    yaz_mutex_enter(s->mutex);
+    int refcount = --(s->refcount);
+    yaz_mutex_leave(s->mutex);
+    if (refcount == 0)
     {
         odr_destroy(s->odr_query);
         odr_destroy(s->odr_sort_spec);
         xfree(s->query_string);
         wrbuf_destroy(s->full_query);
         wrbuf_destroy(s->sru11_sort_spec);
+        yaz_mutex_destroy(&s->mutex);
         xfree(s);
     }
 }
@@ -247,7 +253,9 @@ ZOOM_API(void)
 ZOOM_API(void)
     ZOOM_query_addref(ZOOM_query s)
 {
+    yaz_mutex_enter(s->mutex);
     s->refcount++;
+    yaz_mutex_leave(s->mutex);
 }
 
 
