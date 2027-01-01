@@ -18,6 +18,7 @@
 #include <unicode/utypes.h>   /* Basic ICU data types */
 #include <unicode/uchar.h>    /* char names           */
 
+#include <stdint.h>
 #include <unicode/ucol.h>
 #include <unicode/ubrk.h>
 
@@ -76,6 +77,11 @@ UErrorCode icu_utf16_from_utf8_cstr(struct icu_buf_utf16 * dest16,
 
 const char *icu_buf_utf8_to_cstr(struct icu_buf_utf8 *src8);
 
+
+/* ICU counts in int32_t and does not report when that overflows. A UTF-16
+   unit is at most 3 bytes in UTF-8, so up to this length it can not happen,
+   and there is room for a null byte too */
+#define ICU_UTF16_TO_UTF8_MAX (INT32_MAX / 3)
 
 UErrorCode icu_utf16_to_utf8(struct icu_buf_utf8 *dest8,
                              const struct icu_buf_utf16 *src16,

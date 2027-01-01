@@ -145,6 +145,13 @@ UErrorCode icu_utf16_to_utf8(struct icu_buf_utf8 *dest8,
 {
     int32_t utf8_len = 0;
 
+    if (src16->utf16_len > ICU_UTF16_TO_UTF8_MAX)
+    {
+        icu_buf_utf8_clear(dest8);
+        *status = U_INDEX_OUTOFBOUNDS_ERROR;
+        return *status;
+    }
+
     /* unpaired surrogates have no UTF-8 form; substitute U+FFFD */
     u_strToUTF8WithSub((char *) dest8->utf8, dest8->utf8_cap,
                        &utf8_len,

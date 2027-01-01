@@ -613,6 +613,13 @@ void icu_iter_get_org_info2(yaz_icu_iter_t iter, size_t *start, size_t *len,
     UErrorCode status = U_ZERO_ERROR;
     int failed = 0;
 
+    if (iter->org->utf16_len > ICU_UTF16_TO_UTF8_MAX)
+    {
+        *start = *len = 0;
+        if (cstr)
+            *cstr = "";
+        return;
+    }
     if (iter->org_start < iter->utf16_base)
     {
         iter->utf8_base = 0;

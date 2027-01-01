@@ -1258,6 +1258,26 @@ static void check_org_info_tokenize2(void)
     icu_chain_destroy(chain);
     xmlFreeDoc(doc);
 }
+
+/* the length alone decides, so the one-unit array is never read past */
+static void check_utf16_to_utf8_too_long(void)
+{
+    UErrorCode status = U_ZERO_ERROR;
+    UChar str[] = { 'a' };
+    struct icu_buf_utf16 src16 = { str, 1, 1 };
+    struct icu_buf_utf8 *dest8 = icu_buf_utf8_create(0);
+
+    icu_utf16_to_utf8(dest8, &src16, &status);
+    YAZ_CHECK(U_SUCCESS(status));
+    YAZ_CHECK(!strcmp(icu_buf_utf8_to_cstr(dest8), "a"));
+
+    src16.utf16_len = src16.utf16_cap = INT32_MAX / 3 + 1;
+    icu_utf16_to_utf8(dest8, &src16, &status);
+    YAZ_CHECK_EQ(status, U_INDEX_OUTOFBOUNDS_ERROR);
+    YAZ_CHECK(!strcmp(icu_buf_utf8_to_cstr(dest8), ""));
+
+    icu_buf_utf8_destroy(dest8);
+}
 #endif /* YAZ_HAVE_ICU */
 
 int main(int argc, char **argv)
@@ -1286,6 +1306,7 @@ int main(int argc, char **argv)
     check_chain_nul();
     check_org_info_surrogate();
     check_org_info_tokenize2();
+    check_utf16_to_utf8_too_long();
 
     u_cleanup();
 #else /* YAZ_HAVE_ICU */
