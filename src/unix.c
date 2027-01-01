@@ -672,8 +672,8 @@ static int unix_get(COMSTACK h, char **buf, int *bufsize)
             else
                 return -1;
         }
-        else if (!res)
-            return hasread;
+        else if (!res) /* closed. 1 would mean incomplete */
+            return hasread > 1 ? hasread : 0;
         hasread += res;
         if (hasread > h->max_recv_bytes)
         {

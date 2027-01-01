@@ -703,7 +703,13 @@ static void tst_incomplete_transport(CS_TYPE type)
     if (r == len)
         YAZ_CHECK(!memcmp(buf, response, r));
     YAZ_CHECK(!cs_more(cs));
+
+    /* A single byte is incomplete while the peer is open. Once the peer
+       has closed, nothing more can come, and it is end of file. */
+    YAZ_CHECK_EQ(write(fd[1], response, 1), 1);
+    YAZ_CHECK_EQ(cs_get(cs, &buf, &bufsize), 1);
     close(fd[1]);
+    YAZ_CHECK_EQ(cs_get(cs, &buf, &bufsize), 0);
     cs_close(cs);
     xfree(buf);
 }
@@ -906,8 +912,11 @@ static void tst_connect_surplus(void)
 }
 
 /* The proxy hangs up before its status line is complete. The bytes behind
-   the reply in the receive buffer are leftovers, not part of the reply. */
-static void check_connect_truncated(const char *reply, const char *stale)
+   the reply in the receive buffer are leftovers, not part of the reply.
+   A blocking connect must fail. Returning 1 (incomplete) would be taken for
+   success by callers that only check for a negative value. */
+static void check_connect_truncated(int use_ssl, const char *reply,
+                                    const char *stale)
 {
     COMSTACK cs;
     char *buf;
@@ -924,8 +933,14 @@ static void check_connect_truncated(const char *reply, const char *stale)
     YAZ_CHECK_EQ(r, 0);
     if (r != 0)
         return;
-    cs = yaz_tcpip_create3(fd[0], CS_FLAGS_BLOCKING, PROTO_HTTP,
-                           "target.example:80", 0, 0);
+#if HAVE_GNUTLS_H
+    if (use_ssl)
+        cs = yaz_ssl_create(fd[0], CS_FLAGS_BLOCKING, PROTO_HTTP,
+                            "target.example:443", 0, 0);
+    else
+#endif
+        cs = yaz_tcpip_create3(fd[0], CS_FLAGS_BLOCKING, PROTO_HTTP,
+                               "target.example:80", 0, 0);
     YAZ_CHECK(cs);
     if (!cs)
     {
@@ -939,6 +954,12 @@ static void check_connect_truncated(const char *reply, const char *stale)
     buf = (char *) xmalloc(4096);
     strcpy(buf + len, stale);
     xfree(buf);
+    if (use_ssl)
+    {   /* TLS has not started. Only the CONNECT request may be sent */
+        char request[] = "secret";
+        YAZ_CHECK_EQ(cs_put(cs, request, 6), -1);
+        YAZ_CHECK_EQ(cs_errno(cs), CSOUTSTATE);
+    }
     cs->state = CS_ST_CONNECTING;
     r = cs_rcvconnect(cs);
     saved_errno = errno;
@@ -950,18 +971,28 @@ static void check_connect_truncated(const char *reply, const char *stale)
     {
         YAZ_CHECK_EQ(r, -1);
         YAZ_CHECK_EQ(cs_errno(cs), CSPROTERR);
+        if (use_ssl)
+        {   /* no TLS session, so nothing may be sent */
+            char request[] = "secret";
+            YAZ_CHECK_EQ(cs_put(cs, request, 6), -1);
+            YAZ_CHECK_EQ(cs_errno(cs), CSOUTSTATE);
+        }
     }
     cs_close(cs);
     close(fd[1]);
 }
 
-static void tst_connect_truncated(void)
+static void tst_connect_truncated(int use_ssl)
 {
-    check_connect_truncated("HTTP/1.0 200 Connection established\r", "\n");
-    check_connect_truncated("HTTP/1.0 200 Connection established", "\r\n");
-    check_connect_truncated("HTTP/1.0 200", " OK\r\n");
-    check_connect_truncated("HTTP/1.0 20", "0 OK\r\n");
-    check_connect_truncated("HT", "TP/1.0 200 OK\r\n");
+    check_connect_truncated(use_ssl, "HTTP/1.0 200 Connection established\r",
+                            "\n");
+    check_connect_truncated(use_ssl, "HTTP/1.0 200 Connection established",
+                            "\r\n");
+    check_connect_truncated(use_ssl, "HTTP/1.0 200", " OK\r\n");
+    check_connect_truncated(use_ssl, "HTTP/1.0 20", "0 OK\r\n");
+    check_connect_truncated(use_ssl, "HT", "TP/1.0 200 OK\r\n");
+    check_connect_truncated(use_ssl, "H", "TTP/1.0 200 OK\r\n");
+    check_connect_truncated(use_ssl, "", "HTTP/1.0 200 OK\r\n");
 }
 
 static void tst_head_only_transport(CS_TYPE type)
@@ -1284,7 +1315,10 @@ int main (int argc, char **argv)
 #endif
     tst_redirect_connect();
     tst_connect_surplus();
-    tst_connect_truncated();
+    tst_connect_truncated(0);
+#if HAVE_GNUTLS_H
+    tst_connect_truncated(1);
+#endif
 #endif
     YAZ_CHECK_TERM;
 }
