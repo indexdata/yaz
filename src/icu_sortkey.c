@@ -35,8 +35,13 @@ void icu_sortkey8_from_utf16(UCollator *coll,
     /* we'll fake a capacity of one less, because it turns out
        that ucol_getSortKey writes ONE character too much */
     int32_t cap = dest8->utf8_cap ? dest8->utf8_cap - 1 : 0;
+    /* ICU writes out of bounds if the length of the key overflows int32_t.
+       A UTF-16 unit may give about 50 bytes, so for a very long text only
+       use the first part of it */
+    int32_t src_len = src16->utf16_len > INT32_MAX / 256 ?
+        INT32_MAX / 256 : src16->utf16_len;
 
-    sortkey_len = ucol_getSortKey(coll, src16->utf16, src16->utf16_len,
+    sortkey_len = ucol_getSortKey(coll, src16->utf16, src_len,
                                   dest8->utf8, cap);
 
     /* check for buffer overflow, resize and retry */
@@ -49,7 +54,7 @@ void icu_sortkey8_from_utf16(UCollator *coll,
             return;
         }
         cap = dest8->utf8_cap - 1;
-        sortkey_len = ucol_getSortKey(coll, src16->utf16, src16->utf16_len,
+        sortkey_len = ucol_getSortKey(coll, src16->utf16, src_len,
                                       dest8->utf8, cap);
     }
 
