@@ -21,7 +21,7 @@
 
 #if YAZ_HAVE_XML2
 #include "sru-p.h"
-#include "xml_util.h"
+#include <yaz/xml_util.h>
 
 static int match_element_next(xmlNode **ptr, const char *elem, NMEM nmem,
                               char **val)

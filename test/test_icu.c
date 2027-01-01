@@ -33,7 +33,7 @@
 #include <libxml/xmlmemory.h>
 #endif
 
-#include "xml_util.h"
+#include <yaz/xml_util.h>
 
 #include <string.h>
 #include <stdlib.h>

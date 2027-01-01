@@ -81,7 +81,7 @@ pkginclude_HEADERS = yaz/atoi.h yaz/backend.h yaz/backtrace.h yaz/base64.h \
  yaz/query-charset.h yaz/mutex.h yaz/oid_db.h yaz/oid_util.h \
  yaz/oid_std.h yaz/tokenizer.h yaz/copy_types.h \
  yaz/icu.h yaz/match_glob.h yaz/poll.h yaz/daemon.h yaz/sc.h \
- yaz/xml_include.h yaz/ill.h yaz/ill-core.h yaz/item-req.h \
+ yaz/xml_include.h yaz/xml_util.h yaz/ill.h yaz/ill-core.h yaz/item-req.h \
  yaz/oclc-ill-req-ext.h yaz/z-accdes1.h yaz/z-accform1.h \
  yaz/z-acckrb1.h yaz/z-core.h yaz/z-date.h yaz/z-diag1.h yaz/z-espec1.h \
  yaz/z-estask.h yaz/z-exp.h yaz/z-grs.h yaz/z-mterm2.h yaz/z-opac.h \
@@ -129,7 +129,7 @@ libyaz_la_SOURCES= $(GEN_FILES) \
   init_globals.c \
   zoom-c.c zoom-memcached.c zoom-z3950.c zoom-sru.c zoom-query.c \
   zoom-record-cache.c zoom-event.c \
-  xml_util.c xml_util.h record_render.c zoom-socket.c zoom-opt.c zoom-p.h sru_facet.c sru-p.h \
+  xml_util.c record_render.c zoom-socket.c zoom-opt.c zoom-p.h sru_facet.c sru-p.h \
   grs1disp.c zgdu.c soap.c srw.c srwutil.c uri.c solr.c diag_map.c \
   opac_to_xml.c xml_add.c xml_match.c xml_to_opac.c \
   cclfind.c ccltoken.c cclerrms.c cclqual.c cclptree.c cclp.h \

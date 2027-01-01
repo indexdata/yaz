@@ -22,7 +22,7 @@
 #include <yaz/nmem_xml.h>
 
 #include "sru-p.h"
-#include "xml_util.h"
+#include <yaz/xml_util.h>
 
 #if YAZ_HAVE_XML2
 #include <libxml/parser.h>
@@ -342,7 +342,7 @@ int yaz_solr_decode_response(ODR o, Z_HTTP_Response *hres, Z_SRW_PDU **pdup)
 #if YAZ_HAVE_XML2
     const char *content_buf = hres->content_buf;
     int content_len = hres->content_len;
-    xmlDocPtr doc = yaz_xml_parse_memory_no_dtd(content_buf, content_len);
+    xmlDocPtr doc = yaz_xml_parse_memory(content_buf, content_len);
 
     if (doc)
     {

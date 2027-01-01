@@ -20,7 +20,7 @@
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 #include <yaz/wrbuf.h>
-#include "xml_util.h"
+#include <yaz/xml_util.h>
 
 static const char *soap_v1_1 = "http://schemas.xmlsoap.org/soap/envelope/";
 static const char *soap_v1_2 = "http://www.w3.org/2001/06/soap-envelope";
@@ -44,7 +44,7 @@ int z_soap_codec_enc_xsl(ODR o, Z_SOAP **pp,
         p->ns = soap_v1_1;
 
         /* SOAP 1.1, section 3: no document type declaration */
-        xmlDocPtr doc = yaz_xml_parse_memory_no_dtd(*content_buf, *content_len);
+        xmlDocPtr doc = yaz_xml_parse_memory(*content_buf, *content_len);
         if (!doc)
             return z_soap_error(o, p, "SOAP-ENV:Client",
                                 "Bad XML Document", 0);
