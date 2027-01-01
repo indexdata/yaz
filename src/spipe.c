@@ -21,6 +21,7 @@
 #include <yaz/xmalloc.h>
 #include <yaz/nmem.h>
 #include <yaz/log.h>
+#include <yaz/poll.h>
 #include <yaz/spipe.h>
 
 #if HAVE_UNISTD_H
@@ -40,9 +41,6 @@
 #endif
 #if HAVE_SYS_SOCKET_H
 #include <sys/socket.h>
-#endif
-#if HAVE_SYS_SELECT_H
-#include <sys/select.h>
 #endif
 
 #if HAVE_NETINET_IN_H
@@ -118,7 +116,7 @@ yaz_spipe_t yaz_spipe_create(int port_to_use, WRBUF *err_msg)
         struct sockaddr *addr = 0;
         struct sockaddr caddr;
         YAZ_SOCKLEN_T caddr_len = sizeof(caddr);
-        fd_set write_set;
+        struct yaz_poll_fd yp;
 
         /* create server socket */
         p->m_socket = socket(AF_INET, SOCK_STREAM, 0);
@@ -213,9 +211,9 @@ yaz_spipe_t yaz_spipe_create(int port_to_use, WRBUF *err_msg)
         }
 
         /* complete connect */
-        FD_ZERO(&write_set);
-        FD_SET(p->m_fd[1], &write_set);
-        if (select(p->m_fd[1]+1, 0, &write_set, 0, 0) != 1)
+        yp.fd = p->m_fd[1];
+        yp.input_mask = yaz_poll_write;
+        if (yaz_poll(&yp, 1, -1, 0) != 1)
         {
             if (err_msg)
                 wrbuf_printf(*err_msg, "could not complete connect");

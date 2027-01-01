@@ -70,3 +70,4 @@ test_gfs_requests
 test_otherinfo
 test_present_limits
 test_requestq
+test_poll
