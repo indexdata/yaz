@@ -20,7 +20,9 @@
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 #include <yaz/wrbuf.h>
+#include <yaz/srw.h>
 #include <yaz/xml_util.h>
+#include "sru-p.h"
 
 static const char *soap_v1_1 = "http://schemas.xmlsoap.org/soap/envelope/";
 static const char *soap_v1_2 = "http://www.w3.org/2001/06/soap-envelope";
@@ -248,13 +250,10 @@ int z_soap_codec_enc_xsl(ODR o, Z_SOAP **pp,
             Z_SOAP_Fault *f = p->u.fault;
             xmlNodePtr fault_ptr = xmlNewChild(body_ptr, ns_env,
                                                BAD_CAST "Fault", 0);
-            xmlNewChild(fault_ptr, ns_env, BAD_CAST "faultcode",
-                        BAD_CAST f->fault_code);
-            xmlNewChild(fault_ptr, ns_env, BAD_CAST "faultstring",
-                        BAD_CAST f->fault_string);
-            if (f->details)
-                xmlNewChild(fault_ptr, ns_env, BAD_CAST "details",
-                            BAD_CAST f->details);
+            add_xsd_string_ns(fault_ptr, "faultcode", f->fault_code, ns_env);
+            add_xsd_string_ns(fault_ptr, "faultstring", f->fault_string,
+                              ns_env);
+            add_xsd_string_ns(fault_ptr, "details", f->details, ns_env);
         }
         else if (p->which == Z_SOAP_generic)
         {
@@ -285,6 +284,7 @@ int z_soap_codec_enc_xsl(ODR o, Z_SOAP **pp,
             wrbuf_puts(content, "type=\"text/xsl\" href=\"");
             wrbuf_xmlputs(content, stylesheet);
             wrbuf_puts(content, "\"");
+            yaz_xml_fix_text(content);
             pi = xmlNewPI(BAD_CAST "xml-stylesheet",
                           BAD_CAST wrbuf_cstr(content));
             xmlAddPrevSibling(ptr, pi);

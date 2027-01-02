@@ -17,13 +17,85 @@
 #if YAZ_HAVE_XML2
 #include <libxml/parser.h>
 #include <libxml/tree.h>
+#include <libxml/chvalid.h>
 
 #include <yaz/logrpn.h>
 #include <yaz/xmlquery.h>
 #include <yaz/nmem_xml.h>
+#include <yaz/srw.h>
+#include <yaz/wrbuf.h>
 #include <yaz/xml_get.h>
 #include <yaz/oid_db.h>
 #include <yaz/snprintf.h>
+#include "sru-p.h"
+
+/* A query may have any octets, such as ISO-8859-1 or MARC-8, but a Libxml2
+   tree must only have XML characters in UTF-8. Otherwise overlong UTF-8 may
+   become markup when the tree is written. So an octet 0xHL that is not part
+   of an XML character is given as U+FDDH U+FDEL. These are noncharacters,
+   which are not used in text. If U+FDDH is in the query anyway, the octets
+   of it are given in the same way. unescape_octets does the opposite */
+static const xmlChar *escape_octets(WRBUF w, const char *buf, size_t len)
+{
+    size_t i = 0, end = 0; /* text from i to end is valid */
+
+    wrbuf_rewind(w);
+    while (i < len)
+    {
+        int no = 1;
+
+        if (i >= end)
+            end = i + yaz_xml_text_len(buf + i, len - i);
+        if (i < end)
+        {
+            /* U+FDD0 - U+FDDF is EF B7 90 - EF B7 9F */
+            if ((buf[i] & 255) != 0xef || (buf[i + 1] & 255) != 0xb7
+                || (buf[i + 2] & 240) != 0x90)
+            {
+                wrbuf_putc(w, buf[i++]);
+                continue;
+            }
+            no = 3;
+        }
+        for (; no; no--, i++)
+        {
+            wrbuf_puts(w, "\xef\xb7");
+            wrbuf_putc(w, 0x90 | ((buf[i] >> 4) & 15));
+            wrbuf_puts(w, "\xef\xb7");
+            wrbuf_putc(w, 0xa0 | (buf[i] & 15));
+        }
+    }
+    return BAD_CAST wrbuf_cstr(w);
+}
+
+/* Only octets that escape_octets may have made are turned back, so that
+   plain text can not be hidden from those that look at the tree. NUL is only
+   turned back if the length is wanted, as it would end a C string */
+static char *unescape_octets(char *str, size_t *len)
+{
+    const unsigned char *s = (const unsigned char *) str;
+    char *d = str;
+
+    while (*s)
+    {
+        if (s[0] == 0xef && s[1] == 0xb7 && (s[2] & 240) == 0x90
+            && s[3] == 0xef && s[4] == 0xb7 && (s[5] & 240) == 0xa0)
+        {
+            int c = ((s[2] & 15) << 4) | (s[5] & 15);
+            if (c >= 128 || (c < 32 && !xmlIsCharQ(c) && (c || len)))
+            {
+                *d++ = c;
+                s += 6;
+                continue;
+            }
+        }
+        *d++ = *s++;
+    }
+    *d = '\0';
+    if (len)
+        *len = d - str;
+    return str;
+}
 
 static int check_diagnostic(const xmlNode *ptr, ODR odr,
                             int *error_code, const char **addinfo)
@@ -62,7 +134,7 @@ static int check_diagnostic(const xmlNode *ptr, ODR odr,
             return 1;
         }
         if (addinfo_str)
-            *addinfo = odr_strdup(odr, addinfo_str);
+            *addinfo = unescape_octets(odr_strdup(odr, addinfo_str), 0);
         return 1;
     }
     else
@@ -110,8 +182,12 @@ static void yaz_query2xml_attribute_element(const Z_AttributeElement *element,
             if (element->value.complex->list[i]->which ==
                 Z_StringOrNumeric_string)
             {
-                xmlNewProp(node, BAD_CAST "value", BAD_CAST
-                           element->value.complex->list[i]->u.string);
+                const char *str = element->value.complex->list[i]->u.string;
+                WRBUF w = wrbuf_alloc();
+
+                xmlNewProp(node, BAD_CAST "value",
+                           escape_octets(w, str, strlen(str)));
+                wrbuf_destroy(w);
             }
             else if (element->value.complex->list[i]->which ==
                      Z_StringOrNumeric_numeric)
@@ -131,12 +207,14 @@ static xmlNodePtr yaz_query2xml_term(const Z_Term *term, xmlNodePtr parent)
     xmlNodePtr node = xmlNewChild(parent, /* NS */ 0, BAD_CAST "term", 0);
     char formstr[20];
     const char *type = 0;
+    WRBUF w = wrbuf_alloc();
 
     switch (term->which)
     {
     case Z_Term_general:
         type = "general";
-        t = xmlNewTextLen(BAD_CAST term->u.general->buf, term->u.general->len);
+        t = xmlNewText(escape_octets(w, (const char *) term->u.general->buf,
+                                     term->u.general->len));
         break;
     case Z_Term_numeric:
         type = "numeric";
@@ -145,7 +223,8 @@ static xmlNodePtr yaz_query2xml_term(const Z_Term *term, xmlNodePtr parent)
         break;
     case Z_Term_characterString:
         type = "string";
-        t = xmlNewText(BAD_CAST term->u.characterString);
+        t = xmlNewText(escape_octets(w, term->u.characterString,
+                                     strlen(term->u.characterString)));
         break;
     case Z_Term_oid:
         type = "oid";
@@ -169,6 +248,7 @@ static xmlNodePtr yaz_query2xml_term(const Z_Term *term, xmlNodePtr parent)
         xmlAddChild(node, t);
     if (type)
         xmlNewProp(node, BAD_CAST "type", BAD_CAST type);
+    wrbuf_destroy(w);
     return node;
 }
 
@@ -265,8 +345,15 @@ static xmlNodePtr yaz_query2xml_rpnstructure(const Z_RPNStructure *zs,
             return yaz_query2xml_apt(zs->u.simple->u.attributesPlusTerm,
                                      parent);
         else if (zs->u.simple->which == Z_Operand_resultSetId)
-            return xmlNewTextChild(parent, /* NS */ 0, BAD_CAST "rset",
-                                   BAD_CAST zs->u.simple->u.resultSetId);
+        {
+            const char *rset = zs->u.simple->u.resultSetId;
+            WRBUF w = wrbuf_alloc();
+            xmlNodePtr node =
+                xmlNewTextChild(parent, /* NS */ 0, BAD_CAST "rset",
+                                escape_octets(w, rset, strlen(rset)));
+            wrbuf_destroy(w);
+            return node;
+        }
     }
     return 0;
 }
@@ -572,7 +659,7 @@ static void yaz_xml2query_attribute_element(const xmlNode *ptr,
                 (*elem)->value.complex->list[i]->which =
                     Z_StringOrNumeric_string;
                 (*elem)->value.complex->list[i]->u.string =
-                    odr_strdup(odr, val);
+                    unescape_octets(odr_strdup(odr, val), 0);
                 i++;
             }
         }
@@ -588,14 +675,15 @@ static void yaz_xml2query_attribute_element(const xmlNode *ptr,
 
 static char *strVal(const xmlNode *ptr_cdata, ODR odr)
 {
-    return nmem_text_node_cdata(ptr_cdata, odr_getmem(odr));
+    return unescape_octets(nmem_text_node_cdata(ptr_cdata,
+                                                odr_getmem(odr)), 0);
 }
 
 static void yaz_xml2query_term(const xmlNode *ptr, Z_Term **term, ODR odr,
                                int *error_code, const char **addinfo)
 {
     xmlChar *type = 0;
-    char *cdata = strVal(ptr->children, odr);
+    char *cdata = nmem_text_node_cdata(ptr->children, odr_getmem(odr));
 
     for (struct _xmlAttr *attr = ptr->properties; attr; attr = attr->next)
     {
@@ -613,9 +701,11 @@ static void yaz_xml2query_term(const xmlNode *ptr, Z_Term **term, ODR odr,
 
     if (!type || !xmlStrcmp(type, BAD_CAST "general"))
     {
+        size_t len;
+
+        cdata = unescape_octets(cdata, &len);
         (*term)->which = Z_Term_general;
-        (*term)->u.general =
-            odr_create_Odr_oct2(odr, cdata, strlen(cdata));
+        (*term)->u.general = odr_create_Odr_oct2(odr, cdata, len);
     }
     else if (!xmlStrcmp(type, BAD_CAST "numeric"))
     {
@@ -625,7 +715,7 @@ static void yaz_xml2query_term(const xmlNode *ptr, Z_Term **term, ODR odr,
     else if (!xmlStrcmp(type, BAD_CAST "string"))
     {
         (*term)->which = Z_Term_characterString;
-        (*term)->u.characterString = cdata;
+        (*term)->u.characterString = unescape_octets(cdata, 0);
     }
     else if (!xmlStrcmp(type, BAD_CAST "oid"))
     {

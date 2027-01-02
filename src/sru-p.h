@@ -20,6 +20,7 @@ void yaz_sru_facet_request(ODR, Z_FacetList **facetList,
                            const char **sort);
 
 #if YAZ_HAVE_XML2
+#include <yaz/wrbuf.h>
 #include <libxml/parser.h>
 #include <libxml/tree.h>
 
@@ -73,6 +74,24 @@ int yaz_xml_is_standalone(xmlNodePtr root);
     xmlDocCopyNode is slow if there are many attributes with a long namespace
 */
 xmlNodePtr yaz_xml_move_root(xmlDocPtr doc, xmlDocPtr dest);
+
+/** \brief returns length of the part of text that is XML characters in UTF-8
+    \param buf text. Ends at len or at NUL
+    \param len length of buf
+
+    Libxml2 does not check text that is put into a tree. It escapes markup
+    first and converts to the encoding of the output afterwards, so that
+    overlong UTF-8 may end up as markup.
+*/
+size_t yaz_xml_text_len(const char *buf, size_t len);
+
+/** \brief makes text in w valid for a Libxml2 tree
+    \param w text. Each bad byte or character is replaced by U+FFFD
+*/
+void yaz_xml_fix_text(WRBUF w);
+
+/** \brief creates text node. Bad content is replaced by U+FFFD */
+xmlNodePtr yaz_xml_new_text(const char *val, int len);
 
 void add_XML_n(xmlNodePtr ptr, const char *elem, char *val, int len,
                xmlNsPtr ns_ptr);

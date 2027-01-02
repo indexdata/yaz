@@ -262,6 +262,57 @@ static void tst(void)
                      "RPN @attrset Bib-1 @set a&b;"
                      ), XML_MATCH);
 
+    /* UTF-8 of 2, 3 and 4 bytes is kept as it is */
+    YAZ_CHECK_EQ(pqf2xml_text(
+                     "@attr 1=\xc3\xa5r \xe2\x82\xac\xf0\x9f\x93\x96",
+                     "<?xml version=\"1.0\"?>\n"
+                     "<query><rpn set=\"Bib-1\">"
+                     "<apt><attr type=\"1\" value=\"&#xE5;r\"/>"
+                     "<term type=\"general\">&#x20AC;&#x1F4D6;</term></apt>"
+                     "</rpn></query>\n",
+                     "RPN @attrset Bib-1 @attr 1=\xc3\xa5r "
+                     "\xe2\x82\xac\xf0\x9f\x93\x96"
+                     ), XML_MATCH);
+
+    /* ISO-8859-1, an overlong < and a MARC-8 escape sequence: such
+       octets are escaped in the tree and come back when it is read */
+    YAZ_CHECK_EQ(pqf2xml_text(
+                     "@attr 1=\xe5r \xc0\xbcx\x1b(S",
+                     "<?xml version=\"1.0\"?>\n"
+                     "<query><rpn set=\"Bib-1\">"
+                     "<apt><attr type=\"1\" value=\"&#xFDDE;&#xFDE5;r\"/>"
+                     "<term type=\"general\">&#xFDDC;&#xFDE0;&#xFDDB;&#xFDEC;"
+                     "x&#xFDD1;&#xFDEB;(S</term></apt>"
+                     "</rpn></query>\n",
+                     "RPN @attrset Bib-1 @attr 1=\xe5r \xc0\xbcx\x1b(S"
+                     ), XML_MATCH);
+
+    /* U+FFFF, which is no XML character, and a literal U+FDDC U+FDE0,
+       which must not be read back as the octet C0 */
+    YAZ_CHECK_EQ(pqf2xml_text(
+                     "@or @term string \xef\xbf\xbf "
+                     "@set \xef\xb7\x9c\xef\xb7\xa0",
+                     "<?xml version=\"1.0\"?>\n"
+                     "<query><rpn set=\"Bib-1\"><operator type=\"or\">"
+                     "<apt><term type=\"string\">&#xFDDE;&#xFDEF;"
+                     "&#xFDDB;&#xFDEF;&#xFDDB;&#xFDEF;</term></apt>"
+                     "<rset>&#xFDDE;&#xFDEF;&#xFDDB;&#xFDE7;&#xFDD9;&#xFDEC;"
+                     "&#xFDE0;</rset>"
+                     "</operator></rpn></query>\n",
+                     "RPN @attrset Bib-1 @or @term string \xef\xbf\xbf "
+                     "@set \xef\xb7\x9c\xef\xb7\xa0"
+                     ), XML_MATCH);
+
+    /* a result set name is text: a reference in it stays as written */
+    YAZ_CHECK_EQ(pqf2xml_text(
+                     "@set x&#2;",
+                     "<?xml version=\"1.0\"?>\n"
+                     "<query><rpn set=\"Bib-1\">"
+                     "<rset>x&amp;#2;</rset>"
+                     "</rpn></query>\n",
+                     "RPN @attrset Bib-1 @set x&#2;"
+                     ), XML_MATCH);
+
 #endif
 }
 
@@ -398,12 +449,106 @@ static void tst_size(void)
 #endif
 }
 
+static void tst_octets1(const char *type, const char *text,
+                        const char *expect, int expect_len)
+{
+#if YAZ_HAVE_XML2
+    ODR odr = odr_createmem(ODR_ENCODE);
+    WRBUF w = wrbuf_alloc();
+    xmlDocPtr doc;
+    Z_Query *query = 0;
+    int error_code = 0;
+    const char *addinfo = 0;
+
+    wrbuf_printf(w, "<query><rpn><apt><term type=\"%s\">%s</term></apt></rpn>"
+                 "</query>", type, text);
+    doc = xmlParseMemory(wrbuf_buf(w), (int) wrbuf_len(w));
+    YAZ_CHECK(doc);
+    yaz_xml2query(xmlDocGetRootElement(doc), &query, odr,
+                  &error_code, &addinfo);
+    YAZ_CHECK_EQ(error_code, 0);
+    if (query && error_code == 0)
+    {
+        Z_Term *term = query->u.type_1->RPNStructure->u.simple
+            ->u.attributesPlusTerm->term;
+        const char *buf = term->u.characterString;
+        int len;
+
+        if (term->which == Z_Term_general)
+        {
+            buf = (const char *) term->u.general->buf;
+            len = term->u.general->len;
+        }
+        else
+            len = (int) strlen(buf);
+        YAZ_CHECK_EQ(len, expect_len);
+        YAZ_CHECK(len == expect_len && !memcmp(buf, expect, len));
+    }
+    xmlFreeDoc(doc);
+    wrbuf_destroy(w);
+    odr_destroy(odr);
+#endif
+}
+
+static void tst_octets(void)
+{
+    /* Octets are only made from what yaz_query2xml may give: not "A", which
+       is U+FDD4 U+FDE1, as it would be hidden for those that look at the
+       XML */
+    tst_octets1("general", "&#xFDD4;&#xFDE1;&#xFDDE;&#xFDE9;&#xFDDE;",
+                "\xef\xb7\x94\xef\xb7\xa1" "\xe9" "\xef\xb7\x9e", 10);
+    /* NUL, but not if it would cut a string */
+    tst_octets1("general", "A&#xFDD0;&#xFDE0;B", "A\0B", 3);
+    tst_octets1("string", "A&#xFDD0;&#xFDE0;B\xef\xb7\x9e\xef\xb7\xa9",
+                "A\xef\xb7\x90\xef\xb7\xa0" "B\xe9", 9);
+}
+
+/* A general term may have any octets */
+static void tst_all_octets(void)
+{
+#if YAZ_HAVE_XML2
+    ODR odr = odr_createmem(ODR_ENCODE);
+    YAZ_PQF_Parser parser = yaz_pqf_create();
+    Z_RPNQuery *rpn = yaz_pqf_parse(parser, odr, "x");
+    Z_Term *term = rpn->RPNStructure->u.simple->u.attributesPlusTerm->term;
+    Z_Query *query = 0;
+    xmlDocPtr doc = 0;
+    int i, error_code = 0;
+    const char *addinfo = 0;
+    char buf[258];
+
+    for (i = 0; i < 256; i++)
+        buf[i] = i;
+    buf[256] = 'A';
+    buf[257] = '\0';
+    term->u.general = odr_create_Odr_oct2(odr, buf, sizeof(buf));
+    yaz_rpnquery2xml(rpn, &doc);
+    YAZ_CHECK(doc);
+    yaz_xml2query(xmlDocGetRootElement(doc), &query, odr,
+                  &error_code, &addinfo);
+    YAZ_CHECK_EQ(error_code, 0);
+    if (query && error_code == 0)
+    {
+        term = query->u.type_1->RPNStructure->u.simple
+            ->u.attributesPlusTerm->term;
+        YAZ_CHECK_EQ(term->u.general->len, (int) sizeof(buf));
+        YAZ_CHECK(term->u.general->len == (int) sizeof(buf) &&
+                  !memcmp(term->u.general->buf, buf, sizeof(buf)));
+    }
+    xmlFreeDoc(doc);
+    yaz_pqf_destroy(parser);
+    odr_destroy(odr);
+#endif
+}
+
 int main (int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
     tst();
     tst_diagnostic();
     tst_size();
+    tst_octets();
+    tst_all_octets();
     YAZ_CHECK_TERM;
 }
 
