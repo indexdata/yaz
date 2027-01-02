@@ -21,6 +21,8 @@
 #ifndef _WIN32
 #include <errno.h>
 #include <sys/socket.h>
+#include <netinet/in.h>
+#include <netdb.h>
 #include <unistd.h>
 #endif
 
@@ -1044,6 +1046,72 @@ static void tst_connect_truncated(int use_ssl)
     check_connect_truncated(use_ssl, "", "HTTP/1.0 200 OK\r\n");
 }
 
+static void tst_source_first_address(void)
+{
+    void *ad = 0;
+    COMSTACK cs = cs_create_host("tcp:127.0.0.1:210/ 127.0.0.1",
+                                 CS_FLAGS_BLOCKING, &ad);
+    if (!cs)
+    {
+        fprintf(stderr, "Skipping source address: loopback not usable\n");
+        return;
+    }
+    cs_close(cs);
+
+    /* the IPv6 address of @ comes first, but no IPv4 source binds to it */
+    cs = cs_create_host("tcp:@:210/ 127.0.0.1", CS_FLAGS_BLOCKING, &ad);
+    YAZ_CHECK(cs);
+    if (cs)
+    {
+        YAZ_CHECK_EQ(((struct addrinfo *) ad)->ai_family, AF_INET);
+        YAZ_CHECK_EQ(cs_errno(cs), CSNONE);
+        cs_close(cs);
+    }
+    /* with IPv6 only there is nothing to go on to: no unbound socket */
+    cs = cs_create_host("tcp:@6:210/ 127.0.0.1", CS_FLAGS_BLOCKING, &ad);
+    YAZ_CHECK(!cs);
+    if (cs)
+        cs_close(cs);
+}
+
+static void tst_source_next_address(void)
+{
+    struct sockaddr_in server, client;
+    struct addrinfo bad, good;
+    socklen_t len = sizeof(server);
+    void *ad = 0;
+    COMSTACK cs = 0;
+    COMSTACK l = cs_create_host("tcp:127.0.0.1:0", CS_FLAGS_BLOCKING, &ad);
+
+    if (l && cs_bind(l, ad, CS_SERVER) == 0)
+        cs = cs_create_host("tcp:127.0.0.1:210/ 127.0.0.2",
+                            CS_FLAGS_BLOCKING, &ad);
+    if (!cs)
+        fprintf(stderr, "Skipping next address: loopback not usable\n");
+    else
+    {
+        YAZ_CHECK_EQ(getsockname(cs_fileno(l), (struct sockaddr *) &server,
+                                 &len), 0);
+        good = *(struct addrinfo *) ad;
+        good.ai_addr = (struct sockaddr *) &server;
+        good.ai_addrlen = len;
+        good.ai_next = 0;
+        /* an address of no length: connect fails and goes on to good */
+        bad = good;
+        bad.ai_addrlen = 0;
+        bad.ai_next = &good;
+
+        YAZ_CHECK_EQ(cs_connect(cs, &bad), 0);
+        len = sizeof(client);
+        YAZ_CHECK_EQ(getsockname(cs_fileno(cs), (struct sockaddr *) &client,
+                                 &len), 0);
+        YAZ_CHECK_EQ(ntohl(client.sin_addr.s_addr), 0x7f000002);
+        cs_close(cs);
+    }
+    if (l)
+        cs_close(l);
+}
+
 static void tst_head_only_transport(CS_TYPE type)
 {
     static const char head[] =
@@ -1367,6 +1435,8 @@ int main (int argc, char **argv)
 #endif
     tst_redirect_connect();
     tst_connect_surplus();
+    tst_source_first_address();
+    tst_source_next_address();
     tst_connect_truncated(0);
 #if HAVE_GNUTLS_H
     tst_connect_truncated(1);

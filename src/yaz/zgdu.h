@@ -334,6 +334,8 @@ YAZ_EXPORT const char *yaz_check_location(ODR odr, const char *uri,
     comes exclusively from uri and is retained for absolute redirects too.
     Nor can they supply a local source address: a location with a space
     anywhere, including its fragment, is an invalid target.
+    If uri has a local address to connect from, the result has it too,
+    after a #, so that it is not part of the encoded request.
     The result may borrow location or belong to odr; do not free it and
     keep both alive while using it. Success does not enforce same-origin
     policy: the caller must use same_origin to decide whether credentials

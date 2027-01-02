@@ -824,6 +824,22 @@ static void tst_http_redirect(void)
     check_http_redirect("http://target/sru", "/next# 127.0.0.77", 0, 1, 0);
     check_http_redirect("http://target/sru",
                          "http://target/next# 127.0.0.77", 0, 1, 0);
+    /* a local source address in the trusted address goes to the target */
+    check_http_redirect("http://target/ 127.0.0.77", "/next",
+                         "http://target/next# 127.0.0.77", 0, 1);
+    check_http_redirect("http://target/next# 127.0.0.77", "/last#fragment",
+                         "http://target/last#fragment# 127.0.0.77", 0, 1);
+    check_http_redirect("http://target/ 127.0.0.77", "http://other/next?q",
+                         "http://other/next?q# 127.0.0.77", 1, 0);
+    check_http_redirect("http://target/ [::1]:0", "http://other",
+                         "http://other/# [::1]:0", 1, 0);
+    check_http_redirect("http://target/ 127.0.0.77", "http://other?q=a/b",
+                         "http://other/?q=a/b# 127.0.0.77", 1, 0);
+    check_http_redirect("connect:proxy:8080,http://target:80/ 127.0.0.77",
+                         "http://other",
+                         "connect:proxy:8080,http://other:80/# 127.0.0.77", 1, 0);
+    check_http_redirect("http://target/ 127.0.0.77", "/next# 127.0.0.78",
+                         0, 1, 0);
 }
 
 static void tst_http_origin_length(void)
