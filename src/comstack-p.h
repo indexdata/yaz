@@ -24,6 +24,12 @@ int yaz_tcpip_set_head_only(COMSTACK cs, int head_only);
 int yaz_unix_set_head_only(COMSTACK cs, int head_only);
 #endif
 
+/* check_ip_tcpd with the local address too, so that rules may name the server's
+   address, host name or port. local may be NULL */
+int yaz_check_ip_tcpd(const char *daemon_name,
+                      const char *addr, int len, int type,
+                      const char *local, int local_len);
+
 /* How far yaz_cs_complete got with a message that is being received. */
 struct yaz_cs_complete_state {
     int off;   /* BER: end of the last complete element

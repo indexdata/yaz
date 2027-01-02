@@ -120,7 +120,8 @@ test_daemon_no_groups_CPPFLAGS = $(AM_CPPFLAGS) -DTEST_DAEMON_NO_GROUPS
 
 test_errno_SOURCES = test_errno.c
 test_statserv_startup_SOURCES = test_statserv_startup.c
-test_statserv_startup_LDADD = ../src/libyaz_server.la ../src/libyaz.la
+test_statserv_startup_LDADD = ../src/libyaz_server.la ../src/libyaz.la \
+	$(TCPD_LIBS)
 test_daemon_no_passwd_SOURCES = test_daemon.c
 test_daemon_no_passwd_CPPFLAGS = $(AM_CPPFLAGS) -DTEST_DAEMON_NO_PASSWD
 
