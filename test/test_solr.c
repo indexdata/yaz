@@ -829,6 +829,13 @@ void tst_decoding(void)
         wrbuf_puts(w, "\"><result numFound=\"2\" start=\"0\"><a:doc/>"
                    "<a:doc/></result></response>");
         YAZ_CHECK(!check_response(odr, wrbuf_cstr(w), &response));
+        odr_reset(odr);
+
+        /* a good result after the refused one does not rescue the response */
+        wrbuf_cut_right(w, strlen("</response>"));
+        wrbuf_puts(w, "<result numFound=\"7\" start=\"0\"><doc/></result>"
+                   "</response>");
+        YAZ_CHECK(!check_response(odr, wrbuf_cstr(w), &response));
         wrbuf_destroy(w);
     }
     odr_reset(odr);

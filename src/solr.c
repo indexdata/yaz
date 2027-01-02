@@ -367,6 +367,8 @@ int yaz_solr_decode_response(ODR o, Z_HTTP_Response *hres, Z_SRW_PDU **pdup)
                     pdu = yaz_srw_get(o, Z_SRW_searchRetrieve_response);
                     sr = pdu->u.response;
                     ret = yaz_solr_decode_result(o, ptr, sr);
+                    if (ret)
+                        break; /* the response is rejected as a whole */
                 }
                 if (ptr->type == XML_ELEMENT_NODE &&
                     match_xml_node_attribute(ptr, "lst", "name", "terms"))
