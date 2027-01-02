@@ -607,8 +607,7 @@ int ztest_esrequest(void *handle, bend_esrequest_rr *rr)
                                 if (log_level)
                                 {
                                     yaz_log(log_level, "PDU dump:");
-                                    odr_dumpBER(
-                                        yaz_log_file(),
+                                    odr_dumpBER_log(
                                         (char *) r->u.single_ASN1_type->buf,
                                         r->u.single_ASN1_type->len);
                                 }

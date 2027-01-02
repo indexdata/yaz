@@ -2027,11 +2027,7 @@ static int do_read(ZOOM_connection c)
                              odr_offset(c->odr_in));
                 ZOOM_set_error(c, ZOOM_ERROR_DECODE, msg);
                 if (c->log_api)
-                {
-                    FILE *ber_file = yaz_log_file();
-                    if (ber_file)
-                        odr_dumpBER(ber_file, c->buf_in, r);
-                }
+                    odr_dumpBER_log(c->buf_in, r);
                 ZOOM_connection_close(c);
             }
         }
