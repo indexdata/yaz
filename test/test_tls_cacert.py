@@ -27,7 +27,7 @@ def openssl(*args):
 
 
 @contextlib.contextmanager
-def server(cert, key):
+def server(cert, key, client_ca=None, tls_version=None):
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
@@ -46,11 +46,24 @@ def server(cert, key):
         def log_message(self, *args):
             pass
 
-    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    class Server(http.server.ThreadingHTTPServer):
+        def get_request(self):
+            sock, address = super().get_request()  # TLS handshake is done here
+            if sock.getpeercert():
+                self.client_certs.append(sock.getpeercert())
+            return sock, address
+
+    httpd = Server(("127.0.0.1", 0), Handler)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(cert, key)
+    if client_ca:
+        ctx.load_verify_locations(client_ca)
+        ctx.verify_mode = ssl.CERT_OPTIONAL
+    if tls_version:
+        ctx.minimum_version = ctx.maximum_version = tls_version
     httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
     httpd.requests = []
+    httpd.client_certs = []
     thread = threading.Thread(target=httpd.serve_forever, args=(0.01,), daemon=True)
     thread.start()
     try:
@@ -119,6 +132,13 @@ class CACertTests(unittest.TestCase):
                        *([] if issuer == "ca" else [issuer]))
         cls.concat("chain-extra", "by-server-ca", "client-ca", "server-ca")
         cls.concat("all-ca", "ca", "server-ca", "client-ca", "nested-ca")
+        openssl("req", "-new", "-newkey", "rsa:2048", "-nodes",
+                "-keyout", cls.path / "client.key", "-out", cls.path / "client.csr",
+                "-subj", "/CN=client")
+        openssl("x509", "-req", "-in", cls.path / "client.csr",
+                "-CA", cls.path / "ca.pem", "-CAkey", cls.path / "ca.key",
+                "-set_serial", "100", "-out", cls.path / "client.pem",
+                "-days", "2", "-sha256")
         (cls.path / "bundle.pem").write_bytes(
             (cls.path / "other.pem").read_bytes() + (cls.path / "ca.pem").read_bytes())
         (cls.path / "empty.pem").write_text("")
@@ -139,9 +159,12 @@ class CACertTests(unittest.TestCase):
             b"".join((cls.path / (part + ".pem")).read_bytes() for part in parts))
 
     def fetch(self, client, endpoint, cafile=None, verify=False, check_false=False,
-              short=False):
+              short=False, client_cert=None):
         args = []
         settings = ""
+        if client_cert:
+            args += ["-C", client_cert]
+            settings += 'set cert_fname "%s"\n' % client_cert
         if cafile is not None:
             args += ["-A" if short else "--cacert", str(cafile)]
             settings += 'set cafile "%s"\n' % cafile
@@ -210,6 +233,30 @@ class CACertTests(unittest.TestCase):
                     result = self.fetch(client, "https://localhost:%d/start" % httpd.server_port,
                                         self.path / "ca.pem", short=True)
                     self.assertEqual(len(httpd.requests), 2, result.stdout + result.stderr)
+
+    def test_client_certificate_for_verified_server_only(self):
+        cases = [
+            # name, host, cert, allowed
+            ("verified", "localhost", "server", True),
+            ("untrusted", "localhost", "self", False),
+            ("wrong host", "127.0.0.1", "server", False),
+            ("expired", "localhost", "expired", False),
+        ]
+        for client in ("url", "client", "zoom"):
+            for version in (ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.TLSv1_3):
+                for name, host, cert, allowed in cases:
+                    with self.subTest(client=client, version=version.name, case=name):
+                        with server(self.path / (cert + ".pem"), self.path / "server.key",
+                                    self.path / "ca.pem", version) as httpd:
+                            result = self.fetch(client,
+                                                "https://%s:%d/" % (host, httpd.server_port),
+                                                self.path / "ca.pem",
+                                                client_cert="client.pem,client.key")
+                        output = result.stdout + result.stderr
+                        self.assertEqual(bool(httpd.requests), allowed, output)
+                        self.assertEqual(bool(httpd.client_certs), allowed, output)
+                        if client != "zoom" and not allowed:
+                            self.assertIn("TLS certificate verification failed", output)
 
 
 if __name__ == "__main__":
