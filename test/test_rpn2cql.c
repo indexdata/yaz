@@ -89,6 +89,14 @@ static void tst1(void)
     YAZ_CHECK(compare2(ct, "@attr \"1=a = b or c\" abc", "a = b or c", 114));
     YAZ_CHECK(compare2(ct, "@attr 1=a=b abc", "a=b", 114));
     YAZ_CHECK(compare2(ct, "@attr \"1=a\tb\" abc", "a\tb", 114));
+    /* a result set is no search term, not as string use attribute either */
+    YAZ_CHECK(compare2(ct, "@set 1", 0, 18));
+    YAZ_CHECK(compare2(ct, "@attr 1=cql.resultSet 1", 0, 18));
+    YAZ_CHECK(compare2(ct, "@attr 1=CQL.RESULTSETID 1", 0, 18));
+    YAZ_CHECK(compare2(ct, "@attr 1=srw.resultSetName 1", 0, 18));
+    YAZ_CHECK(compare2(ct, "@attr 1=resultSet 1", 0, 18));
+    YAZ_CHECK(compare2(ct, "@or a @attr 1=cql.resultSet @attr 2=6 1", 0, 18));
+    YAZ_CHECK(compare(ct, "@attr 1=resultSet.title 1", "resultSet.title = 1"));
 
     cql_transform_define_pattern(ct, "index.title", "1=4");
     YAZ_CHECK(compare(ct, "@attr 1=4 abc", "title=abc"));

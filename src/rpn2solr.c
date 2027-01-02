@@ -172,10 +172,13 @@ int yaz_solr_has_space(const char *s)
 
 /* A string use attribute is part of the query, not of the configuration.
    It is only used as SOLR field if it is a plain name: not empty and without
-   white space and SOLR syntax characters ('-' is fine inside a name) */
+   white space and SOLR syntax characters ('-' is fine inside a name).
+   _query_ and _val_ are not fields: SOLR takes the term that follows as a
+   nested query or a function */
 int yaz_solr_is_field_name(const char *s)
 {
-    if (!*s || *s == '-' || yaz_solr_has_space(s))
+    if (!*s || *s == '-' || !strcmp(s, "_query_") || !strcmp(s, "_val_")
+        || yaz_solr_has_space(s))
         return 0;
     for (; *s; s++)
         if (*s != '-' && strchr(SOLR_SPECIAL, *s))
