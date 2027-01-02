@@ -901,6 +901,123 @@ static void tst_xslt_import(void)
     xmlFreeDoc(doc);
 }
 
+/* an encoding that can hold the document gives what Libxml2 itself gives */
+static void tst_dump_memory(void)
+{
+    const char *encodings[] = { "ISO-8859-1", "UTF-8", "UTF-16", "US-ASCII" };
+    WRBUF w = wrbuf_alloc();
+    xmlDocPtr doc;
+    size_t i;
+
+    /* a long document where characters of 1, 2, 3 and 4 bytes fall on
+       every offset */
+    wrbuf_puts(w, "<?xml version='1.0' standalone='yes'?><a><b c='");
+    for (i = 0; i < 2000; i++)
+        wrbuf_puts(w, "xy\xc3\xa5\xd0\x96\xe2\x82\xac\xf0\x90\x80\x80");
+    wrbuf_puts(w, "'/><!--c--><b>\xc3\xa5&amp;\xe2\x82\xac</b></a>");
+    doc = yaz_xml_parse_memory(wrbuf_buf(w), wrbuf_len(w));
+    YAZ_CHECK(doc);
+    for (i = 0; doc && i < sizeof(encodings)/sizeof(*encodings); i++)
+    {
+        xmlChar *mem, *expect_mem;
+        int size, expect_size;
+
+        xmlDocDumpFormatMemoryEnc(doc, &expect_mem, &expect_size,
+                                  encodings[i], 1);
+        yaz_xml_dump_memory(doc, &mem, &size, encodings[i], 1);
+        YAZ_CHECK(mem && expect_mem && size == expect_size &&
+                  !memcmp(mem, expect_mem, size));
+        xmlFree(expect_mem);
+        xmlFree(mem);
+    }
+    xmlFreeDoc(doc);
+    wrbuf_destroy(w);
+}
+
+/* the result has the same text, also for encodings that are not a superset
+   of ASCII, have shift states, drop characters without an error or keep a
+   character until the next one is known */
+static void tst_dump_memory_text(const char *text)
+{
+    const char *encodings[] = { "LATIN-GREEK", "UTF-7", "ISO-2022-JP",
+                                "SHIFT_JIS", "ISO-8859-15", "US-ASCII",
+                                "EUC-JISX0213", "BIG5-HKSCS" };
+    WRBUF w = wrbuf_alloc();
+    xmlDocPtr doc;
+    size_t i;
+
+    wrbuf_printf(w, "<?xml version=\"1.0\" encoding=\"UTF-8\"?><a>%s</a>",
+                 text);
+    doc = yaz_xml_parse_memory(wrbuf_buf(w), wrbuf_len(w));
+    YAZ_CHECK(doc);
+    for (i = 0; doc && i < sizeof(encodings)/sizeof(*encodings); i++)
+    {
+        xmlChar *mem;
+        int size;
+
+        yaz_xml_dump_memory(doc, &mem, &size, encodings[i], 0);
+        YAZ_CHECK(xmlStrEqual(doc->encoding, BAD_CAST "UTF-8"));
+        if (mem) /* otherwise encoding is unknown on the platform */
+        {
+            xmlDocPtr doc2 = yaz_xml_parse_memory((const char *) mem, size);
+            xmlChar *t = xmlNodeGetContent(xmlDocGetRootElement(doc2));
+
+            YAZ_CHECK(xmlStrEqual(t, BAD_CAST text));
+            xmlFree(t);
+            xmlFreeDoc(doc2);
+            xmlFree(mem);
+        }
+    }
+    xmlFreeDoc(doc);
+    wrbuf_destroy(w);
+}
+
+static void tst_rdf_lookup_encoding(void)
+{
+    /* encodings without ASCII letters, and encodings in which the
+       declaration can not be recognized. A name unknown on the platform
+       is passed over */
+    const char *encodings[] = { "LATIN-GREEK", "KOI-7", "UTF-7",
+                                "ISO-2022-KR", "ibm-5348_P100-1997" };
+    yaz_record_conv_t p = 0;
+    WRBUF rec = wrbuf_alloc();
+    WRBUF out = wrbuf_alloc();
+
+    YAZ_CHECK(conv_configure_test("<backend><rdf-lookup>"
+                                  "<lookup xpath='/none'><key field='b'/>"
+                                  "</lookup></rdf-lookup></backend>",
+                                  0, &p));
+    YAZ_CHECK(conv_convert_test(
+                  p,
+                  "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>"
+                  "<a b=\"&#8364;\"><!--\xe5-->\xe5</a>",
+                  "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n"
+                  "<a b=\"&#8364;\"><!--\xe5-->\xe5</a>\n"));
+    YAZ_CHECK(conv_convert_test(
+                  p, "<a>\xc3\xa5</a>",
+                  "<?xml version=\"1.0\"?>\n<a>&#xE5;</a>\n"));
+    for (size_t i = 0; p && i < sizeof(encodings)/sizeof(*encodings); i++)
+    {
+        wrbuf_rewind(rec);
+        wrbuf_printf(rec, "<?xml version=\"1.0\" encoding=\"%s\"?>"
+                     "<X>1>&#1046;</X>", encodings[i]);
+        wrbuf_rewind(out);
+        if (!yaz_record_conv_record(p, wrbuf_buf(rec), wrbuf_len(rec), out))
+        {
+            xmlDocPtr doc = yaz_xml_parse_memory(wrbuf_buf(out),
+                                                 wrbuf_len(out));
+            xmlChar *text = xmlNodeGetContent(xmlDocGetRootElement(doc));
+
+            YAZ_CHECK(xmlStrEqual(text, BAD_CAST "1>\xd0\x96"));
+            xmlFree(text);
+            xmlFreeDoc(doc);
+        }
+    }
+    wrbuf_destroy(out);
+    wrbuf_destroy(rec);
+    yaz_record_conv_destroy(p);
+}
+
 #endif
 
 #if YAZ_HAVE_XML2
@@ -1012,6 +1129,13 @@ int main(int argc, char **argv)
     tst_error_log();
     tst_configure();
     tst_convert_r();
+    tst_dump_memory();
+    tst_dump_memory_text("a+b #$@ \xc3\xa5\xe6\x97\xa5 1\xf3\xa0\x81\x81.");
+    /* characters that may combine: both, first only and last in text */
+    tst_dump_memory_text("\xe3\x81\x8b\xe3\x82\x9a");
+    tst_dump_memory_text("\xe3\x81\x8bx\xe6\x97\xa5");
+    tst_dump_memory_text("\xe3\x81\x8b");
+    tst_dump_memory_text("\xc3\x8a\xcc\x84");
     tst_refuse_dtd();
     tst_no_root();
     tst_conv_dtd();
@@ -1022,6 +1146,7 @@ int main(int argc, char **argv)
     tst_convert3();
     tst_convert4();
     tst_convert5();
+    tst_rdf_lookup_encoding();
     tst_xslt_import();
 #endif
     YAZ_CHECK_TERM;

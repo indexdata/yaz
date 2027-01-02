@@ -250,7 +250,7 @@ static const char *get_record_format(WRBUF wrbuf, size_t *len,
         {
             xmlChar *xml_mem;
             int xml_size;
-            xmlDocDumpFormatMemory(doc, &xml_mem, &xml_size, 1);
+            yaz_xml_dump_memory(doc, &xml_mem, &xml_size, 0, 1);
             if (xml_mem && xml_size >= 0)
             {
                 wrbuf_rewind(wrbuf);
@@ -362,7 +362,7 @@ static const char *base64_render(NMEM nmem, WRBUF wrbuf,
             }
             xmlXPathFreeContext(xpathCtx);
         }
-        xmlDocDumpMemory(doc, &buf_out, &len_out);
+        yaz_xml_dump_memory(doc, &buf_out, &len_out, 0, 0);
         if (buf_out)
         {
             wrbuf_rewind(wrbuf);

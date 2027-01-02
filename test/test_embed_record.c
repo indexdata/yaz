@@ -413,6 +413,20 @@ int main(int argc, char **argv)
         "<my>PHIgeG1sbnM9Imh0dHA6Ly9oLyZsdDsiLz4=</my>",
         "<?xml version=\"1.0\"?>\n<my>&lt;r xmlns=\"http://h/&amp;lt;\"/&gt;</my>\n"));
 
+    /* The declared encoding does not change text that charset converted. */
+    YAZ_CHECK(test_render(
+        "xml; charset=iso-8859-1,utf-8; format=1", 0,
+        "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><my>\xe5&#8364;</my>",
+        "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n"
+        "<my>\xc3\xa5&#8364;</my>\n"));
+
+    /* An element name outside the declared encoding has no escaped form. */
+    YAZ_CHECK(test_render(
+        "xml; base64=/my/text()", 0,
+        "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>"
+        "<my a=\"\xe5\">PNCWLz4=</my>",
+        "<?xml version=\"1.0\"?>\n<my a=\"&#xE5;\"><\xd0\x96/></my>\n"));
+
 #endif
     YAZ_CHECK_TERM;
 }

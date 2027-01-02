@@ -11,8 +11,12 @@
 #endif
 
 #include <limits.h>
+#include <limits.h>
+#include <string.h>
 #include <yaz/srw.h>
+#include <yaz/wrbuf.h>
 #include <yaz/xml_util.h>
+#include <yaz/yaz-iconv.h>
 #include "sru-p.h"
 
 #if YAZ_HAVE_XML2
@@ -124,6 +128,155 @@ xmlNodePtr yaz_xml_move_root(xmlDocPtr doc, xmlDocPtr dest)
     dest->oldNs = doc->oldNs;
     doc->oldNs = 0;
     return root;
+}
+
+/* Returns 1 if ASCII characters are the same in the encoding */
+static int has_ascii(xmlCharEncodingHandlerPtr handler)
+{
+    xmlBufferPtr in = xmlBufferCreate(), out = xmlBufferCreate();
+    char ascii[] = "\t\n\r";
+    int ok;
+
+    xmlBufferAdd(in, BAD_CAST ascii, 3);
+    for (ascii[0] = ' '; ascii[0] < 127; ascii[0]++)
+        xmlBufferAdd(in, BAD_CAST ascii, 1);
+    ok = xmlCharEncOutFunc(handler, out, in) >= 0
+        && xmlBufferLength(out) == 3 + 127 - ' '
+        && !memcmp(xmlBufferContent(out), "\t\n\r !\"#$%&'()*+,-./", 19);
+    for (int i = 3; ok && i < xmlBufferLength(out); i++)
+        ok = xmlBufferContent(out)[i] == ' ' + i - 3;
+    xmlBufferFree(in);
+    xmlBufferFree(out);
+    return ok;
+}
+
+/* Converts UTF-8 to an encoding that has ASCII. Characters that it lacks are
+   written as references. Returns 1 if there are none of these, 0 if there
+   are some, and -1 if the encoding can not be used for the text.
+   Each character is converted by itself. When given more, libxml2 before
+   2.14 moves the rest of the text for each one that is missing. A result
+   that looks like ASCII is not used: iconv may use a similar character. If
+   there is no result, iconv dropped the character, or keeps it in order to
+   combine it with the next one, and would write it later */
+static int encode_utf8(WRBUF w, xmlCharEncodingHandlerPtr handler,
+                          const char *buf, size_t len)
+{
+    xmlBufferPtr in = xmlBufferCreate(), out = xmlBufferCreate();
+    size_t i = 0;
+    int ret = 1;
+
+    while (i < len)
+    {
+        size_t start = i, no_read;
+        int error = 0, ok;
+        unsigned long c;
+
+        while (i < len && !(buf[i] & 0x80))
+            i++;
+        wrbuf_write(w, buf + start, i - start);
+        if (i == len)
+            break;
+        c = yaz_read_UTF8_char((const unsigned char *) buf + i, len - i,
+                               &no_read, &error);
+        if (no_read == 0)
+            no_read = 1;
+        xmlBufferEmpty(in);
+        xmlBufferEmpty(out);
+        xmlBufferAdd(in, BAD_CAST buf + i, (int) no_read);
+        ok = xmlCharEncOutFunc(handler, out, in) >= 0;
+        if (ok && xmlBufferLength(out) == 0)
+        {
+            ret = -1;
+            break;
+        }
+        if (ok && (xmlBufferContent(out)[0] & 0x80))
+            wrbuf_write(w, (const char *) xmlBufferContent(out),
+                        xmlBufferLength(out));
+        else
+        {
+            wrbuf_printf(w, "&#%lu;", c);
+            ret = 0;
+        }
+        i += no_read;
+    }
+    xmlBufferFree(in);
+    xmlBufferFree(out);
+    return ret;
+}
+
+/* Writes doc in the encoding of handler. Returns 0 if that is not possible */
+static int dump_encoded(xmlDocPtr doc, xmlChar **mem, int *size,
+                        xmlCharEncodingHandlerPtr handler,
+                        const char *encoding, int format,
+                        const xmlChar *plain, int plain_size)
+{
+    static const char decl[] = "encoding=\"UTF-8\"";
+    WRBUF w = wrbuf_alloc();
+    xmlChar *utf8 = 0;
+    int ok = 0, utf8_size = 0;
+
+    /* names, comments and the like are the same in plain, which has
+       references for the rest. They can not be written as references */
+    if (encode_utf8(w, handler, (const char *) plain, plain_size) == 1)
+        xmlDocDumpFormatMemoryEnc(doc, &utf8, &utf8_size, "UTF-8", format);
+    if (utf8)
+    {
+        const char *buf = (const char *) utf8;
+        const char *cp = strstr(buf, decl);
+        if (cp)
+        {
+            wrbuf_rewind(w);
+            wrbuf_write(w, buf, cp - buf);
+            wrbuf_printf(w, "encoding=\"%s\"", encoding);
+            cp += strlen(decl);
+            if (encode_utf8(w, handler, cp, utf8_size - (cp - buf)) >= 0
+                && wrbuf_len(w) <= INT_MAX)
+            {
+                *size = (int) wrbuf_len(w);
+                *mem = xmlStrndup(BAD_CAST wrbuf_buf(w), *size);
+                ok = *mem != 0;
+            }
+        }
+        xmlFree(utf8);
+    }
+    wrbuf_destroy(w);
+    return ok;
+}
+
+void yaz_xml_dump_memory(xmlDocPtr doc, xmlChar **mem, int *size,
+                         const char *encoding, int format)
+{
+    xmlChar *doc_encoding = (xmlChar *) doc->encoding;
+    const char *enc = encoding ? encoding : (const char *) doc_encoding;
+    xmlCharEncodingHandlerPtr handler = 0;
+    xmlChar *plain = 0;
+    int plain_size = 0;
+
+    *mem = 0;
+    *size = 0;
+    if (!enc || !xmlStrcasecmp(BAD_CAST enc, BAD_CAST "UTF-8")
+        || !xmlStrncasecmp(BAD_CAST enc, BAD_CAST "UTF-16", 6))
+    {   /* these have all characters */
+        xmlDocDumpFormatMemoryEnc(doc, mem, size, enc, format);
+        return;
+    }
+    handler = xmlFindCharEncodingHandler(enc);
+    if (encoding && !handler)
+        return;
+    doc->encoding = 0;
+    xmlDocDumpFormatMemory(doc, &plain, &plain_size, format);
+    doc->encoding = doc_encoding;
+    if (plain && plain_size >= 0 && handler && has_ascii(handler)
+        && dump_encoded(doc, mem, size, handler, enc, format,
+                        plain, plain_size))
+        xmlFree(plain);
+    else
+    {
+        *mem = plain;
+        *size = plain_size;
+    }
+    if (handler)
+        xmlCharEncCloseFunc(handler);
 }
 
 #endif
