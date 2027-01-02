@@ -618,6 +618,9 @@ proc asnSequence {name tag implicit tagtype} {
                 } else {
                     if {$opt} {
                         set la "(("
+                        # tag is read, so the CHOICE must be there
+                        set oa "("
+                        set ob " || odr_missing(o, 0, \"$p\"))"
                     } else {
                         set la ""
                     }
@@ -842,7 +845,8 @@ proc asnChoice {name tag implicit tagtype} {
 	lappend l "\t\treturn odr_missing(o, opt, name);"
 	lappend l "\tif (!odr_initmember(o, p, sizeof(**p)))"
 	lappend l "\t\treturn odr_missing(o, opt, name);"
-	lappend l "\tif (odr_choice(o, arm, &(*p)->[lindex $uName 1], &(*p)->[lindex $uName 0], name) &&"
+	lappend l "\tif ((odr_choice(o, arm, &(*p)->[lindex $uName 1], &(*p)->[lindex $uName 0], name) ||"
+	lappend l "\t\t odr_missing(o, 0, name)) &&"
 	lappend l "\t\todr_constructed_end(o))"
     }
     lappend l "\t\treturn 1;"

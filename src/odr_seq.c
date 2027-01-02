@@ -102,8 +102,10 @@ static int odr_sequence_x (ODR o, Odr_fun type, void *p, int *num)
                     }
                     *pp = tmp;
                 }
+                /* The list is not absent. Returning 0 without an error
+                   would mean that it is */
                 if (!(*type)(o, (*pp) + *num, 0, 0))
-                    return 0;
+                    return odr_missing(o, 0, 0);
                 (*num)++;
             }
             break;
@@ -111,7 +113,7 @@ static int odr_sequence_x (ODR o, Odr_fun type, void *p, int *num)
             for (i = 0; i < *num; i++)
             {
                 if (!(*type)(o, *pp + i, 0, 0))
-                    return 0;
+                    return odr_missing(o, 0, 0);
             }
             break;
         default:

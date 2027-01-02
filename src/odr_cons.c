@@ -38,8 +38,14 @@ int odr_constructed_begin(ODR o, void *xxp, int zclass, int tag,
     int res = ber_tag(o, xxp, o->op->t_class, o->op->t_tag, &cons, 1, name);
     if (res < 0)
         return 0;
-    if (!res || !cons)
+    if (!res)
         return 0;
+    if (!cons) /* tag is read, so the element is not absent */
+    {
+        odr_seterror(o, OPROTO, 65);
+        odr_setelement(o, name);
+        return 0;
+    }
 
     /* push the odr_constack */
     if (o->op->stack_top && o->op->stack_top->next)
