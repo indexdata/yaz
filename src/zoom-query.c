@@ -23,6 +23,7 @@
 #include <yaz/ccl.h>
 #include <yaz/sortspec.h>
 #include <yaz/snprintf.h>
+#include <yaz/copy_types.h>
 
 #define SORT_STRATEGY_Z3950 0
 #define SORT_STRATEGY_TYPE7 1
@@ -55,11 +56,11 @@ static int generate(ZOOM_query s)
         wrbuf_puts(s->full_query, s->query_string);
         odr_reset(s->odr_query);
         s->z_query = 0; /* was allocated in odr_query; set again below */
+        wrbuf_rewind(s->sru11_sort_spec); /* strategy may have changed */
 
         if (s->sort_spec && (s->sort_strategy == SORT_STRATEGY_SRU11 || s->sort_strategy == SORT_STRATEGY_SOLR))
         {
             int r = 0;
-            wrbuf_rewind(s->sru11_sort_spec);
 
             switch (s->sort_strategy)
             {
@@ -144,14 +145,52 @@ const char *ZOOM_query_get_query_string(ZOOM_query s)
     return wrbuf_cstr(s->full_query);
 }
 
+/* Writes what the query and its sort order depends on. That is what is sent,
+   which is not always what was asked for last: if a sort specification is
+   refused, the sort order of the previous one is still in effect */
 void ZOOM_query_get_hash(ZOOM_query s, WRBUF w)
 {
-    wrbuf_printf(w, "%d;", s->query_type);
-    if (s->query_string)
-        wrbuf_puts(w, s->query_string);
-    wrbuf_printf(w, ";%d;", s->sort_strategy);
-    if (s->sort_spec)
-        yaz_sort_spec_to_type7(s->sort_spec, w);
+    Z_SortKeySpecList *sort_spec = ZOOM_query_get_sortspec(s);
+
+    wrbuf_printf(w, "%d;%ld:", s->query_type,
+                 (long) wrbuf_len(s->sru11_sort_spec));
+    wrbuf_puts(w, wrbuf_cstr(s->sru11_sort_spec));
+    if (sort_spec)
+    {
+        ODR odr = odr_createmem(ODR_ENCODE);
+        int len = 0;
+        char *buf;
+
+        z_SortKeySpecList(odr, &sort_spec, 0, 0);
+        buf = odr_getbuf(odr, &len, 0);
+        wrbuf_sha1_write(w, buf, len, 1);
+        odr_destroy(odr);
+    }
+    wrbuf_puts(w, ";");
+    wrbuf_puts(w, wrbuf_cstr(s->full_query));
+}
+
+static int rpn_refers_to_set(Z_RPNStructure *q)
+{
+    if (q->which == Z_RPNStructure_complex)
+        return rpn_refers_to_set(q->u.complex->s1)
+            || rpn_refers_to_set(q->u.complex->s2);
+    return q->u.simple->which != Z_Operand_APT;
+}
+
+/* Returns 1 if query refers, or may refer, to another result set */
+int ZOOM_query_refers_to_set(ZOOM_query s)
+{
+    static const char name[] = "resultSet"; /* as in cql.resultSetId */
+    const char *cp;
+
+    if (s->z_query && s->z_query->which == Z_Query_type_1
+        && rpn_refers_to_set(s->z_query->u.type_1->RPNStructure))
+        return 1;
+    for (cp = wrbuf_cstr(s->full_query); *cp; cp++)
+        if (!yaz_strncasecmp(cp, name, sizeof(name) - 1))
+            return 1;
+    return 0;
 }
 
 /*
@@ -222,6 +261,7 @@ ZOOM_API(ZOOM_query)
     s->sort_spec = 0;
     s->odr_query = odr_createmem(ODR_ENCODE);
     s->odr_sort_spec = odr_createmem(ODR_ENCODE);
+    s->query_type = Z_Query_type_1;
     s->query_string = 0;
     s->full_query = wrbuf_alloc();
     s->sort_strategy = SORT_STRATEGY_Z3950;
@@ -258,6 +298,27 @@ ZOOM_API(void)
     yaz_mutex_leave(s->mutex);
 }
 
+
+/* Returns a copy that is not affected by later changes of s. It is made from
+   what s would send now: full_query has the sort criteria that are embedded
+   in the query. ZOOM_query_get_Z_Query returns NULL for both or for none */
+ZOOM_query ZOOM_query_snapshot(ZOOM_query s)
+{
+    ZOOM_query n = ZOOM_query_create();
+    Z_SortKeySpecList *sort_spec = ZOOM_query_get_sortspec(s);
+
+    n->query_type = s->query_type;
+    if (s->z_query)
+    {
+        n->query_string = xstrdup(wrbuf_cstr(s->full_query));
+        generate(n);
+        wrbuf_puts(n->sru11_sort_spec, wrbuf_cstr(s->sru11_sort_spec));
+    }
+    if (sort_spec)
+        n->sort_spec = yaz_clone_z_SortKeySpecList(
+            sort_spec, odr_getmem(n->odr_sort_spec));
+    return n;
+}
 
 ZOOM_API(int)
     ZOOM_query_prefix(ZOOM_query s, const char *str)

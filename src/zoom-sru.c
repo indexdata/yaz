@@ -265,6 +265,18 @@ zoom_ret ZOOM_connection_srw_send_search(ZOOM_connection c)
 #endif
 
 #if YAZ_HAVE_XML2
+/* Precision is a word, possibly the last part of a URI. For the others,
+   such as minimum, the server did not complete the search */
+static int is_complete(const char *precision)
+{
+    const char *cp = precision ? strrchr(precision, '/') : 0;
+
+    if (cp)
+        precision = cp + 1;
+    return !precision || !strcmp(precision, "exact")
+        || !strcmp(precision, "estimate");
+}
+
 static zoom_ret handle_srw_response(ZOOM_connection c,
                                     Z_SRW_searchRetrieveResponse *res)
 {
@@ -337,10 +349,15 @@ static zoom_ret handle_srw_response(ZOOM_connection c,
                 oi->list[0]->information.externallyDefinedInfo = ext;
             }
             resultset->size = *res->numberOfRecords;
-            ZOOM_memcached_hitcount(c, resultset, oi,
-                                    res->resultCountPrecision ?
-                                    res->resultCountPrecision : "exact");
+            if (!is_complete(res->resultCountPrecision))
+                ZOOM_memcached_detach(resultset);
+            if (resultset->live_set == 0)
+                ZOOM_memcached_hitcount(c, resultset, oi,
+                                        res->resultCountPrecision ?
+                                        res->resultCountPrecision : "exact");
         }
+        else /* mandatory, so the response is not complete */
+            ZOOM_memcached_detach(resultset);
         resultset->live_set = 2;
         if (res->suggestions)
             ZOOM_resultset_option_set(resultset, "suggestions",
@@ -457,6 +474,10 @@ int ZOOM_handle_sru(ZOOM_connection c, Z_HTTP_Response *hres,
 {
 #if YAZ_HAVE_XML2
     int ret = 0;
+
+    /* do not share the result of a request that failed */
+    if (hres->code != 200 && c->tasks && c->tasks->which == ZOOM_TASK_SEARCH)
+        ZOOM_memcached_detach(c->tasks->u.search.resultset);
 
     /* not redirect (normal response) */
     if (!yaz_srw_check_content_type(hres))

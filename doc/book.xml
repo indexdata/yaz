@@ -1942,6 +1942,26 @@ export LDFLAGS="-L$prefix/lib $LDFLAGS"</screen>
        server. It may be repeated for multiple memcached servers.
        Option <literal>--expire=</literal>seconds sets expiry time in seconds
        for how long result sets are to be cached.
+       Hit counts and records are shared by all connections that use the
+       same server, if target, database, login, query and other options
+       that the result depends on are the same. Not shared are result sets
+       that are sorted with <function>ZOOM_resultset_sort</function>, those
+       that are named with option <literal>setname</literal>, and those
+       where the query refers to another result set. Nor are result sets
+       where option <literal>extraArgs</literal> or the URL of the target has
+       a parameter that replaces the query or the position of the records
+       (<literal>query</literal>, <literal>x-pquery</literal>,
+       <literal>queryType</literal>, <literal>startRecord</literal> or
+       <literal>start</literal>). Nothing is shared if a
+       client certificate is given with option <literal>cert_fname</literal>,
+       or if the target redirects the request (SRU),
+       or if any of the options for Z39.50 piggyback records, such as
+       <literal>smallSetUpperBound</literal>, is set. A query should only
+       refer to a result set that is named with option
+       <literal>setname</literal>, since others may come from the cache and
+       not exist on the target. If the target gives access by the network
+       address of the client, hosts that have different access must not use
+       the same memcached server, since that address is not known to ZOOM.
        </entry><entry>none</entry>
       </row>
       <row><entry>
@@ -1958,7 +1978,8 @@ export LDFLAGS="-L$prefix/lib $LDFLAGS"</screen>
        <emphasis>ignored</emphasis>.
        The value of this option is a set of options, similar to that
        of the memcached setting. At this stage only --server=host[:port]
-       and --expire=seconds are supported.
+       and --expire=seconds are supported. Results are shared as for
+       memcached.
        </entry><entry>none</entry>
       </row>
       <row>
@@ -2187,6 +2208,8 @@ export LDFLAGS="-L$prefix/lib $LDFLAGS"</screen>
    <para>
     Function <function>ZOOM_connection_search</function> creates
     a result set, given a connection and query.
+    The result set has its own copy of the query, so the query object may
+    be changed afterwards and used for another search.
     Destroy a result set by calling
     <function>ZOOM_resultset_destroy</function>.
     Simple clients using PQF only, may use the function
@@ -2413,6 +2436,14 @@ export LDFLAGS="-L$prefix/lib $LDFLAGS"</screen>
      searches. This means that for the high-level mode you only have
      to specify one elementSetName option rather than three.
      </para>
+    <para>
+     A search replaces an earlier result set of the same name on the
+     target. That happens if the target does not support named result
+     sets, or if option <literal>setname</literal> is the same for both.
+     Records that are not already retrieved from the earlier result set
+     can then no longer be retrieved. The attempt fails with Bib-1
+     diagnostic 30 (Specified result set does not exist).
+    </para>
    </sect2>
    <sect2 id="zoom.sru.resultset.behavior">
     <title>SRU Protocol behavior</title>
@@ -2498,6 +2529,12 @@ export LDFLAGS="-L$prefix/lib $LDFLAGS"</screen>
     sorted with <function>ZOOM_resultset_sort</function> /
     <function>ZOOM_resultset_sort1</function> or has its record cache
     reset with <function>ZOOM_resultset_cache_reset</function>.
+    With option <literal>memcached</literal> or <literal>redis</literal>,
+    there is one more case. If the login, or an option that the result
+    depends on, is changed, the next call that gets records from the result
+    set may make the search anew. Records that were returned before are then
+    no longer valid. Use <function>ZOOM_record_clone</function> before such a
+    change for records that are still needed.
    </para>
    <para>
     A single record is returned by function

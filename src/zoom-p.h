@@ -78,6 +78,8 @@ struct ZOOM_connection_p {
     int async;
     int support_named_resultsets;
     int last_event;
+    int cert_used; /* client certificate was given for cs */
+    WRBUF init_other_info; /* otherInfo of Init; NULL if it is not sent */
     int request_sent; /* Z_APDU_.. of request awaiting response; 0 if none */
 
     int maximum_record_size;
@@ -137,8 +139,15 @@ struct ZOOM_resultset_p {
     ZOOM_facet_field *res_facets;
     int num_res_facets;
     char **facets_names; /* redundant. For ZOOM_resultset_facets_names only */
-    WRBUF mc_key;
-    int live_set; /* 0=no hit count, 1=cached hit, 2=hits + real set */
+    WRBUF mc_key; /* key in memcached/redis; NULL if not to be shared */
+    WRBUF mc_contents; /* if no longer shared: key of hit count and records
+                          that are from the cache; otherwise NULL */
+    int hitcount_pending; /* hit count is shared when sort has succeeded */
+    Z_OtherInformation *hitcount_oi; /* to be shared with it; part of odr */
+    const char *hitcount_precision; /* as above, but static */
+    int live_set; /* 0=no hit count, 1=cached hit, 2=hits + real set,
+                     3=hits, but real set is replaced by a later search,
+                     4=as 3, but that search is not answered yet */
 };
 
 struct facet_term_p {
@@ -250,11 +259,14 @@ void ZOOM_record_cache_add(ZOOM_resultset r, Z_NamePlusRecord *npr,
 
 Z_Query *ZOOM_query_get_Z_Query(ZOOM_query s);
 Z_SortKeySpecList *ZOOM_query_get_sortspec(ZOOM_query s);
+ZOOM_query ZOOM_query_snapshot(ZOOM_query s);
 const char *ZOOM_query_get_query_string(ZOOM_query s);
 const char *ZOOM_query_get_sru11(ZOOM_query s);
 void ZOOM_query_get_hash(ZOOM_query s, WRBUF w);
+int ZOOM_query_refers_to_set(ZOOM_query s);
 
 int ZOOM_uri_to_code(const char *uri);
+int ZOOM_connection_is_http(ZOOM_connection c);
 
 zoom_ret ZOOM_connection_srw_send_search(ZOOM_connection c);
 zoom_ret ZOOM_connection_srw_send_scan(ZOOM_connection c);
@@ -274,10 +286,16 @@ void ZOOM_handle_facet_list(ZOOM_resultset r, Z_FacetList *fl);
 void ZOOM_memcached_init(ZOOM_connection c);
 int ZOOM_memcached_configure(ZOOM_connection c);
 void ZOOM_memcached_destroy(ZOOM_connection c);
-void ZOOM_memcached_resultset(ZOOM_resultset r, ZOOM_query q);
+void ZOOM_memcached_resultset(ZOOM_resultset r);
+void ZOOM_memcached_detach(ZOOM_resultset r);
+int ZOOM_memcached_revalidate(ZOOM_connection c, ZOOM_resultset r);
+void ZOOM_memcached_init_sent(ZOOM_connection c);
 void ZOOM_memcached_search(ZOOM_connection c, ZOOM_resultset r);
 void ZOOM_memcached_hitcount(ZOOM_connection c, ZOOM_resultset result,
                              Z_OtherInformation *oi, const char *precision);
+void ZOOM_memcached_record_key(WRBUF w, ZOOM_resultset r, int pos,
+                               const char *syntax, const char *elementSetName,
+                               const char *schema);
 void ZOOM_memcached_add(ZOOM_resultset r, Z_NamePlusRecord *npr,
                         int pos,
                         const char *syntax, const char *elementSetName,
@@ -297,6 +315,7 @@ void ZOOM_handle_search_result(ZOOM_connection c, ZOOM_resultset resultset,
                                Z_OtherInformation *o);
 
 void ZOOM_options_set_odr_int(ZOOM_options opt, const char *name, Odr_int value);
+void ZOOM_options_remove_prefix(ZOOM_options opt, const char *prefix);
 
 
 /*

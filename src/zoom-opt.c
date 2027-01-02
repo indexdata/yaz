@@ -334,6 +334,27 @@ void ZOOM_options_set_odr_int(ZOOM_options opt, const char *name, Odr_int value)
     ZOOM_options_set(opt, name, s);
 }
 
+/* Removes the options whose names start with prefix, but not from parents */
+void ZOOM_options_remove_prefix(ZOOM_options opt, const char *prefix)
+{
+    struct ZOOM_options_entry **e = &opt->entries;
+
+    while (*e)
+    {
+        struct ZOOM_options_entry *this_e = *e;
+
+        if (!strncmp(this_e->name, prefix, strlen(prefix)))
+        {
+            *e = this_e->next;
+            xfree(this_e->name);
+            xfree(this_e->value);
+            xfree(this_e);
+        }
+        else
+            e = &this_e->next;
+    }
+}
+
 
 /*
  * Local variables:

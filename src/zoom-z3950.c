@@ -634,7 +634,38 @@ zoom_ret ZOOM_connection_Z3950_send_init(ZOOM_connection c)
         }
     }
     assert(apdu);
+    ZOOM_memcached_init_sent(c);
     return send_APDU(c, apdu);
+}
+
+static int change_if_same_name(ZOOM_resultset rp, ZOOM_resultset r,
+                               int from, int to)
+{
+    if (rp == r || rp->live_set != from || !rp->setname || !r->setname
+        || strcmp(rp->setname, r->setname))
+        return 0;
+    rp->live_set = to;
+    return 1;
+}
+
+/* The target has one set of each name. Changes live_set of the result sets
+   with the same name as r. Returns number of sets that were changed */
+static int change_same_name(ZOOM_connection c, ZOOM_resultset r,
+                            int from, int to)
+{
+    int no = 0;
+
+    for (ZOOM_resultset rp = c->resultsets; rp; rp = rp->next)
+        no += change_if_same_name(rp, r, from, to);
+    /* result sets that are released, but still have tasks */
+    for (ZOOM_task task = c->tasks; task; task = task->next)
+    {
+        if (task->which == ZOOM_TASK_SEARCH)
+            no += change_if_same_name(task->u.search.resultset, r, from, to);
+        else if (task->which == ZOOM_TASK_SORT)
+            no += change_if_same_name(task->u.sort.resultset, r, from, to);
+    }
+    return no;
 }
 
 static zoom_ret Z3950_send_search(ZOOM_connection c)
@@ -797,7 +828,14 @@ static zoom_ret Z3950_send_search(ZOOM_connection c)
         ZOOM_options_set(r->options, "setname", r->setname);
     }
     search_req->resultSetName = odr_strdup(c->odr_out, r->setname);
-    return send_APDU(c, apdu);
+    zoom_ret ret = send_APDU(c, apdu);
+    if (ret != zoom_pending)
+        return ret; /* not sent, so the target has the sets it had */
+    /* The set is replaced, unless the response says that the search failed.
+       First, give up sets whose replacement was never answered */
+    change_same_name(c, r, 4, 3);
+    change_same_name(c, r, 2, 4);
+    return ret;
 }
 
 zoom_ret ZOOM_connection_Z3950_send_scan(ZOOM_connection c)
@@ -1381,14 +1419,59 @@ static void handle_Z3950_search_response(ZOOM_connection c,
 
     resultset->size = *sr->resultCount;
 
-    ZOOM_memcached_hitcount(c, resultset, sr->additionalSearchInfo,
-                            resultCountPrecision);
+    /* do not share the result of a search that failed or is incomplete */
+    if (!*sr->searchStatus
+        || (sr->resultSetStatus
+            && *sr->resultSetStatus != Z_SearchResponse_estimate)
+        || (sr->records && sr->records->which != Z_Records_DBOSD)
+        /* not asked for, and in the wrong order */
+        || (sr->records && resultset->r_sort_spec
+            && sr->records->u.databaseOrSurDiagnostics->num_records > 0))
+        ZOOM_memcached_detach(resultset);
+    if (resultset->live_set == 0 && !resultset->r_sort_spec)
+        ZOOM_memcached_hitcount(c, resultset, sr->additionalSearchInfo,
+                                resultCountPrecision);
+    else if (resultset->live_set == 0 && resultset->mc_key)
+    {   /* wait for the sort response, and keep the information until then */
+        NMEM nmem = odr_extract_mem(c->odr_in);
+        nmem_transfer(odr_getmem(resultset->odr), nmem);
+        nmem_destroy(nmem);
+        resultset->hitcount_oi = sr->additionalSearchInfo;
+        resultset->hitcount_precision = resultCountPrecision;
+        resultset->hitcount_pending = 1;
+    }
     resultset->live_set = 2;
+    if (!*sr->searchStatus
+        && (!sr->resultSetStatus
+            || *sr->resultSetStatus == Z_SearchResponse_none))
+    {
+        /* No set was made, so the target may still have the set that was to
+           be replaced. If not, the target says so when it is used */
+        change_same_name(c, resultset, 4, 2);
+        resultset->live_set = 3;
+        resultset->r_sort_spec = 0;
+    }
+    else
+        change_same_name(c, resultset, 4, 3);
     handle_Z3950_records(c, sr->records, 0);
 }
 
 static void handle_Z3950_sort_response(ZOOM_connection c, Z_SortResponse *res)
 {
+    /* records are not in the order that the query asks for */
+    if (c->tasks && c->tasks->which == ZOOM_TASK_SEARCH)
+    {
+        ZOOM_resultset r = c->tasks->u.search.resultset;
+
+        if (*res->sortStatus != Z_SortResponse_success
+            || (res->diagnostics && res->num_diagnostics > 0))
+            ZOOM_memcached_detach(r);
+        else if (r->hitcount_pending)
+            ZOOM_memcached_hitcount(c, r, r->hitcount_oi,
+                                    r->hitcount_precision);
+        r->hitcount_pending = 0;
+        r->hitcount_oi = 0;
+    }
     if (res->diagnostics && res->num_diagnostics > 0)
     {
         response_diag(c, res->diagnostics[0]);
@@ -1690,6 +1773,13 @@ zoom_ret ZOOM_connection_Z3950_search(ZOOM_connection c)
     if (*count == 0 && resultset->live_set)
         return zoom_complete;
 
+    if (resultset->live_set >= 3)
+    {
+        ZOOM_set_dset_error(c, YAZ_BIB1_SPECIFIED_RESULT_SET_DOES_NOT_EXIST,
+                            "Bib-1", resultset->setname, 0);
+        ZOOM_connection_remove_tasks(c);
+        return zoom_complete;
+    }
     if (resultset->live_set == 2)
         return Z3950_send_present(c);
     else
