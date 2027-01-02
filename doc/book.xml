@@ -2686,6 +2686,8 @@ export LDFLAGS="-L$prefix/lib $LDFLAGS"</screen>
         type <literal>NamePlusRecord</literal>.
         For SUTRS and octet aligned record (including all MARCs) the
         octet buffer is returned and the length of the buffer.
+        If <literal>charset</literal> is given and an ISO2709 record can not
+        be converted, NULL is returned.
        </para></listitem>
      </varlistentry>
      <varlistentry><term><literal>xml</literal></term>
