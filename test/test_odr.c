@@ -532,6 +532,23 @@ static int tst_decode_string(const char *ber, size_t len, const char *expect)
     return ok;
 }
 
+/* the string decoded after one that failed to convert comes out intact */
+static void tst_iconv_string_after_error(void)
+{
+    static char rec1[] = "\x04\x0a" "\xe8\xe8\xe8\xe8\xe8\xe8\xe8\xe8\xe8\xe8";
+    static char rec2[] = "\x04\x02" "DK";
+    ODR decode = odr_createmem(ODR_DECODE);
+    char *str = 0;
+
+    /* each E8 turns into @0141: 50 bytes do not fit in the 42 set aside */
+    YAZ_CHECK_EQ(odr_set_charset(decode, "danmarc", "iso5426"), 0);
+    odr_setbuf(decode, rec1, sizeof(rec1) - 1, 0);
+    YAZ_CHECK(!odr_iconv_string(decode, &str, 0, 0));
+    odr_setbuf(decode, rec2, sizeof(rec2) - 1, 0);
+    YAZ_CHECK(odr_iconv_string(decode, &str, 0, 0) && !strcmp(str, "DK"));
+    odr_destroy(decode);
+}
+
 #define TST_STRING(ber, expect) \
     YAZ_CHECK(tst_decode_string(ber, sizeof(ber) - 1, expect))
 
@@ -1061,6 +1078,7 @@ int main(int argc, char **argv)
     tst_odr_setprint_log();
     tst_odr_dumpBER_log();
     tst_constructed_string();
+    tst_iconv_string_after_error();
     tst_charneg_proposal_unnamed();
     tst_sequence_of();
     tst_iconv_string_full();

@@ -149,6 +149,8 @@ int odr_iconv_string(ODR o, char **p, int opt, const char *name)
 
             t->buf = outbuf;
 
+            /* an earlier string may have failed */
+            yaz_iconv(o->op->iconv_handle, 0, 0, 0, 0);
             size_t ret = yaz_iconv(o->op->iconv_handle, &inbuf, &inleft,
                                    &outbuf, &outleft);
             if (ret == (size_t)(-1))
@@ -208,6 +210,8 @@ int odr_iconv_string(ODR o, char **p, int opt, const char *name)
 
             *p = outbuf;
 
+            /* an earlier string may have failed */
+            yaz_iconv(o->op->iconv_handle, 0, 0, 0, 0);
             size_t ret = yaz_iconv(o->op->iconv_handle, &inbuf, &inleft,
                                    &outbuf, &outleft);
             if (ret == (size_t)(-1))

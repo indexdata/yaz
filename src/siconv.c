@@ -224,6 +224,13 @@ size_t yaz_iconv(yaz_iconv_t cd, char **inbuf, size_t *inbytesleft,
         }
         if (r == 0)
             cd->init_flag = 1;
+        else if (cd->decoder.init_handle)
+        {
+            /* Flush may be tried again, so keep what the encoder has. What
+               the decoder has read ahead is dropped, as unget_x is */
+            size_t no_read = 0;
+            (cd->decoder.init_handle)(cd, &cd->decoder, 0, 0, &no_read);
+        }
         cd->unget_x = 0;
         return r;
     }
@@ -252,6 +259,14 @@ size_t yaz_iconv(yaz_iconv_t cd, char **inbuf, size_t *inbytesleft,
                 r = (size_t)(-1);
                 break;
             }
+        }
+        if (no_read > *inbytesleft)
+        {
+            /* x is from earlier input, which the caller did not pass again */
+            cd->init_flag = 1;
+            cd->my_errno = YAZ_ICONV_EILSEQ;
+            r = (size_t)(-1);
+            break;
         }
         if (x)
         {
