@@ -76,6 +76,9 @@ YAZ_EXPORT void yaz_url_set_timeout(yaz_url_t p, int sec, int ns);
     Redirects must resolve to HTTP(S) URLs. Cross-origin redirects are
     refused when URL credentials, Authorization or Cookie headers,
     stored cookies, or a client certificate are present.
+    When content is given, a redirect is only followed if it is to the
+    origin of uri, or from HTTP to HTTPS on the same host with the same
+    port or port 443 instead of 80.
     If a proxy is set with yaz_url_set_proxy, a Proxy-Authorization header
     is only sent in requests to that proxy, and not through a CONNECT tunnel.
     Otherwise it is treated as Authorization.

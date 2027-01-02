@@ -16,6 +16,7 @@
 #include <yaz/zgdu.h>
 #include <yaz/wrbuf.h>
 #include <yaz/cookie.h>
+#include "../src/comstack-p.h"
 
 static void check_request_encoding(Z_GDU *gdu, ODR odr, int allowed)
 {
@@ -659,6 +660,36 @@ static void tst_http_same_origin(void)
     odr_destroy(odr);
 }
 
+static void tst_http_tls_upgrade(void)
+{
+    static const struct {
+        const char *uri;
+        const char *other;
+        int upgrade;
+    } cases[] = {
+        { "http://example.org/a", "https://example.org/b", 1 },
+        { "HTTP://example.org:80", "HTTPS://EXAMPLE.ORG:443/", 1 },
+        { "http://example.org:8080", "https://example.org:8080", 1 },
+        { "http://[::1]/a", "https://[::1]/b", 1 },
+        { "http://example.org", "http://example.org", 0 },
+        { "https://example.org", "https://example.org", 0 },
+        { "http://example.org", "https://example.org:8443", 0 },
+        { "http://example.org:8080", "https://example.org", 0 },
+        { "http://example.org:8080", "https://example.org:8443", 0 },
+        { "http://example.org", "https://www.example.org", 0 },
+        { "http://example.org", "https://example.org.evil", 0 },
+        { "http://example.org", "https://example.org@evil/", 0 },
+        { "http://example.org", "https://example.org#ignored:8443", 0 },
+        { "http://example.org", "ssl:example.org:443", 0 }
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); i++)
+    {
+        YAZ_CHECK_EQ(yaz_http_tls_upgrade(cases[i].uri, cases[i].other),
+                     cases[i].upgrade);
+        YAZ_CHECK_EQ(yaz_http_tls_upgrade(cases[i].other, cases[i].uri), 0);
+    }
+}
+
 static void check_http_redirect(const char *base, const char *location,
                                  const char *expected, int host_change,
                                  int same_origin)
@@ -877,6 +908,7 @@ int main (int argc, char **argv)
     tst_request_host();
     tst_cookies();
     tst_http_same_origin();
+    tst_http_tls_upgrade();
     tst_http_redirect();
     tst_http_origin_length();
     tst_yaz_decode_http_response_first();
