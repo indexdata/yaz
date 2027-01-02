@@ -261,6 +261,43 @@ static void tst_complexity(void)
         balanced_query(query, YAZ_PQF_MAX_NODES - 1);
         check_complexity(parser, odr, query, !extra);
     }
+
+    /* Attributes are counted once per term below them: 64 on 1024 terms. */
+    for (extra = 0; extra <= 1; extra++)
+    {
+        wrbuf_rewind(query);
+        for (i = 0; i < YAZ_PQF_MAX_APPLIED / 1024; i++)
+            wrbuf_printf(query, "@attr %u=1 ", i + 1);
+        wrbuf_puts(query, "@or ");
+        balanced_query(query, 2 * 1023 - 1);
+        wrbuf_puts(query, extra ? "@attr 99=1 x" : "x");
+        check_complexity(parser, odr, query, !extra);
+    }
+
+    /* So are the octets of a string value, here on 1 and on 1024 terms. */
+    for (unsigned int terms = 1; terms <= 1024; terms *= 1024)
+        for (extra = 0; extra <= 1; extra++)
+        {
+            wrbuf_rewind(query);
+            wrbuf_puts(query, "@attr 1=");
+            for (i = 0; i < YAZ_PQF_MAX_APPLIED_BYTES / terms + extra; i++)
+                wrbuf_putc(query, 'a');
+            wrbuf_puts(query, " ");
+            balanced_query(query, 2 * terms - 1);
+            check_complexity(parser, odr, query, !extra);
+        }
+
+    /* A string value that is overridden on a term does not count there. */
+    for (extra = 0; extra <= 1; extra++)
+    {
+        wrbuf_rewind(query);
+        wrbuf_puts(query, "@attr 1=");
+        for (i = 0; i < YAZ_PQF_MAX_APPLIED_BYTES; i++)
+            wrbuf_putc(query, 'a');
+        wrbuf_puts(query, " @or @or @attr 1=4 a @attr 1=b b ");
+        wrbuf_puts(query, extra ? "c" : "@attr 1=5 c");
+        check_complexity(parser, odr, query, !extra);
+    }
     wrbuf_destroy(query);
     odr_destroy(odr);
     yaz_pqf_destroy(parser);
