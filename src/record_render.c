@@ -295,8 +295,7 @@ static int replace_node(NMEM nmem, xmlNode *ptr,
         /* Keep XML that cannot be embedded as text. */
         if (doc && yaz_xml_is_standalone(xmlDocGetRootElement(doc)))
         {
-            xmlNode *nptr = xmlDocCopyNode(xmlDocGetRootElement(doc),
-                                           ptr->doc, 1);
+            xmlNode *nptr = yaz_xml_move_root(doc, ptr->doc);
             xmlReplaceNode(ptr, nptr);
         }
         else

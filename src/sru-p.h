@@ -64,6 +64,16 @@ xmlNodePtr add_xsd_string_n(xmlNodePtr ptr, const char *elem, const char *val,
 */
 int yaz_xml_is_standalone(xmlNodePtr root);
 
+/** \brief moves root element to another document
+    \param doc document from yaz_xml_parse_memory. Its root must have passed
+    yaz_xml_is_standalone. Can only be freed afterwards
+    \param dest the other document
+    \returns root, which the caller must link into dest
+
+    xmlDocCopyNode is slow if there are many attributes with a long namespace
+*/
+xmlNodePtr yaz_xml_move_root(xmlDocPtr doc, xmlDocPtr dest);
+
 void add_XML_n(xmlNodePtr ptr, const char *elem, char *val, int len,
                xmlNsPtr ns_ptr);
 

@@ -982,6 +982,39 @@ static void tst_srw_bad_text(void)
     odr_destroy(o);
 }
 
+/* recordData with packing XML comes out as it went in: namespaces, names
+   with prefix xml and other node types, for each of several records */
+static void tst_srw_record_xml_ns(void)
+{
+    const char *data =
+        "<r xmlns=\"urn:r\" xmlns:a=\"urn:a\" xml:lang=\"en\" a:x=\"1\">"
+        "<a:e xml:id=\"i\" a:x=\"2\">t<!--c--><?p q?><![CDATA[<]]></a:e>"
+        "<e xmlns=\"\" xmlns:a=\"urn:b\" a:x=\"3\"/><xml:e/></r>";
+    ODR o = odr_createmem(ODR_ENCODE);
+    Z_SRW_PDU *sr = yaz_srw_get(o, Z_SRW_searchRetrieve_response);
+    WRBUF w = wrbuf_alloc();
+    int i;
+
+    sr->u.response->records = yaz_srw_get_records(o, 3);
+    sr->u.response->num_records = 3;
+    for (i = 0; i < 3; i++)
+    {
+        Z_SRW_record *rec = sr->u.response->records + i;
+        rec->recordPacking = Z_SRW_recordPacking_XML;
+        rec->recordData_buf = odr_strdup(o, i == 1 ? "<r/>" : data);
+        rec->recordData_len = (int) strlen(rec->recordData_buf);
+    }
+    wrbuf_printf(w, "<zs:recordData>%s</zs:recordData></zs:record>"
+                 "<zs:record>", data);
+    check_srw_text(o, sr, wrbuf_cstr(w));
+    wrbuf_rewind(w);
+    wrbuf_printf(w, "<zs:recordData>%s</zs:recordData></zs:record>"
+                 "</zs:records>", data);
+    check_srw_text(o, sr, wrbuf_cstr(w));
+    wrbuf_destroy(w);
+    odr_destroy(o);
+}
+
 /* recordData with packing XML is a copy of the root element only: a record
    with a document type declaration is left out */
 static void tst_srw_record_xml(void)
@@ -1397,6 +1430,7 @@ int main(int argc, char **argv)
     tst_stylesheet();
     tst_srw_bad_text();
     tst_srw_record_xml();
+    tst_srw_record_xml_ns();
     tst_xml_error_log();
     tst_sru_echoed_args();
 #endif
