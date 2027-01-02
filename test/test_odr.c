@@ -820,6 +820,23 @@ static void tst_odr_setprint_log(void)
     remove(fname0);
 }
 
+static void tst_odr_dumpBER_log(void)
+{
+    const char *fname = "test_odr_dump.log";
+
+    remove(fname);
+    yaz_log_init_file(fname);
+    YAZ_CHECK_EQ(odr_dumpBER_log("\x30\x02\x05\x00", 4), 4);
+    /* Without a log file nothing is written; this also closes fname. */
+    yaz_log_init_file(0);
+    YAZ_CHECK_EQ(odr_dumpBER_log("\x30\x02\x05\x00", 4), 4);
+    yaz_log_init_file("");
+
+    YAZ_CHECK(file_has(fname, "    0: SEQUENCE len=2 tl=1, ll=1 cons=1\n"
+                       "    2:   NULL len=0 tl=1, ll=1 cons=0\n"));
+    remove(fname);
+}
+
 /* Prepend identifier and length octets to the contents between p and *end.
    For indefinite length the end-of-contents octets are the zero bytes
    at *end. */
@@ -1042,6 +1059,7 @@ int main(int argc, char **argv)
     tst_charneg_response();
     tst_oid_arc_range();
     tst_odr_setprint_log();
+    tst_odr_dumpBER_log();
     tst_constructed_string();
     tst_charneg_proposal_unnamed();
     tst_sequence_of();

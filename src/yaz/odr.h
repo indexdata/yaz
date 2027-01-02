@@ -293,6 +293,15 @@ YAZ_EXPORT int odr_write(ODR o, const char *buf, int bytes);
 YAZ_EXPORT int odr_write2(ODR o, const char *buf, size_t bytes);
 YAZ_EXPORT int odr_seek(ODR o, int whence, int offset);
 YAZ_EXPORT int odr_dumpBER(FILE *f, const char *buf, int len);
+/** \brief dumps BER to the YAZ log
+    \param buf BER buffer
+    \param len length of buffer
+
+    The FILE returned by yaz_log_file is closed whenever the log is
+    rotated or reopened, so the log file is resolved again for every
+    write instead of being fetched once for the whole dump.
+*/
+YAZ_EXPORT int odr_dumpBER_log(const char *buf, int len);
 YAZ_EXPORT void odr_choice_bias(ODR o, int what);
 YAZ_EXPORT void odr_choice_enable_bias(ODR o, int mode);
 YAZ_EXPORT size_t odr_total(ODR o);

@@ -13,8 +13,29 @@
 #endif
 
 #include <stdio.h>
+#include <stdarg.h>
+#include <yaz/log.h>
 #include <yaz/snprintf.h>
 #include "odr-priv.h"
+
+/* prints to f; a NULL f means the YAZ log */
+static void dump_printf(FILE *f, const char *fmt, ...)
+{
+    va_list ap;
+
+    va_start(ap, fmt);
+    if (f)
+        vfprintf(f, fmt, ap);
+    else
+    {
+        yaz_log_lock();
+        f = yaz_log_file(); /* only valid while the log lock is held */
+        if (f)
+            vfprintf(f, fmt, ap);
+        yaz_log_unlock();
+    }
+    va_end(ap);
+}
 
 static int do_dumpBER(FILE *f, const char *buf, int len, int level, int offset)
 {
@@ -29,7 +50,8 @@ static int do_dumpBER(FILE *f, const char *buf, int len, int level, int offset)
 
     if (level > ODR_MAX_STACK)
     {
-        fprintf(f, "%5d: %s : Too many nested levels\n", offset, level_str);
+        dump_printf(f, "%5d: %s : Too many nested levels\n",
+                    offset, level_str);
         return 0;
     }
     if (!len)
@@ -40,10 +62,11 @@ static int do_dumpBER(FILE *f, const char *buf, int len, int level, int offset)
         return 0;
     if (res > len)
     {
-        fprintf(f, "%5d: %s : Unexpected end of buffer\n", offset, level_str);
+        dump_printf(f, "%5d: %s : Unexpected end of buffer\n",
+                    offset, level_str);
         return 0;
     }
-    fprintf(f, "%5d: %s", offset, level_str);
+    dump_printf(f, "%5d: %s", offset, level_str);
     if (zclass == ODR_UNIVERSAL)
     {
         static char *nl[] =
@@ -57,36 +80,36 @@ static int do_dumpBER(FILE *f, const char *buf, int len, int level, int offset)
         };
 
         if (tag >= 0 && tag < 28)
-            fprintf(f, "%s", nl[tag]);
+            dump_printf(f, "%s", nl[tag]);
         else
-            fprintf(f, "[UNIV %d]", tag);
+            dump_printf(f, "[UNIV %d]", tag);
     }
     else if (zclass == ODR_CONTEXT)
-        fprintf(f, "[%d]", tag);
+        dump_printf(f, "[%d]", tag);
     else
-        fprintf(f, "[%d:%d]", zclass, tag);
+        dump_printf(f, "[%d:%d]", zclass, tag);
     b += res;
     taglen = res;
     len -= res;
     if ((res = ber_declen(b, &ll, len)) <= 0)
     {
-        fprintf(f, "\n%sBad length\n", level_str);
+        dump_printf(f, "\n%sBad length\n", level_str);
         return 0;
     }
     lenlen = res;
     b += res;
     len -= res;
     if (ll >= 0)
-        fprintf(f, " len=%d", ll);
+        dump_printf(f, " len=%d", ll);
     else
-        fprintf(f, " len=?");
-    fprintf(f, " tl=%d, ll=%d cons=%d\n", taglen, lenlen, cons);
+        dump_printf(f, " len=?");
+    dump_printf(f, " tl=%d, ll=%d cons=%d\n", taglen, lenlen, cons);
     if (!cons)
     {
         if (ll < 0 || ll > len)
         {
-            fprintf(f, "%sBad length on primitive type. ll=%d len=%d\n",
-                    level_str, ll, len);
+            dump_printf(f, "%sBad length on primitive type. ll=%d len=%d\n",
+                        level_str, ll, len);
             return 0;
         }
         return (int) (ll + (b - buf));
@@ -95,8 +118,8 @@ static int do_dumpBER(FILE *f, const char *buf, int len, int level, int offset)
     {
         if (ll > len)
         {
-            fprintf(f, "%sBad length of constructed type ll=%d len=%d\n",
-                    level_str, ll, len);
+            dump_printf(f, "%sBad length of constructed type ll=%d len=%d\n",
+                        level_str, ll, len);
             return 0;
         }
         len = ll;
@@ -108,14 +131,14 @@ static int do_dumpBER(FILE *f, const char *buf, int len, int level, int offset)
             break;
         if (!(res = do_dumpBER(f, b, len, level + 1, offset + (int) (b - buf))))
         {
-            fprintf(f, "%s Dump of content element failed\n", level_str);
+            dump_printf(f, "%s Dump of content element failed\n", level_str);
             return 0;
         }
         b += res;
         len -= res;
         if (len < 0)
         {
-            fprintf(f, "%sBad length\n", level_str);
+            dump_printf(f, "%sBad length\n", level_str);
             return 0;
         }
     }
@@ -123,8 +146,8 @@ static int do_dumpBER(FILE *f, const char *buf, int len, int level, int offset)
     {
         if (len < 2)
         {
-            fprintf(f, "%sBuffer too short in indefinite length\n",
-                    level_str);
+            dump_printf(f, "%sBuffer too short in indefinite length\n",
+                        level_str);
             return 0;
         }
         return (int) ((b - buf) + 2);
@@ -135,6 +158,11 @@ static int do_dumpBER(FILE *f, const char *buf, int len, int level, int offset)
 int odr_dumpBER(FILE *f, const char *buf, int len)
 {
     return do_dumpBER(f, buf, len, 0, 0);
+}
+
+int odr_dumpBER_log(const char *buf, int len)
+{
+    return do_dumpBER(0, buf, len, 0, 0);
 }
 /*
  * Local variables:
