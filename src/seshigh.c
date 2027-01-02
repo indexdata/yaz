@@ -286,6 +286,7 @@ static void do_close_req(association *a, int reason, const char *message,
     Z_APDU *apdu = zget_APDU(a->encode, Z_APDU_close);
     Z_Close *cls = apdu->u.close;
     request *r;
+    int res = -1;
 
     /* Purge request queue */
     while ((r = request_deq(&a->incoming)))
@@ -298,13 +299,15 @@ static void do_close_req(association *a, int reason, const char *message,
             reason, message ? message : "none");
         *cls->closeReason = reason;
         cls->diagnosticInformation = odr_strdup_null(a->encode, message);
-        process_z_response(a, req, apdu);
+        res = process_z_response(a, req, apdu);
         iochan_settimeout(a->client_chan, 20);
     }
     else
-    {
-        request_release(req);
         yaz_log(log_requestdetail, "v2 client. No Close PDU");
+    if (res < 0)
+    {
+        /* No Close was queued (v2, or it did not encode): we still own req */
+        request_release(req);
         iochan_setevent(a->client_chan, EVENT_TIMEOUT); /* force imm close */
         a->cs_put_mask = 0;
     }
@@ -2479,7 +2482,8 @@ static void process_http_request(association *assoc, request *req)
         iochan_settimeout(assoc->client_chan,t);
         z_HTTP_header_add(o, &hres->headers, "Connection", "Keep-Alive");
     }
-    process_gdu_response(assoc, req, p);
+    if (process_gdu_response(assoc, req, p) < 0)
+        do_close_req(assoc, Z_Close_systemProblem, "Unknown Error", req);
 }
 
 static void process_gdu_request(association *assoc, request *req)

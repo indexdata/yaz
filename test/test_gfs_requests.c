@@ -167,6 +167,42 @@ static void tst_no_response(void)
     xfree(chan);
 }
 
+/* The last APDU makes the server close, but its Close can not be encoded */
+static void tst_close_not_encoded(const int *apdus, int num)
+{
+    static const int init_only[] = { Z_APDU_initRequest };
+    struct comstack cs;
+    IOCHAN chan = iochan_create(-1, ir_session, EVENT_INPUT, 0);
+    association *assoc;
+
+    memset(&cs, 0, sizeof(cs));
+    cs.protocol = PROTO_Z3950;
+    cs.f_get = get;
+    cs.f_more = more;
+    cs.f_put = put;
+    cs.f_addrstr = addrstr;
+    assoc = create_association(chan, &cs, 0);
+    assoc->cs_get_mask = EVENT_INPUT;
+    iochan_setdata(chan, assoc);
+
+    YAZ_CHECK_EQ(exchange(assoc, init_only, 1), 1);
+
+    /* The 17 bytes of "Bad APDU received" end inside a UCS-4 unit */
+    YAZ_CHECK_EQ(odr_set_charset(assoc->encode, "UTF-8", "UCS4"), 0);
+    assoc->version = 3;
+    YAZ_CHECK_EQ(exchange(assoc, apdus, num), num - 1);
+
+    /* No response is pending and a request is back on the free list */
+    YAZ_CHECK(!request_head(&assoc->outgoing));
+    YAZ_CHECK_EQ(assoc->cs_put_mask, 0);
+    YAZ_CHECK_EQ(assoc->state, ASSOC_DEAD);
+    YAZ_CHECK_EQ(chan->force_event, EVENT_TIMEOUT);
+    YAZ_CHECK_EQ(idle_requests(assoc), 1);
+
+    destroy_association(assoc);
+    xfree(chan);
+}
+
 /* Stand-in for a TLS accept: cs->user tells what the next step blocks on. */
 static COMSTACK accept_step(COMSTACK cs)
 {
@@ -211,10 +247,16 @@ static void tst_accept_mask(void)
 
 int main(int argc, char **argv)
 {
+    static const int bad_last[] = {
+        Z_APDU_deleteResultSetRequest,
+        Z_APDU_initResponse
+    };
     YAZ_CHECK_INIT(argc, argv);
     YAZ_CHECK_LOG();
     statserv_getcontrol()->bend_init = init;
     tst_no_response();
+    tst_close_not_encoded(bad_last, 2);
+    tst_close_not_encoded(bad_last + 1, 1);
     tst_accept_mask();
     YAZ_CHECK_TERM;
 }
