@@ -32,6 +32,8 @@ struct yaz_pqf_parser {
     int error;
     unsigned int depth;
     unsigned int nodes;
+    unsigned int applied;
+    size_t applied_bytes;
 };
 
 static Z_RPNStructure *rpn_structure(struct yaz_pqf_parser *li, ODR o,
@@ -377,7 +379,31 @@ static Z_AttributesPlusTerm *rpn_term(struct yaz_pqf_parser *li, ODR o,
                                       int num_attr, Odr_int *attr_list,
                                       char **attr_clist, Odr_oid **attr_set)
 {
-    return rpn_term_attributes(li, o, get_attributeList(o, num_attr, attr_list, attr_clist, attr_set));
+    Z_AttributeList *attributes;
+
+    /* @attr is one step, but is given to every term in its scope */
+    li->applied += num_attr;
+    if (li->applied > YAZ_PQF_MAX_APPLIED)
+    {
+        li->error = YAZ_PQF_ERROR_COMPLEXITY;
+        return 0;
+    }
+    attributes = get_attributeList(o, num_attr, attr_list, attr_clist,
+                                   attr_set);
+    /* without those that are overridden */
+    for (int i = 0; i < attributes->num_attributes; i++)
+    {
+        const Z_AttributeElement *element = attributes->attributes[i];
+        if (element->which == Z_AttributeValue_complex)
+            li->applied_bytes +=
+                strlen(element->value.complex->list[0]->u.string);
+    }
+    if (li->applied_bytes > YAZ_PQF_MAX_APPLIED_BYTES)
+    {
+        li->error = YAZ_PQF_ERROR_COMPLEXITY;
+        return 0;
+    }
+    return rpn_term_attributes(li, o, attributes);
 }
 
 static Z_Operand *rpn_simple(struct yaz_pqf_parser *li, ODR o,
@@ -725,6 +751,8 @@ static void pqf_parser_begin(struct yaz_pqf_parser *li, const char *buf)
     li->error = 0;
     li->depth = 0;
     li->nodes = 0;
+    li->applied = 0;
+    li->applied_bytes = 0;
     li->term_type = Z_Term_general;
     li->query_buf = li->query_ptr = buf;
     li->lex_buf = 0;

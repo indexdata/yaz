@@ -22,6 +22,12 @@ typedef struct yaz_pqf_parser *YAZ_PQF_Parser;
 #define YAZ_PQF_MAX_DEPTH 256
 /** Maximum total PQF parsing steps in one query, including modifiers. */
 #define YAZ_PQF_MAX_NODES 4096
+/** Maximum number of attributes given to all terms of one query. Includes
+    those that are overridden by a later attribute of the same type. */
+#define YAZ_PQF_MAX_APPLIED 65536
+/** Maximum octets of string values in the attributes of all terms.
+    Attributes that are overridden are not included. */
+#define YAZ_PQF_MAX_APPLIED_BYTES 1048576
 
 /** Parse PQF with the same complexity limits as yaz_pqf_parse.
     Returns an ODR-owned query on success, or NULL on failure. */
@@ -31,8 +37,12 @@ YAZ_EXPORT YAZ_PQF_Parser yaz_pqf_create(void);
 /** Parse PQF into an ODR-owned RPN query, or return NULL on failure.
     Nesting and total structural parsing steps are bounded by
     YAZ_PQF_MAX_DEPTH and YAZ_PQF_MAX_NODES. Boolean operators, operands,
-    and each \@attr or \@term modifier count as steps. Exceeding either
-    limit reports YAZ_PQF_ERROR_COMPLEXITY through yaz_pqf_error.
+    and each \@attr or \@term modifier count as steps. Every term carries
+    each \@attr in whose scope it is: over the whole query, terms may be
+    given at most YAZ_PQF_MAX_APPLIED attributes, including overridden
+    ones. Those not overridden may hold at most YAZ_PQF_MAX_APPLIED_BYTES
+    octets of string values. Exceeding any limit
+    reports YAZ_PQF_ERROR_COMPLEXITY through yaz_pqf_error.
     Error state and complexity counters are reset for each parse.
     On failure, partial allocations remain in o until it is reset or freed.
 */
@@ -99,7 +109,7 @@ Z_Term *z_Term_create(ODR o, int term_type, const char *buf, size_t len);
 /* bad unsigned integer */
 #define YAZ_PQF_ERROR_BAD_INTEGER 8
 
-/* query nesting or total structural parsing work exceeds its limit */
+/* query nesting, parsing work or attributes given to terms exceed a limit */
 #define YAZ_PQF_ERROR_COMPLEXITY 9
 
 YAZ_END_CDECL
