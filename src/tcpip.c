@@ -136,6 +136,7 @@ typedef struct tcpip_state
     char *host_port;
     struct addrinfo *ai;
     struct addrinfo *ai_connect;
+    int cont_trying; /* cont_connect is trying an address */
     struct addrinfo *ai_bind; /* addresses that bind_host resolved to */
     int ipv6_only;
 #if RESOLVER_THREAD
@@ -203,6 +204,7 @@ static struct tcpip_state *tcpip_state_create(void)
     sp->host_port = 0;
     sp->ai = 0;
     sp->ai_connect = 0;
+    sp->cont_trying = 0;
     sp->ai_bind = 0;
 #if RESOLVER_THREAD
     sp->pipefd[0] = sp->pipefd[1] = -1;
@@ -756,6 +758,13 @@ static int cont_connect(COMSTACK h)
 {
     tcpip_state *sp = (tcpip_state *)h->cprivate;
     struct addrinfo *ai = sp->ai_connect;
+    if (sp->cont_trying)
+    {
+        /* The address tried in the loop below failed. Let that loop go on,
+           as a call for each address could use up the stack */
+        sp->cont_trying = 0;
+        return -1;
+    }
     while (ai && (ai = ai->ai_next))
     {
         int s = create_socket(h, ai, -1);
@@ -778,7 +787,14 @@ static int cont_connect(COMSTACK h)
             h->state = CS_ST_UNBND;
             h->iofile = s;
             tcpip_set_blocking(h, h->flags);
-            return tcpip_connect(h, ai);
+            sp->cont_trying = 1;
+            int r = tcpip_connect(h, ai);
+            if (sp->cont_trying)
+            {   /* connected, pending or an error that is final */
+                sp->cont_trying = 0;
+                return r;
+            }
+            ai = sp->ai_connect; /* tcpip_put clears it once data is sent */
         }
     }
     cs_set_error(h, CSYSERR, 0);
