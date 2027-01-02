@@ -1712,11 +1712,21 @@ export LDFLAGS="-L$prefix/lib $LDFLAGS"</screen>
     <literal>NULL</literal>, the host of the previous call is used. The
     session is kept if it is idle and if host, proxy, login, TLS options,
     <literal>cookie</literal>, <literal>clientIP</literal>,
-    <literal>charset</literal>, <literal>lang</literal> and the message size
-    options are the same as before. Otherwise it is closed and a new one is
-    made. Options that are not
-    changed, such as <literal>user</literal> and
-    <literal>password</literal>, are also used for a new host.
+    <literal>charset</literal>, <literal>lang</literal>,
+    <literal>implementationId</literal>,
+    <literal>implementationName</literal>,
+    <literal>implementationVersion</literal>,
+    <literal>otherInfo0</literal>, <literal>otherInfo1</literal>, ..
+    and the message size options are the same as before. Otherwise it is
+    closed and a new one is made. Options that are not changed, such as
+    <literal>user</literal> and <literal>password</literal>, are also used
+    for a new host.
+   </para>
+   <para>
+    Result sets belong to the session. When it is closed, records that are
+    already fetched can still be used, but fetching others gives Bib-1
+    diagnostic 30. With SRU, others can be fetched as long as the options
+    above are the same.
    </para>
    <para>
     Function <function>ZOOM_connection_close</function> closes the session,

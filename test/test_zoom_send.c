@@ -689,7 +689,8 @@ static void check_connect_again(void)
     static const char *names[] = {
         "proxy", "tproxy", "cookie", "clientIP", "group", "user", "pass",
         "password", "check_cert", "cert_fname", "cafile", "charset", "lang",
-        "maximumRecordSize", "preferredMessageSize", 0
+        "maximumRecordSize", "preferredMessageSize", "implementationId",
+        "implementationName", "implementationVersion", "otherInfo0", 0
     };
     ZOOM_connection c = ZOOM_connection_create(0);
 
@@ -758,6 +759,62 @@ static void check_connect_again(void)
     YAZ_CHECK(!strcmp(c->host_port, "http://a?k=1,2"));
     YAZ_CHECK(!kept(c, "sru=,tcp:a", 0));
     YAZ_CHECK(!strcmp(c->host_port, "tcp:a"));
+    ZOOM_connection_destroy(c);
+}
+
+/* Result sets are for a session with Z39.50. With SRU, they can be used
+   until the target or login is changed */
+static void check_old_resultset(int sru, const char *new_user, int close,
+                                int expect_live_set)
+{
+    ZOOM_connection c = ZOOM_connection_create(0);
+    ZOOM_resultset r, r0;
+    struct comstack cs;
+
+    memset(&cs, 0, sizeof(cs));
+    cs.f_put = count_request;
+    cs.f_close = close_connection;
+    ZOOM_connection_option_set(c, "async", "1");
+    ZOOM_connection_option_set(c, "user", "u1");
+    ZOOM_connection_connect(c, sru ? "http://a/db" : "a", 0);
+    ZOOM_connection_remove_tasks(c);
+    c->cs = &cs;
+    c->proto = sru ? PROTO_HTTP : PROTO_Z3950;
+    set_session_key(c, c->host_port);
+    r = ZOOM_connection_search_pqf(c, "water");
+    r0 = ZOOM_connection_search_pqf(c, "fire"); /* not sent */
+    ZOOM_connection_remove_tasks(c);
+    r->setname = odr_strdup(r->odr, "default");
+    r->live_set = 2;
+    r->size = 2;
+    ZOOM_record_cache_add(r, zget_surrogateDiagRec(r->record_odr, "Default",
+                                                   1, 0), 0, 0, 0, 0, 0);
+    if (close)
+    {
+        ZOOM_connection_close(c);
+        c->cs = &cs;
+        set_session_key(c, c->host_port);
+    }
+    ZOOM_connection_option_set(c, "user", new_user);
+    ZOOM_connection_connect(c, 0, 0);
+    YAZ_CHECK_EQ(r->live_set, expect_live_set);
+    YAZ_CHECK_EQ(r0->live_set, 0);
+    YAZ_CHECK_EQ(ZOOM_resultset_size(r), 2);
+    YAZ_CHECK(ZOOM_resultset_record_immediate(r, 0));
+
+    ZOOM_connection_remove_tasks(c);
+    c->cs = &cs;
+    c->proto = sru ? PROTO_HTTP : PROTO_Z3950;
+    writes = 0;
+    ZOOM_resultset_records(r, 0, 0, 2);
+    ZOOM_connection_exec_task(c);
+    YAZ_CHECK_EQ(writes, expect_live_set == 2);
+    YAZ_CHECK_EQ(ZOOM_connection_error(c, 0, 0), expect_live_set == 2 ? 0 :
+                 YAZ_BIB1_SPECIFIED_RESULT_SET_DOES_NOT_EXIST);
+
+    c->cs = 0; /* the test owns this in-memory transport */
+    ZOOM_resultset_destroy(r);
+    ZOOM_resultset_destroy(r0);
     ZOOM_connection_destroy(c);
 }
 
@@ -1197,6 +1254,15 @@ int main(int argc, char **argv)
     check_connect_mask(CS_WANT_WRITE|CS_WANT_EXCEPT,
                        ZOOM_SELECT_WRITE|ZOOM_SELECT_EXCEPT);
     check_connect_again();
+    check_old_resultset(0, "u1", 0, 2);
+    check_old_resultset(0, "u1", 1, 3);
+    check_old_resultset(0, "u2", 0, 3);
+#if YAZ_HAVE_XML2
+    check_old_resultset(1, "u1", 0, 2);
+    check_old_resultset(1, "u1", 1, 2);
+    check_old_resultset(1, "u2", 0, 3);
+    check_old_resultset(1, "u2", 1, 3);
+#endif
     check_rejected_init(0);
     check_rejected_init(1);
     check_connect_with_pending_request();

@@ -269,6 +269,7 @@ ZOOM_API(ZOOM_connection)
     c->host_port = 0;
     c->connect_auth = 0;
     c->session_key = 0;
+    c->target_key = 0;
     c->proxy = 0;
     c->tproxy = 0;
     c->proxy_mode = 0;
@@ -480,9 +481,48 @@ WRBUF ZOOM_connection_session_key(ZOOM_connection c, const char *logical_url)
     key_puts(w, c->lang);
     key_puts(w, ZOOM_options_get(c->options, "cert_fname"));
     key_puts(w, ZOOM_options_get(c->options, "cafile"));
+    key_puts(w, ZOOM_options_get(c->options, "implementationId"));
+    key_puts(w, ZOOM_options_get(c->options, "implementationName"));
+    key_puts(w, ZOOM_options_get(c->options, "implementationVersion"));
+    ZOOM_key_other_info(w, c);
     wrbuf_printf(w, "%d;%d;%d;%d", c->check_cert, c->url_authentication,
                  c->maximum_record_size, c->preferred_message_size);
     return w;
+}
+
+static void drop_target_set(ZOOM_resultset r)
+{
+    if (r->live_set >= 2)
+        r->live_set = 3;
+}
+
+/* The result sets are no longer on the target. Records that we have can
+   still be used */
+static void drop_target_sets(ZOOM_connection c)
+{
+    for (ZOOM_resultset r = c->resultsets; r; r = r->next)
+        drop_target_set(r);
+    /* result sets that are released, but still have tasks */
+    for (ZOOM_task task = c->tasks; task; task = task->next)
+    {
+        if (task->which == ZOOM_TASK_SEARCH)
+            drop_target_set(task->u.search.resultset);
+        else if (task->which == ZOOM_TASK_SORT)
+            drop_target_set(task->u.sort.resultset);
+    }
+}
+
+/* With SRU, a search is sent for each retrieval. Do not send those of old
+   result sets if the target, login or the like is not the same any more */
+static void check_target_changed(ZOOM_connection c)
+{
+    WRBUF key = ZOOM_connection_session_key(c, c->host_port);
+
+    if (c->target_key
+        && strcmp(wrbuf_cstr(key), wrbuf_cstr(c->target_key)))
+        drop_target_sets(c);
+    wrbuf_destroy(c->target_key);
+    c->target_key = key;
 }
 
 /* Returns 1 if there is a session, and a new connect would only give
@@ -614,6 +654,7 @@ ZOOM_API(void)
     c->async = ZOOM_options_get_bool(c->options, "async", 0);
     c->check_cert = ZOOM_options_get_bool(c->options, "check_cert", 0);
 
+    check_target_changed(c);
     if (c->sru_mode != zoom_sru_error && has_session(c))
     {
         yaz_log(c->log_details, "%p ZOOM_connection_connect reconnect ok", c);
@@ -739,6 +780,7 @@ ZOOM_API(void)
     xfree(c->host_port);
     xfree(c->connect_auth);
     wrbuf_destroy(c->session_key);
+    wrbuf_destroy(c->target_key);
     xfree(c->proxy);
     xfree(c->tproxy);
     xfree(c->charset);
@@ -2430,7 +2472,11 @@ ZOOM_API(int) ZOOM_connection_get_timeout(ZOOM_connection c)
 ZOOM_API(void) ZOOM_connection_close(ZOOM_connection c)
 {
     if (c->cs)
+    {
         cs_close(c->cs);
+        if (c->proto == PROTO_Z3950) /* the sets belong to the session */
+            drop_target_sets(c);
+    }
     c->cs = 0;
     /* a redirect that was not followed must not be sent on a later connect */
     xfree(c->location);

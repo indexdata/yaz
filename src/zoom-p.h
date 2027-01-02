@@ -46,6 +46,7 @@ struct ZOOM_connection_p {
     char *connect_auth; /* user:password for CONNECT proxy of host_port */
     WRBUF session_key; /* what cs was made with; NULL if there is no session,
                           say because Init was rejected */
+    WRBUF target_key; /* same, but for the last call of connect */
     int error;
     char *addinfo;
     char *diagset;
@@ -149,6 +150,7 @@ struct ZOOM_resultset_p {
     const char *hitcount_precision; /* as above, but static */
     int live_set; /* 0=no hit count, 1=cached hit, 2=hits + real set,
                      3=hits, but real set is replaced by a later search,
+                       or was for another session,
                      4=as 3, but that search is not answered yet */
 };
 
@@ -293,6 +295,7 @@ void ZOOM_memcached_resultset(ZOOM_resultset r);
 void ZOOM_memcached_detach(ZOOM_resultset r);
 int ZOOM_memcached_revalidate(ZOOM_connection c, ZOOM_resultset r);
 void ZOOM_memcached_init_sent(ZOOM_connection c);
+void ZOOM_key_other_info(WRBUF w, ZOOM_connection c);
 void ZOOM_memcached_search(ZOOM_connection c, ZOOM_resultset r);
 void ZOOM_memcached_hitcount(ZOOM_connection c, ZOOM_resultset result,
                              Z_OtherInformation *oi, const char *precision);

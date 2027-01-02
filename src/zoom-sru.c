@@ -16,6 +16,7 @@
 #include <limits.h>
 
 #include "zoom-p.h"
+#include <yaz/diagbib1.h>
 #include <yaz/log.h>
 #include <yaz/pquery.h>
 
@@ -202,6 +203,13 @@ zoom_ret ZOOM_connection_srw_send_search(ZOOM_connection c)
 
     if (*count == 0 && resultset->live_set)
         return zoom_complete;
+
+    if (resultset->live_set >= 3)
+    {   /* the connection is for another target or login now */
+        ZOOM_set_dset_error(c, YAZ_BIB1_SPECIFIED_RESULT_SET_DOES_NOT_EXIST,
+                            "Bib-1", resultset->setname, 0);
+        return zoom_complete;
+    }
 
     assert(resultset->query);
 
