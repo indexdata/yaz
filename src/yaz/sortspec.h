@@ -48,6 +48,10 @@ YAZ_EXPORT Z_SortKeySpecList *yaz_sort_spec(ODR odr, const char *arg);
    \param w resulting CQL SORTBY string (of string to be appended)
    \retval 0 successful
    \retval -1 failure
+
+   A sort field must be a plain index name. It is a failure if it is empty
+   or if it has white space or CQL syntax characters. A missing value is
+   quoted when necessary.
 */
 YAZ_EXPORT int yaz_sort_spec_to_cql(Z_SortKeySpecList *sksl, WRBUF w);
 
@@ -68,6 +72,9 @@ YAZ_EXPORT int yaz_sort_spec_to_type7(Z_SortKeySpecList *sksl, WRBUF pqf);
    \param w resulting sortkey will be appended to this
    \retval 0 successful
    \retval -1 failure
+
+   It is a failure if a sort field is empty or has white space, comma,
+   double quote or backslash, or if a missing value has white space.
 */
 YAZ_EXPORT int yaz_sort_spec_to_srw_sortkeys(Z_SortKeySpecList *sksl, WRBUF w);
 
@@ -76,6 +83,9 @@ YAZ_EXPORT int yaz_sort_spec_to_srw_sortkeys(Z_SortKeySpecList *sksl, WRBUF w);
    \param w resulting Z39.50 sortspec, WRBUF string
    \retval 0 successful
    \retval -1 failure
+
+   It is a failure if a path is empty, is quoted or cannot be a field in a
+   sort spec. The path 1=4 is one example.
 */
 YAZ_EXPORT int yaz_srw_sortkeys_to_sort_spec(const char *srw_sortkeys, WRBUF w);
 
@@ -84,6 +94,8 @@ YAZ_EXPORT int yaz_srw_sortkeys_to_sort_spec(const char *srw_sortkeys, WRBUF w);
    \param w resulting sortkey will be appended to this
    \retval 0 successful
    \retval -1 failure
+
+   A sort field must be a plain field name. Function queries are failures.
 */
 YAZ_EXPORT int yaz_sort_spec_to_solr_sortkeys(Z_SortKeySpecList *sksl, WRBUF w);
 
@@ -92,6 +104,8 @@ YAZ_EXPORT int yaz_sort_spec_to_solr_sortkeys(Z_SortKeySpecList *sksl, WRBUF w);
    \param w resulting Z39.50 sortspec, WRBUF string
    \retval 0 successful
    \retval -1 failure
+
+   It is a failure if a field is empty or cannot be a field in a sort spec.
 */
 YAZ_EXPORT int yaz_solr_sortkeys_to_sort_spec(const char *srw_sortkeys, WRBUF w);
 

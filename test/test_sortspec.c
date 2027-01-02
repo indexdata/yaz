@@ -334,6 +334,122 @@ static void tst_unsupported(void)
     odr_destroy(odr);
 }
 
+/* One key with any field and missing value (if len >= 0), as a Sort request
+   may hold them. It is still one key in the result, or an error (0) */
+static int one_key(int (*convert)(Z_SortKeySpecList *, WRBUF),
+                   const char *field, const char *missing, int len,
+                   const char *expected_result)
+{
+    ODR odr = odr_createmem(ODR_ENCODE);
+    Z_SortKeySpecList *sksl =
+        yaz_sort_spec(odr, len >= 0 ? "title a=x" : "title a");
+    WRBUF w = wrbuf_alloc();
+    int ret, r;
+
+    sksl->specs[0]->sortElement->u.generic->u.sortField =
+        odr_strdup(odr, field);
+    if (len >= 0)
+    {
+        sksl->specs[0]->u.missingValueData->buf =
+            odr_strdupn(odr, missing, len);
+        sksl->specs[0]->u.missingValueData->len = len;
+    }
+    r = convert(sksl, w);
+    if (expected_result)
+        ret = r == 0 && !strcmp(wrbuf_cstr(w), expected_result);
+    else
+        ret = r == -1;
+    if (!ret)
+    {
+        yaz_log(YLOG_WARN, "sort: diff: field %s", field);
+        yaz_log(YLOG_WARN, " expected %s",
+                expected_result ? expected_result : "error");
+        yaz_log(YLOG_WARN, " got      %s (%d)", wrbuf_cstr(w), r);
+    }
+    wrbuf_destroy(w);
+    odr_destroy(odr);
+    return ret;
+}
+
+#define CQL_FIELD(f, e) one_key(yaz_sort_spec_to_cql, f, 0, -1, e)
+#define CQL_MISSING(m, e) one_key(yaz_sort_spec_to_cql, "t", m, strlen(m), \
+                  " SORTBY t/ascending/ignoreCase/missingValue=" e)
+#define SRU_FIELD(f, e) one_key(yaz_sort_spec_to_srw_sortkeys, f, 0, -1, e)
+#define SRU_MISSING(m, e) one_key(yaz_sort_spec_to_srw_sortkeys, "t", m, \
+                                  strlen(m), e)
+#define SOLR_FIELD(f, e) one_key(yaz_sort_spec_to_solr_sortkeys, f, 0, -1, e)
+
+static void tst_one_key(void)
+{
+    YAZ_CHECK(CQL_FIELD("dc.title", " SORTBY dc.title/ascending/ignoreCase"));
+    YAZ_CHECK(CQL_FIELD("salary/descending", 0));
+    YAZ_CHECK(CQL_FIELD("a b", 0));
+    YAZ_CHECK(CQL_FIELD("a\tb", 0));
+    YAZ_CHECK(CQL_FIELD("\"salary\"", 0));
+    YAZ_CHECK(CQL_FIELD("a=b", 0));
+    YAZ_CHECK(CQL_FIELD("a\\", 0));
+    YAZ_CHECK(CQL_FIELD("", 0));
+    YAZ_CHECK(CQL_MISSING("1900", "1900"));
+    YAZ_CHECK(CQL_MISSING("none salary", "\"none salary\""));
+    YAZ_CHECK(CQL_MISSING("\"none\"salary", "\"\\\"none\\\"salary\""));
+    YAZ_CHECK(CQL_MISSING("n/a", "\"n/a\""));
+    YAZ_CHECK(CQL_MISSING("a\\", "\"a\\\\\""));
+    YAZ_CHECK(CQL_MISSING("\"a\\\"", "\"\\\"a\\\\\\\"\""));
+    YAZ_CHECK(CQL_MISSING("\"", "\"\\\"\""));
+    YAZ_CHECK(CQL_MISSING("\"n a\"", "\"n a\""));
+    YAZ_CHECK(CQL_MISSING("", "\"\""));
+    YAZ_CHECK(one_key(yaz_sort_spec_to_cql, "t", "a\0b", 3, 0));
+
+    YAZ_CHECK(SRU_FIELD("/record/title", "/record/title,,1,0,highValue"));
+    YAZ_CHECK(SRU_FIELD("salary,name_sort", 0));
+    YAZ_CHECK(SRU_FIELD("salary,,0 name_sort", 0));
+    YAZ_CHECK(SRU_FIELD("salary\tname", 0));
+    YAZ_CHECK(SRU_FIELD("\"salary\"", 0));
+    YAZ_CHECK(SRU_FIELD("", 0));
+    YAZ_CHECK(SRU_MISSING("\"omit\"", "t,,1,0,\"omit\""));
+    YAZ_CHECK(SRU_MISSING("a,b", "t,,1,0,\"a,b\""));
+    YAZ_CHECK(SRU_MISSING("", "t,,1,0,\"\""));
+    YAZ_CHECK(SRU_MISSING("none salary,,1", 0));
+    YAZ_CHECK(SRU_MISSING("\"none salary,,1\"", 0));
+    YAZ_CHECK(one_key(yaz_sort_spec_to_srw_sortkeys, "t", "a\0b", 3, 0));
+
+    YAZ_CHECK(SOLR_FIELD("title_s-1.x", "title_s-1.x asc"));
+    YAZ_CHECK(SOLR_FIELD("department asc,salary", 0));
+    YAZ_CHECK(SOLR_FIELD("a,b", 0));
+    YAZ_CHECK(SOLR_FIELD("sum(a)", 0));
+    YAZ_CHECK(SOLR_FIELD("$q", 0));
+    YAZ_CHECK(SOLR_FIELD("{!func}a", 0));
+    YAZ_CHECK(SOLR_FIELD("a\xE3\x80\x80""desc", 0));
+    YAZ_CHECK(SOLR_FIELD("", 0));
+}
+
+/* a word of any length is one word */
+static void tst_long_word(void)
+{
+    ODR odr = odr_createmem(ODR_ENCODE);
+    WRBUF w = wrbuf_alloc();
+    Z_SortKeySpecList *sksl;
+    int i;
+
+    for (i = 0; i < 200; i++)
+        wrbuf_putc(w, 'x');
+    wrbuf_insert(w, 0, "title\ta=", 8);
+    wrbuf_puts(w, "salary\n year d ");
+    sksl = yaz_sort_spec(odr, wrbuf_cstr(w));
+    YAZ_CHECK(sksl);
+    if (sksl)
+    {
+        YAZ_CHECK_EQ(sksl->num_specs, 2);
+        YAZ_CHECK_EQ(sksl->specs[0]->which, Z_SortKeySpec_missingValueData);
+        YAZ_CHECK_EQ(sksl->specs[0]->u.missingValueData->len, 206);
+        YAZ_CHECK(!strcmp(sksl->specs[1]->sortElement->u.generic->u.sortField,
+                          "year"));
+        YAZ_CHECK_EQ(*sksl->specs[1]->sortRelation, Z_SortKeySpec_descending);
+    }
+    wrbuf_destroy(w);
+    odr_destroy(odr);
+}
+
 static void tst(void)
 {
     YAZ_CHECK(cql("title a",
@@ -382,6 +498,13 @@ static void tst(void)
     YAZ_CHECK(check_srw_sortkeys_to_sort_spec(
                   "date,,1,0,1900",
                   "date ai=1900"));
+    YAZ_CHECK(check_srw_sortkeys_to_sort_spec(
+                  "/record/title,,0 date", "/record/title di date ai"));
+    YAZ_CHECK(check_srw_sortkeys_to_sort_spec("a\ta\tb,,1", 0));
+    YAZ_CHECK(check_srw_sortkeys_to_sort_spec("1=9001_sort", 0));
+    YAZ_CHECK(check_srw_sortkeys_to_sort_spec("\"salary\"", 0));
+    YAZ_CHECK(check_srw_sortkeys_to_sort_spec(",,1", 0));
+    YAZ_CHECK(check_srw_sortkeys_to_sort_spec("a,,1,0,z\tb\td", 0));
 
     YAZ_CHECK(solr_sortkeys("title a",
                            "title asc"));
@@ -394,6 +517,9 @@ static void tst(void)
                   "date asc",
                   "date ai"));
     YAZ_CHECK(check_solr_sortkeys_to_sort_spec("date", 0));
+    YAZ_CHECK(check_solr_sortkeys_to_sort_spec("a\ta\tb asc", 0));
+    YAZ_CHECK(check_solr_sortkeys_to_sort_spec("1=9001_sort asc", 0));
+    YAZ_CHECK(check_solr_sortkeys_to_sort_spec(" asc", 0));
     YAZ_CHECK(check_solr_sortkeys_to_sort_spec("title asc,date asx", 0));
 
 }
@@ -403,6 +529,8 @@ int main(int argc, char **argv)
     YAZ_CHECK_INIT(argc, argv);
     YAZ_CHECK_LOG();
     tst();
+    tst_one_key();
+    tst_long_word();
     tst_limits();
     tst_unsupported();
     YAZ_CHECK_TERM;
