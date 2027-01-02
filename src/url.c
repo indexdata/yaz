@@ -235,6 +235,8 @@ Z_HTTP_Response *yaz_url_exec(yaz_url_t p, const char *uri,
     const char *uri_conn; /* uri with the credentials for a CONNECT proxy */
     int has_credentials =
         z_HTTP_header_lookup(user_headers, "Authorization") != 0
+        || (!p->proxy
+            && z_HTTP_header_lookup(user_headers, "Proxy-Authorization") != 0)
         || z_HTTP_header_lookup(user_headers, "Cookie") != 0;
 
     wrbuf_rewind(p->w_error);
@@ -292,6 +294,10 @@ Z_HTTP_Response *yaz_url_exec(yaz_url_t p, const char *uri,
         {
             /* prefer new Host over user-supplied Host */
             if (!yaz_strcasecmp(h->name, "Host"))
+                ;
+            /* login for the proxy must not go to the server behind CONNECT */
+            else if (p->proxy && !proxy_mode
+                     && !yaz_strcasecmp(h->name, "Proxy-Authorization"))
                 ;
             /* prefer user-supplied User-Agent over YAZ' own */
             else if (!yaz_strcasecmp(h->name, "User-Agent"))
