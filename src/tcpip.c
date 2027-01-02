@@ -910,6 +910,17 @@ static int check_cert(COMSTACK h, tcpip_state *sp)
     }
     return 0;
 }
+
+/* Called by gnutls_handshake when it has the certificate of the server, and
+   before the certificate of the client is sent */
+static int verify_cert_cb(gnutls_session_t session)
+{
+    COMSTACK h = (COMSTACK) gnutls_session_get_ptr(session);
+
+    if (check_cert(h, (tcpip_state *) h->cprivate))
+        return GNUTLS_E_CERTIFICATE_ERROR;
+    return 0;
+}
 #endif
 
 int tcpip_rcvconnect(COMSTACK h)
@@ -1047,7 +1058,10 @@ int tcpip_rcvconnect(COMSTACK h)
                 return -1;
             }
         }
+        gnutls_certificate_set_verify_function(sp->cred_ptr->xcred,
+                                               verify_cert_cb);
         gnutls_init(&sp->session, GNUTLS_CLIENT);
+        gnutls_session_set_ptr(sp->session, h);
         sp->use_bye = 1; /* only say goodbye in client */
         gnutls_set_default_priority(sp->session);
         gnutls_credentials_set(sp->session, GNUTLS_CRD_CERTIFICATE, sp->cred_ptr->xcred);
@@ -1060,6 +1074,7 @@ int tcpip_rcvconnect(COMSTACK h)
     }
     while (sp->session)
     {
+        cs_set_error(h, CSNONE, 0); /* set by verify_cert_cb if it fails */
         int res = gnutls_handshake(sp->session);
         if (res == GNUTLS_E_SUCCESS)
         {
@@ -1068,6 +1083,8 @@ int tcpip_rcvconnect(COMSTACK h)
                 break;
             return ret;
         }
+        if (h->cerrno != CSNONE)
+            return -1; /* certificate of server refused */
         if (ssl_check_again(h, sp, res))
         {
             if (!(h->flags & CS_FLAGS_BLOCKING))
