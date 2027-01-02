@@ -148,7 +148,10 @@ int yaz_tok_move(yaz_tok_parse_t tp)
         ch = get_byte(tp);
         wrbuf_rewind(tp->wr_string);
         while (ch && ch != end_ch)
+        {
             wrbuf_putc(tp->wr_string, ch);
+            ch = get_byte(tp);
+        }
         if (!ch)
             ch = YAZ_TOK_ERROR;
         else

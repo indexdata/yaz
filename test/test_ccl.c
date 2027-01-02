@@ -10,6 +10,7 @@
 #include <yaz/ccl_xml.h>
 #include <yaz/log.h>
 #include <yaz/test.h>
+#include <yaz/tokenizer.h>
 #include <yaz/xmalloc.h>
 #include <yaz/zoom.h>
 
@@ -617,6 +618,26 @@ static void tst_relation_operand(void)
     ccl_qual_rm(&b);
 }
 
+static void tst_tokenizer(void)
+{
+    yaz_tok_cfg_t cfg = yaz_tok_cfg_create();
+    yaz_tok_parse_t tp = yaz_tok_parse_buf(cfg, "a \"b c\" \"\" d \"e");
+
+    yaz_tok_cfg_destroy(cfg);
+    YAZ_CHECK_EQ(yaz_tok_move(tp), YAZ_TOK_STRING);
+    YAZ_CHECK(!strcmp(yaz_tok_parse_string(tp), "a"));
+    YAZ_CHECK_EQ(yaz_tok_move(tp), YAZ_TOK_QSTRING);
+    YAZ_CHECK(!strcmp(yaz_tok_parse_string(tp), "b c"));
+    YAZ_CHECK_EQ(yaz_tok_move(tp), YAZ_TOK_QSTRING);
+    YAZ_CHECK(!strcmp(yaz_tok_parse_string(tp), ""));
+    YAZ_CHECK_EQ(yaz_tok_move(tp), YAZ_TOK_STRING);
+    YAZ_CHECK(!strcmp(yaz_tok_parse_string(tp), "d"));
+    /* no closing quote */
+    YAZ_CHECK_EQ(yaz_tok_move(tp), YAZ_TOK_ERROR);
+    YAZ_CHECK_EQ(yaz_tok_move(tp), YAZ_TOK_EOF);
+    yaz_tok_parse_destroy(tp);
+}
+
 void tst_addinfo(void)
 {
     const char *addinfo;
@@ -642,6 +663,12 @@ void tst_addinfo(void)
 
     r = ccl_qual_fitem2(bibset, "s=ab", "term", &addinfo);
     YAZ_CHECK(r == 0 && addinfo == 0);
+
+    r = ccl_qual_fitem2(bibset, "s=\"ab\"", "term", &addinfo);
+    YAZ_CHECK(r != 0 && addinfo != 0);
+
+    r = ccl_qual_fitem2(bibset, "s=\"ab", "term", &addinfo);
+    YAZ_CHECK(r != 0 && addinfo != 0);
 
     ccl_qual_rm(&bibset);
 }
@@ -1221,6 +1248,7 @@ int main(int argc, char **argv)
     tst2();
     tst3();
     tst_relation_operand();
+    tst_tokenizer();
     tst_addinfo();
     tst_stop_words();
     tst_field_or();
