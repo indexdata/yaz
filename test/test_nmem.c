@@ -237,10 +237,11 @@ void tst_nmem_printf(void)
     YAZ_CHECK(s);
     YAZ_CHECK(strcmp(s, "This is a test: 42 3.14 hello") == 0);
 
-    /* see cap in effect */
+    /* output beyond 4 kB comes back whole */
     s = nmem_printf(nmem, "This is a test: %5000s", "x");
     YAZ_CHECK(s);
-    YAZ_CHECK_EQ(4095, (int)strlen(s));
+    YAZ_CHECK_EQ(5016, (int)strlen(s));
+    YAZ_CHECK_EQ('x', s[5015]);
 
     nmem_destroy(nmem);
 }

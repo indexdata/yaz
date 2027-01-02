@@ -214,8 +214,9 @@ static void send_get_headers(association *assoc, const char *path,
 {
     WRBUF wire = wrbuf_alloc();
     ODR dec = odr_createmem(ODR_DECODE);
-    wrbuf_printf(wire, "GET %s HTTP/1.1\r\nHost: %s\r\n%s\r\n",
-                 path, host, headers);
+    wrbuf_printf(wire, "GET %s HTTP/1.1\r\nHost: %s\r\n", path, host);
+    wrbuf_puts(wire, headers);
+    wrbuf_puts(wire, "\r\n");
     assoc->client_link->user = (void *) wrbuf_cstr(wire);
     assoc->cs_get_mask = EVENT_INPUT;
     ir_session(assoc->client_chan, EVENT_INPUT);
@@ -516,11 +517,10 @@ static void tst_pipeline(void)
 
 /* Requests of several users on one connection, as a reverse proxy that
    keeps its server connection open sends them. */
-static void tst_auth(const char *intruder)
+static void tst_auth(const char *intruder, const char *forwarded)
 {
     const char *alice = "&x-username=alice&x-password=wonderland";
     const char *bob = "&x-username=bob&x-password=builder";
-    const char *forwarded = "X-Forwarded-For: 192.0.2.1\r\n";
     struct comstack cs;
     IOCHAN chan = iochan_create(-1, ir_session, EVENT_INPUT, 0);
     association *assoc;
@@ -573,6 +573,19 @@ static void tst_auth(const char *intruder)
     xfree(chan);
     control_block = saved;
     statserv_setcontrol(&control_block);
+}
+
+/* A long X-Forwarded-For does not hide the credentials of a request. */
+static void tst_auth_long_forwarded(void)
+{
+    WRBUF w = wrbuf_alloc();
+    wrbuf_puts(w, "X-Forwarded-For: 192.0.2.1");
+    while (wrbuf_len(w) < 5000)
+        wrbuf_puts(w, ", 192.0.2.1");
+    wrbuf_puts(w, "\r\n");
+    tst_auth("", wrbuf_cstr(w));
+    tst_auth("&x-username=alice&x-password=wrong", wrbuf_cstr(w));
+    wrbuf_destroy(w);
 }
 
 /* docpath names a file or directory; it is not a prefix of other names. */
@@ -679,8 +692,10 @@ int main(int argc, char **argv)
     tst_alive(0);
     tst_alive(1);
     tst_pipeline();
-    tst_auth("");
-    tst_auth("&x-username=alice&x-password=wrong");
+    tst_auth("", "X-Forwarded-For: 192.0.2.1\r\n");
+    tst_auth("&x-username=alice&x-password=wrong",
+             "X-Forwarded-For: 192.0.2.1\r\n");
+    tst_auth_long_forwarded();
     tst_docpath();
     tst_recv_limit();
     xml_config_close();

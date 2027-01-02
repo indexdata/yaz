@@ -692,6 +692,8 @@ static void destroy_marc(void *info)
 /* each info covers one lookup xpath. They all share the nmem and namespaces*/
 #define RDF_LOOKUP_MAX_KEYS 20
 #define RDF_LOOKUP_MAX_NAMESPACES 20
+/* longer keys are skipped, as they are part of the URL and the log */
+#define RDF_LOOKUP_MAX_KEY_LEN 8192
 struct rdf_lookup_info {
     NMEM nmem;
     struct rdf_lookup_info *next;
@@ -972,7 +974,8 @@ static void rdf_lookup_node(xmlNode *n, xmlXPathContextPtr xpathCtx,
                 if (is_element)
                     f = f->children;
                 for (; f && !done; f = is_element ? f->next : 0)
-                    if (f->type == XML_TEXT_NODE)
+                    if (f->type == XML_TEXT_NODE &&
+                        xmlStrlen(f->content) <= RDF_LOOKUP_MAX_KEY_LEN)
                     {
                         yaz_timing_t tim = yaz_timing_create();
                         char *keybuf = xmalloc(3*strlen((const char*) f->content)+1);
