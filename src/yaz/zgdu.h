@@ -270,6 +270,9 @@ YAZ_EXPORT int yaz_decode_http_response(ODR o, Z_HTTP_Response **hr_p);
     from hr->content_len. Supplied Content-Length and Transfer-Encoding
     headers are omitted. The body is written without chunked encoding.
     Header strings are serialized without escaping or character validation.
+    The status line says HTTP/1.0 if hr->version is exactly "1.0" and
+    HTTP/1.1 for anything else. A code outside 100..999 fails with OHTTP
+    before any bytes are written. Printing shows version and code as given.
 
     Check the return value before sending the buffer. Failure may leave
     partial output and does not itself prevent transmission. Reset o before
