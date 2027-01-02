@@ -397,6 +397,68 @@ static void tst_double_encoding(const char *buf_in, const char *buf_out, int req
     odr_destroy(dec);
 }
 
+static void tst_http_response_status_line(void)
+{
+    static const struct {
+        const char *in;
+        const char *out; /* 0 when the encoder has to refuse */
+    } cases[] = {
+        { "1.0 200", "1.0 200 OK" },
+        { "1.1 100", "1.1 100 Continue" },
+        { "1.1 999", "1.1 999 Unknown Error" },
+        { "1.2 200", "1.1 200 OK" },
+        { "0.9 200", "1.1 200 OK" },
+        { "2.0 200", "1.1 200 OK" },
+        { "3 200", "1.1 200 OK" },
+        { " 200", "1.1 200 OK" },
+        { "1.0\t204 200", "1.1 200 OK" },
+        { "1.1\t204 200", "1.1 200 OK" },
+        { "1.11111111111111111111111111111111111111111111111111111111111111"
+          "111111111111 200", "1.1 200 OK" },
+        { "1.1 010", 0 },
+        { "1.1 99", 0 },
+        { "1.1 ", 0 }
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); i++)
+    {
+        Z_GDU *gdu;
+        ODR enc = odr_createmem(ODR_ENCODE);
+        ODR dec = odr_createmem(ODR_DECODE);
+        ODR print = odr_createmem(ODR_PRINT);
+        WRBUF w = wrbuf_alloc();
+
+        wrbuf_printf(w, "HTTP/%s X\r\nContent-Length: 0\r\n\r\n", cases[i].in);
+        odr_setbuf(dec, wrbuf_buf(w), (int) wrbuf_len(w), 0);
+        int r = z_GDU(dec, &gdu, 0, 0);
+        YAZ_CHECK(r);
+        if (r)
+        {
+            check_request_encoding(gdu, enc, cases[i].out != 0);
+            if (cases[i].out)
+            {
+                int len;
+                char *buf = odr_getbuf(enc, &len, 0);
+
+                wrbuf_rewind(w);
+                wrbuf_printf(w, "HTTP/%s\r\nContent-Length: 0\r\n\r\n",
+                             cases[i].out);
+                YAZ_CHECK(len == wrbuf_len(w)
+                          && !memcmp(buf, wrbuf_buf(w), len));
+            }
+            /* printing is not restricted: it shows the version received */
+            wrbuf_rewind(w);
+            odr_set_stream(print, w, print_to_wrbuf, 0);
+            YAZ_CHECK(z_GDU(print, &gdu, 0, 0));
+            const char *cp = strstr(wrbuf_cstr(w), "HTTP/");
+            YAZ_CHECK(cp && !strncmp(cp + 5, cases[i].in, 3));
+        }
+        odr_destroy(print);
+        odr_destroy(dec);
+        odr_destroy(enc);
+        wrbuf_destroy(w);
+    }
+}
+
 static void tst_invalid_encoding(const char *buf)
 {
     Z_GDU *zgdu;
@@ -761,6 +823,7 @@ int main (int argc, char **argv)
     tst_http_origin_length();
     tst_yaz_decode_http_response_first();
     tst_http_response();
+    tst_http_response_status_line();
     tst_http_chunked_content();
     tst_double_encoding("POST / HTTP/1.1\r\n"
                         "Transfer-Encoding: chunked\r\n"

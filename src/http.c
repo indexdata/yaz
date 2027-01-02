@@ -606,8 +606,22 @@ int yaz_encode_http_response(ODR o, Z_HTTP_Response *hr)
 {
     char sbuf[80];
     int top0 = o->op->top;
+    const char *version = hr->version;
 
-    yaz_snprintf(sbuf, sizeof(sbuf), "HTTP/%s %d %s\r\n", hr->version,
+    /* A decoded response has version and code from the peer. Only send what
+       can not be read as something else: 1.0 or 1.1, and a code of three
+       digits. Printing shows the response as it was received */
+    if (o->direction != ODR_PRINT)
+    {
+        if (hr->code < 100 || hr->code > 999)
+        {
+            o->error = OHTTP;
+            return 0;
+        }
+        if (!version || strcmp(version, "1.0"))
+            version = "1.1";
+    }
+    yaz_snprintf(sbuf, sizeof(sbuf), "HTTP/%s %d %s\r\n", version,
             hr->code,
             z_HTTP_errmsg(hr->code));
     if (odr_write2(o, sbuf, strlen(sbuf)) < 0)
