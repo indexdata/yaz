@@ -983,6 +983,9 @@ static void tst_repeat(void)
     ccl_qual_fitem(bibset, "u=4", "ti");
     ccl_qual_fitem(bibset, "u=1003", "au");
     ccl_qual_fitem(bibset, "ti au", "tiau");
+    ccl_qual_fitem(bibset, "u=4 u=1003", "multi");
+    ccl_qual_fitem(bibset, "s=sl u=4", "sl1");
+    ccl_qual_fitem(bibset, "s=sl u=4 u=1003", "sl2");
     parser = ccl_parser_create(bibset);
 
     /* text parsed once: not limited */
@@ -996,6 +999,24 @@ static void tst_repeat(void)
     check_repeat(parser, query, "tiau=(", 8, CCL_MAX_REPEAT / 512, 0);
     check_repeat(parser, query, "tiau=(", 9, CCL_MAX_REPEAT / 128,
                  CCL_ERR_COMPLEXITY);
+    /* each use attribute of a qualifier makes its own copy of the term */
+    check_repeat(parser, query, "multi=(", 1, CCL_MAX_REPEAT / 2, 0);
+    check_repeat(parser, query, "multi=(", 1, 2 * CCL_MAX_REPEAT,
+                 CCL_ERR_COMPLEXITY);
+    /* split list of six words: 13 copies of the last word for each use */
+    check_repeat(parser, query, "sl1=(w x y z ", 1, CCL_MAX_REPEAT / 13, 0);
+    check_repeat(parser, query, "sl1=(w x y z ", 1, CCL_MAX_REPEAT / 11,
+                 CCL_ERR_COMPLEXITY);
+    check_repeat(parser, query, "sl2=(w x y z ", 1, CCL_MAX_REPEAT / 26, 0);
+    check_repeat(parser, query, "sl2=(w x y z ", 1, CCL_MAX_REPEAT / 24,
+                 CCL_ERR_COMPLEXITY);
+    /* .. and again for each pass of a qualifier alias */
+    check_repeat(parser, query, "tiau=(sl2=w x y z ", 1,
+                 CCL_MAX_REPEAT / 52, 0);
+    check_repeat(parser, query, "tiau=(sl2=w x y z ", 1,
+                 CCL_MAX_REPEAT / 50, CCL_ERR_COMPLEXITY);
+    /* split list of seven words has no sub-phrases: one copy, not limited */
+    check_repeat(parser, query, "sl1=(v w x y z ", 1, 2 * CCL_MAX_REPEAT, 0);
     ccl_parser_destroy(parser);
 
     /* each qualifier of a list parses the text when fields are ORed */
