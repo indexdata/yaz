@@ -14,6 +14,7 @@
 #include <yaz/diagsrw.h>
 #include <yaz/diagbib1.h>
 #include <yaz/pquery.h>
+#include <yaz/querytowrbuf.h>
 #include <yaz/xmalloc.h>
 #include "../src/session.h"
 
@@ -886,6 +887,39 @@ static void check_facet_limit(int no_fields, int expected)
     wrbuf_destroy(path);
     odr_destroy(odr);
 }
+
+/* Encodes facets as an SRU request, appends args to its URL and decodes it.
+   Field names must come back unchanged, and neither a name nor facetStart
+   may bring in a facet or an attribute of its own */
+static void check_facet_sru(const char *facets, const char *args,
+                            const char *expected)
+{
+    ODR enc = odr_createmem(ODR_ENCODE);
+    ODR dec = odr_createmem(ODR_DECODE);
+    WRBUF w = wrbuf_alloc();
+    Z_GDU *gdu = z_get_HTTP_Request_uri(enc, "http://localhost/Default", 0, 0);
+    Z_HTTP_Request *hreq = gdu->u.HTTP_Request;
+    Z_SRW_PDU *sr = yaz_srw_get_pdu(enc, Z_SRW_searchRetrieve_request, "2.0");
+    Z_SOAP *soap_package = 0;
+    char *charset = 0;
+    Z_SRW_diagnostic *diag = 0;
+    int num_diag = 0;
+
+    sr->u.request->query = "a";
+    sr->u.request->facetList = yaz_pqf_parse_facet_list(enc, facets);
+    YAZ_CHECK_EQ(yaz_sru_get_encode(hreq, sr, enc, 0), 0);
+    hreq->path = nmem_printf(odr_getmem(enc), "%s%s", hreq->path, args);
+    sr = 0;
+    YAZ_CHECK_EQ(yaz_sru_decode(hreq, &sr, &soap_package, dec,
+                                &charset, &diag, &num_diag), 0);
+    if (sr && sr->which == Z_SRW_searchRetrieve_request &&
+        sr->u.request->facetList)
+        yaz_facet_list_to_wrbuf(w, sr->u.request->facetList);
+    YAZ_CHECK(!strcmp(wrbuf_cstr(w), expected));
+    wrbuf_destroy(w);
+    odr_destroy(dec);
+    odr_destroy(enc);
+}
 #endif
 
 int main(int argc, char **argv)
@@ -935,6 +969,27 @@ int main(int argc, char **argv)
         check_facet_limit(100, 100);
         check_facet_limit(101, 100);
         check_facet_limit(20000, 100);
+        check_facet_sru("@attr 1=a @attr 3=5 @attr 4=2", "",
+                        "@attr 3=5 @attr 4=2 @attr 2=0 @attr 1=a , "
+                        "@attr 4=2 @attr 2=0 ");
+        check_facet_sru("@attr 1=a\\x2c5:b @attr 3=5, @attr 1=c @attr 3=5", "",
+                        "@attr 3=5 @attr 2=0 @attr 1=c ");
+        check_facet_sru("@attr \"1=a @attr 1=b\" @attr 3=5", "",
+                        "@attr 3=5 @attr 2=0 @attr \"1=a @attr 1=b\" ");
+        check_facet_sru("@attr 1=\\\\x62 @attr 3=5", "",
+                        "@attr 3=5 @attr 2=0 @attr 1=\\\\x62 ");
+        check_facet_sru("@attr 1=a @attr 3=5", "&facetStart=2,@1=b",
+                        "@attr 3=5 @attr 4=2 @attr 2=0 @attr 1=a , "
+                        "@attr 4=2 @attr 2=0 ");
+        check_facet_sru("@attr 1=7 @attr 3=5, @attr 1=0 @attr 3=5", "",
+                        "@attr 3=5 @attr 2=0 @attr 1=7 , "
+                        "@attr 3=5 @attr 2=0 @attr 1=0 ");
+        check_facet_sru("@attr 1=\\x3007 @attr 3=5, @attr 1=7a @attr 3=5", "",
+                        "@attr 3=5 @attr 2=0 @attr 1=\\x3007 , "
+                        "@attr 3=5 @attr 2=0 @attr 1=7a ");
+        check_facet_sru("", "&facetLimit=5:99999999999999999999,5:",
+                        "@attr 3=5 @attr 2=0 @attr 1=\\x399999999999999999999 , "
+                        "@attr 3=5 @attr 2=0 @attr 1=\\x00 ");
         /* Untrusted SRU PQF must return a diagnostic without backend work. */
         check(3, "0", "1", 0, 0, YAZ_SRW_QUERY_SYNTAX_ERROR);
         check(4, "0", "1", 0, 0, YAZ_SRW_QUERY_SYNTAX_ERROR);

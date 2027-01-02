@@ -98,13 +98,13 @@ static void useattr(Z_AttributeElement *ae, struct yaz_facet_attr *av)
         s = stringattr(ae->value.complex);
         if (s)
         {
-            if (!av->useattr)
-                av->useattr = s;
-            else
-            { /* already seen one, can't have duplicates */
+            if (av->useattr || ae->value.complex->num_list > 1)
+            { /* a second use attribute, or a value with several members */
                 av->errcode = YAZ_BIB1_UNSUPP_ATTRIBUTE_COMBI;
                 av->errstring = "multiple use attributes";
             }
+            if (!av->useattr)
+                av->useattr = s;
         }
         else
         { /* complex that did not return a string */

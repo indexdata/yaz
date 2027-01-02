@@ -30,6 +30,27 @@
    it, so without a limit the work is quadratic in the size of the request. */
 #define MAX_SRU_FACET_LIMITS 100
 
+/* Writes a facetLimit field name as a PQF attribute value which the parser
+   gives back as the very same name. Only a name that is an integer in its
+   plain decimal form is left to be a numeric use attribute. */
+static void encode_field(WRBUF w, const char *name, size_t length)
+{
+    char num[40];
+
+    yaz_snprintf(num, sizeof num, ODR_INT_PRINTF, odr_atoi(name));
+    if (length == 0)
+        wrbuf_puts(w, "\\x00");
+    else if (yaz_isdigit(*name) &&
+             (length != strlen(num) || memcmp(name, num, length)))
+        wrbuf_puts(w, "\\x3");
+    for (size_t i = 0; i < length; i++)
+    {
+        if (name[i] == ' ' || name[i] == '\\')
+            wrbuf_putc(w, '\\');
+        wrbuf_putc(w, name[i]);
+    }
+}
+
 static void insert_field(WRBUF w, const char *field, size_t length,
                          const char *attr)
 {
@@ -84,14 +105,16 @@ void yaz_sru_facet_request(ODR o, Z_FacetList **facetList, const char **limit,
                 av.limit = -1;
                 yaz_facet_attr_get_z_attributes(fl->elements[i]->attributes,
                                                 &av);
-                if (av.errcode == 0)
+                /* a comma in a field name cannot be expressed in facetLimit */
+                if (av.errcode == 0 &&
+                    !(av.useattr && strchr(av.useattr, ',')))
                 {
                     if (av.limit != -1)
                     {
                         if (av.useattr)
                         {
-                            wrbuf_printf(w_limit, "%d:%s", av.limit,
-                                         av.useattr);
+                            wrbuf_printf(w_limit, "%d:", av.limit);
+                            wrbuf_puts(w_limit, av.useattr);
                             wrbuf_puts(w_limit, ",");
                         }
                         else
@@ -130,6 +153,7 @@ void yaz_sru_facet_request(ODR o, Z_FacetList **facetList, const char **limit,
     else if (o->direction == ODR_DECODE)
     {
         WRBUF w = wrbuf_alloc();
+        WRBUF field = wrbuf_alloc();
         int general_limit = -1;
 
         if (*limit)
@@ -148,18 +172,23 @@ void yaz_sru_facet_request(ODR o, Z_FacetList **facetList, const char **limit,
                     const char *cp0 = ++cp;
                     while (*cp && *cp != ',')
                         cp++;
+                    wrbuf_rewind(field);
+                    encode_field(field, cp0, cp - cp0);
+                    const char *name = wrbuf_cstr(field);
+                    size_t len = wrbuf_len(field);
                     yaz_snprintf(tmp, sizeof tmp, "@attr 3=%d", val);
-                    insert_field(w, cp0, cp - cp0, tmp);
+                    insert_field(w, name, len, tmp);
 
                     if (*start && strlen(*start) < 20)
                     {
-                        yaz_snprintf(tmp, sizeof tmp, "@attr 4=%s", *start);
-                        insert_field(w, cp0, cp - cp0, tmp);
+                        yaz_snprintf(tmp, sizeof tmp, "@attr 4=" ODR_INT_PRINTF,
+                                     odr_atoi(*start));
+                        insert_field(w, name, len, tmp);
                     }
                     if (*sort && !strcmp(*sort, "alphanumeric"))
-                        insert_field(w, cp0, cp - cp0, "@attr 2=1");
+                        insert_field(w, name, len, "@attr 2=1");
                     else
-                        insert_field(w, cp0, cp - cp0, "@attr 2=0");
+                        insert_field(w, name, len, "@attr 2=0");
                 }
                 else
                     general_limit = val;
@@ -181,13 +210,14 @@ void yaz_sru_facet_request(ODR o, Z_FacetList **facetList, const char **limit,
                 wrbuf_printf(w, " @attr 3=%d", general_limit);
             if (*start)
             {
-                wrbuf_printf(w, " @attr 4=%s", *start);
+                wrbuf_printf(w, " @attr 4=" ODR_INT_PRINTF, odr_atoi(*start));
             }
         }
         if (wrbuf_len(w))
             *facetList = yaz_pqf_parse_facet_list(o, wrbuf_cstr(w));
         else
             *facetList = 0;
+        wrbuf_destroy(field);
         wrbuf_destroy(w);
     }
 }
