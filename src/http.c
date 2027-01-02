@@ -243,15 +243,15 @@ static const char *http_host_start(const char **uri)
 {
     const char *cp;
 
-    if (!strncmp(*uri, "connect:", 8))
+    if (!yaz_strncasecmp(*uri, "connect:", 8))
     {
         cp = strchr(*uri, ',');
         if (cp)
             *uri = cp + 1;
     }
-    if (!strncmp(*uri, "http:", 5))
+    if (!yaz_strncasecmp(*uri, "http:", 5))
         cp = *uri + 5;
-    else if (!strncmp(*uri, "https:", 6))
+    else if (!yaz_strncasecmp(*uri, "https:", 6))
         cp = *uri + 6;
     else
     {
@@ -888,7 +888,7 @@ const char *yaz_check_http_redirect(ODR odr, const char *uri,
     *host_change = 1;
     *same_origin = 0;
     /* Only the original, trusted address may supply a CONNECT wrapper. */
-    if (!strncmp(uri, "connect:", 8))
+    if (!yaz_strncasecmp(uri, "connect:", 8))
     {
         comma = strchr(uri + 8, ',');
         if (!comma || comma == uri + 8)
@@ -922,8 +922,7 @@ const char *yaz_check_http_redirect(ODR odr, const char *uri,
         strcpy(target + authority_len + port_len, location + authority_len);
         location = target;
     }
-    /* Origin validation accepts mixed-case schemes, but cs_parse_host
-       requires lowercase schemes to select HTTP and TLS. */
+    /* return scheme in lowercase */
     {
         const char *scheme = secure ? "https" : "http";
         size_t scheme_len = secure ? 5 : 4;

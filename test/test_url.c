@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <limits.h>
 #include <yaz/log.h>
+#include <yaz/matchstr.h>
 #include <yaz/test.h>
 #include <yaz/url.h>
 #include <yaz/comstack.h>
@@ -211,6 +212,8 @@ static void tst_redirects(void)
                    0, 0, 1, "connect:proxy:8080,https://example.org:443/Next", 0);
     check_redirect("connect:user:pass@proxy:8080,http://example.org:80/sru", "/next", 0, 0,
                    0, 0, 1, "connect:user:pass@proxy:8080,http://example.org:80/next", 0);
+    check_redirect("CONNECT:user:pass@proxy:8080,http://example.org:80/sru", "/next", 0, 0,
+                   0, 0, 1, "CONNECT:user:pass@proxy:8080,http://example.org:80/next", 0);
 }
 
 static void tst_invalid_requests(void)
@@ -254,6 +257,8 @@ static void tst_credential_errors(void)
         "connect:private-user:private-pass@proxy.example:8080,"
         "http://private-user:private-pass@example.org/path",
         "connect:private-user:private-pass/@proxy.example:8080,"
+        "https://private-user:private-pass@example.org/path",
+        "CONNECT:private-user:private-pass/@proxy.example:8080,"
         "https://private-user:private-pass@example.org/path"
     };
     const char *errors[] = {
@@ -288,9 +293,9 @@ static void tst_credential_errors(void)
             YAZ_CHECK(strstr(wrbuf_cstr(warnings), "private-pass") == 0);
             YAZ_CHECK_EQ(connections, mode == 0 ? 0 : 1);
             /* The transport still needs the credentials for the proxy. */
-            if (mode && !strncmp(uris[i], "connect:", 8))
+            if (mode && !yaz_strncasecmp(uris[i], "connect:", 8))
                 YAZ_CHECK(strstr(destinations[0],
-                                 "connect:private-user:private-pass"));
+                                 ":private-user:private-pass"));
             if (mode == 4)
             {
                 /* Redacting diagnostics must not remove request credentials. */

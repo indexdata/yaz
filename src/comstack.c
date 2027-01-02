@@ -58,14 +58,14 @@ int cs_get_error(COMSTACK cs, const char **details)
 void cs_get_host_args(const char *type_and_host, const char **args)
 {
     *args = "";
-    if (!strncmp(type_and_host, "connect:", 8))
+    if (!yaz_strncasecmp(type_and_host, "connect:", 8))
     {
         /* As in cs_parse_host, the proxy part is not part of the target. */
         const char *cp = strchr(type_and_host, ',');
         if (cp)
             type_and_host = cp + 1;
     }
-    else if (!strncmp(type_and_host, "unix:", 5))
+    else if (!yaz_strncasecmp(type_and_host, "unix:", 5))
     {
         const char *cp = strchr(type_and_host + 5, ':');
         if (!cp)
@@ -97,7 +97,8 @@ int cs_parse_host(const char *uri, const char **host,
     *connect_host = 0;
 
     *t = tcpip_type;
-    if (strncmp(uri, "connect:", 8) == 0)
+    /* ignore case, so that HTTPS: is not taken as a host without TLS */
+    if (yaz_strncasecmp(uri, "connect:", 8) == 0)
     {
         const char *cp = strchr(uri, ',');
         if (cp)
@@ -110,7 +111,7 @@ int cs_parse_host(const char *uri, const char **host,
             uri = cp + 1;
         }
     }
-    else if (strncmp(uri, "unix:", 5) == 0)
+    else if (yaz_strncasecmp(uri, "unix:", 5) == 0)
     {
         uri += 5;
         const char *cp = strchr(uri, ':');
@@ -131,12 +132,12 @@ int cs_parse_host(const char *uri, const char **host,
 #endif
     }
 
-    if (strncmp (uri, "tcp:", 4) == 0)
+    if (yaz_strncasecmp(uri, "tcp:", 4) == 0)
     {
         *host = uri + 4;
         *proto = PROTO_Z3950;
     }
-    else if (strncmp (uri, "ssl:", 4) == 0)
+    else if (yaz_strncasecmp(uri, "ssl:", 4) == 0)
     {
 #if HAVE_GNUTLS_H
         *t = ssl_type;
@@ -148,14 +149,14 @@ int cs_parse_host(const char *uri, const char **host,
         return 0;
 #endif
     }
-    else if (strncmp(uri, "http:", 5) == 0)
+    else if (yaz_strncasecmp(uri, "http:", 5) == 0)
     {
         *host = uri + 5;
         while (**host == '/')
             (*host)++;
         *proto = PROTO_HTTP;
     }
-    else if (strncmp(uri, "https:", 6) == 0)
+    else if (yaz_strncasecmp(uri, "https:", 6) == 0)
     {
 #if HAVE_GNUTLS_H
         *t = ssl_type;

@@ -10255,7 +10255,7 @@ void odr_choice_bias(ODR o, int what);
      <function>cs_create</function> and <function>cs_straddr</function>.
      It does not establish a connection. The <parameter>vhost</parameter>
      selects the transport, protocol, and address using the following
-     case-sensitive prefixes.
+     prefixes, which are not case-sensitive.
     </para>
     <informaltable>
      <tgroup cols="4">

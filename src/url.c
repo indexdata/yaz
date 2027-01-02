@@ -117,7 +117,7 @@ void yaz_url_set_cert_fname(yaz_url_t p, const char *fname)
    the address in the same way. Otherwise the URI itself. */
 static const char *connect_target(const char *uri)
 {
-    if (!strncmp(uri, "connect:", 8))
+    if (!yaz_strncasecmp(uri, "connect:", 8))
     {
         const char *cp = strchr(uri + 8, ',');
         if (cp)
@@ -191,7 +191,7 @@ static int has_cut_password(const char *uri)
    also not when the target is missing. */
 static const char *strip_proxy_auth(NMEM nmem, const char *uri)
 {
-    if (!strncmp(uri, "connect:", 8))
+    if (!yaz_strncasecmp(uri, "connect:", 8))
     {
         const char *cp = uri + 8 + strcspn(uri + 8, "@,");
         if (*cp == '@')

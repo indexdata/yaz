@@ -824,6 +824,13 @@ static void check_connect_again(void)
     YAZ_CHECK(!strcmp(c->host_port, "http://a:80"));
     YAZ_CHECK(!kept(c, "a?k=1,2", 0));
     YAZ_CHECK(!strcmp(c->host_port, "http://a?k=1,2"));
+    YAZ_CHECK(!kept(c, "HTTP:a/db", 0));
+    YAZ_CHECK(!strcmp(c->host_port, "HTTP:a/db"));
+    YAZ_CHECK(!kept(c, "UNIX:/tmp/a", 0));
+    YAZ_CHECK(!strcmp(c->host_port, "UNIX:/tmp/a"));
+    YAZ_CHECK(!kept(c, "CONNECT:u:p@a:1,http://b:80/db", 0));
+    YAZ_CHECK(!strcmp(c->host_port, "CONNECT:a:1,http://b:80/db"));
+    YAZ_CHECK(c->connect_auth && !strcmp(c->connect_auth, "u:p"));
     YAZ_CHECK(!kept(c, "sru=,tcp:a", 0));
     YAZ_CHECK(!strcmp(c->host_port, "tcp:a"));
     ZOOM_connection_destroy(c);

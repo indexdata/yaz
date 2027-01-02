@@ -351,7 +351,7 @@ YAZ_EXPORT COMSTACK cs_create_host_proxy(const char *vhost,
            application-level proxying; only use this value on success
     \returns new COMSTACK, or NULL on failure
 
-    Supported case-sensitive target forms are:
+    Supported target forms are:
     - host[:port] or tcp:host[:port] for Z39.50 over TCP/IP (default port 210).
     - ssl:host[:port] for Z39.50 over TLS (default port 210).
     - http://host[:port][/path] for HTTP (default port 80).
@@ -363,6 +363,7 @@ YAZ_EXPORT COMSTACK cs_create_host_proxy(const char *vhost,
     - connect:[user:password@]proxy-host:proxy-port,target for an explicit
       HTTP CONNECT tunnel to a TCP/IP or TLS target.
 
+    The prefixes are not case-sensitive.
     Bracket IPv6 addresses, for example tcp:[::1]:210. Only HTTP/HTTPS
     prefixes strip leading slashes; tcp://host is not the TCP syntax.
     Network address resolution ignores suffixes starting with / or ?;
