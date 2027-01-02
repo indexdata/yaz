@@ -299,6 +299,37 @@ static void tst_http_response(void)
     odr_destroy(dec);
 }
 
+static void tst_http_request_length(const char *body, const char *expect)
+{
+    const char *http_buf =
+        "POST / HTTP/1.1\r\n"
+        "Host: localhost\r\n"
+        "content-length: 2\r\n"
+        "\r\n"
+        "12";
+
+    Z_GDU *zgdu;
+    ODR enc = odr_createmem(ODR_ENCODE);
+    ODR dec = odr_createmem(ODR_DECODE);
+    odr_setbuf(dec, (char *) http_buf, (int) strlen(http_buf), 0);
+    int r = z_GDU(dec, &zgdu, 0, 0);
+    YAZ_CHECK(r);
+    if (r)
+    {
+        int len;
+        YAZ_CHECK_EQ(zgdu->which, Z_GDU_HTTP_Request);
+        /* new body, old headers: the header still says 2, content_len wins */
+        zgdu->u.HTTP_Request->content_buf = (char *) body;
+        zgdu->u.HTTP_Request->content_len = body ? (int) strlen(body) : 0;
+        YAZ_CHECK(z_GDU(enc, &zgdu, 0, 0));
+        char *buf = odr_getbuf(enc, &len, 0);
+        YAZ_CHECK_EQ(len, strlen(expect));
+        YAZ_CHECK(len == strlen(expect) && memcmp(buf, expect, len) == 0);
+    }
+    odr_destroy(enc);
+    odr_destroy(dec);
+}
+
 static void tst_http_chunked_content(void)
 {
     /* request, chunked content */
@@ -824,6 +855,53 @@ int main (int argc, char **argv)
     tst_yaz_decode_http_response_first();
     tst_http_response();
     tst_http_response_status_line();
+    tst_http_request_length("12GET /next HTTP/1.1\r\n\r\n",
+                            "POST / HTTP/1.1\r\n"
+                            "Content-Length: 24\r\n"
+                            "Host: localhost\r\n"
+                            "\r\n"
+                            "12GET /next HTTP/1.1\r\n\r\n");
+    tst_http_request_length("1",
+                            "POST / HTTP/1.1\r\n"
+                            "Content-Length: 1\r\n"
+                            "Host: localhost\r\n"
+                            "\r\n"
+                            "1");
+    tst_http_request_length(0,
+                            "POST / HTTP/1.1\r\n"
+                            "Content-Length: 0\r\n"
+                            "Host: localhost\r\n"
+                            "\r\n");
+    /* a request body shorter than Content-Length fails, a longer one is cut */
+    tst_invalid_encoding("POST / HTTP/1.1\r\n"
+                         "Content-Length: 4\r\n"
+                         "\r\n"
+                         "hej");
+    tst_invalid_encoding("POST / HTTP/1.1\r\n"
+                         "Content-Length: 4\r\n"
+                         "\r\n");
+    tst_double_encoding("POST / HTTP/1.1\r\n"
+                        "Content-Length: 3\r\n"
+                        "\r\n"
+                        "hej\r\n",
+                        "POST / HTTP/1.1\r\n"
+                        "Content-Length: 3\r\n"
+                        "\r\n"
+                        "hej", Z_GDU_HTTP_Request);
+    tst_double_encoding("POST / HTTP/1.1\r\n"
+                        "Content-Length: 0\r\n"
+                        "\r\n"
+                        "\r\n",
+                        "POST / HTTP/1.1\r\n"
+                        "Content-Length: 0\r\n"
+                        "\r\n", Z_GDU_HTTP_Request);
+    /* a response may have a length and no body, as the answer to HEAD */
+    tst_double_encoding("HTTP/1.1 200 OK\r\n"
+                        "Content-Length: 4\r\n"
+                        "\r\n",
+                        "HTTP/1.1 200 OK\r\n"
+                        "Content-Length: 0\r\n"
+                        "\r\n", Z_GDU_HTTP_Response);
     tst_http_chunked_content();
     tst_double_encoding("POST / HTTP/1.1\r\n"
                         "Transfer-Encoding: chunked\r\n"

@@ -20,11 +20,12 @@
 #include <yaz/snprintf.h>
 #include "comstack-p.h"
 
-static int decode_headers_content(ODR o, int off, Z_HTTP_Header **headers,
+static int decode_headers_content(ODR o, int off, int request,
+                                  Z_HTTP_Header **headers,
                                   char **content_buf, int *content_len)
 {
     int i = off;
-    int chunked = 0, framing_length = 0;
+    int chunked = 0, framing_length = -1;
     const char *buf = o->op->buf;
     int size = o->op->size;
 
@@ -95,6 +96,17 @@ static int decode_headers_content(ODR o, int off, Z_HTTP_Header **headers,
     }
     else
     {
+        /* A request has as much content as Content-Length says. That does
+           not go for responses: for HEAD and 304 there is no content */
+        if (request && framing_length >= 0)
+        {
+            if (framing_length > size - i)
+            {
+                o->error = OHTTP;
+                return 0;
+            }
+            size = i + framing_length;
+        }
         if (i > size)
         {
             o->error = OHTTP;
@@ -523,7 +535,7 @@ int yaz_decode_http_response(ODR o, Z_HTTP_Response **hr_p)
     *hr_p = hr = (Z_HTTP_Response *) odr_malloc(o, sizeof(*hr));
     hr->version = odr_strdupn(o, version, version_len);
     hr->code = code;
-    return decode_headers_content(o, i, &hr->headers,
+    return decode_headers_content(o, i, 0, &hr->headers,
                                   &hr->content_buf, &hr->content_len);
 }
 
@@ -573,7 +585,7 @@ int yaz_decode_http_request(ODR o, Z_HTTP_Request **hr_p)
         return 0;
     }
     /* headers */
-    return decode_headers_content(o, i, &hr->headers,
+    return decode_headers_content(o, i, 1, &hr->headers,
                                   &hr->content_buf, &hr->content_len);
 }
 
@@ -723,9 +735,9 @@ int yaz_encode_http_request(ODR o, Z_HTTP_Request *hr)
         return 0;
     if (odr_write(o, "\r\n", 2) < 0)
         return 0;
-    if (hr->content_len &&
-        !z_HTTP_header_lookup(hr->headers,
-                              "Content-Length"))
+    /* Content-Length comes from content_len, not from the header list */
+    if (hr->content_len ||
+        z_HTTP_header_lookup(hr->headers, "Content-Length"))
     {
         char lstr[60];
         yaz_snprintf(lstr, sizeof(lstr), "Content-Length: %d\r\n",
@@ -735,7 +747,9 @@ int yaz_encode_http_request(ODR o, Z_HTTP_Request *hr)
     }
     for (h = hr->headers; h; h = h->next)
     {
-        if (yaz_strcasecmp(h->name, "Transfer-Encoding") == 0)
+        /* a supplied Content-Length is never sent; content_len decides */
+        if (yaz_strcasecmp(h->name, "Content-Length") == 0
+            || yaz_strcasecmp(h->name, "Transfer-Encoding") == 0)
             continue;
         if (odr_write2(o, h->name, strlen(h->name)) < 0)
             return 0;
