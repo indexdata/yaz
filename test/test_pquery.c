@@ -73,6 +73,28 @@ static void tst(void)
     YAZ_CHECK(expect_pqf("a b", "", YAZ_PQF_ERROR_EXTRA));
     YAZ_CHECK(expect_pqf("@and a", "", YAZ_PQF_ERROR_MISSING));
     YAZ_CHECK(expect_pqf("@attr p=q a", "", YAZ_PQF_ERROR_BAD_INTEGER));
+    /* an attribute is parsed from its own token, never from later ones */
+    YAZ_CHECK(expect_pqf("@attr gils 1=4 a",
+                         "@attrset Bib-1 @attr GILS 1=4 a",
+                         YAZ_PQF_ERROR_NONE));
+    YAZ_CHECK(expect_pqf("@attr gils \"1=4\" a",
+                         "@attrset Bib-1 @attr GILS 1=4 a",
+                         YAZ_PQF_ERROR_NONE));
+    YAZ_CHECK(expect_pqf("@attr gils 1 a",
+                         "",
+                         YAZ_PQF_ERROR_BADATTR));
+    YAZ_CHECK(expect_pqf("@attr gils 1 =5",
+                         "",
+                         YAZ_PQF_ERROR_BADATTR));
+    YAZ_CHECK(expect_pqf("@or @attr gils 1 a =5",
+                         "",
+                         YAZ_PQF_ERROR_BADATTR));
+    YAZ_CHECK(expect_pqf("@attr 1= a",
+                         "@attrset Bib-1 @attr 1=0 a",
+                         YAZ_PQF_ERROR_NONE));
+    YAZ_CHECK(expect_pqf("@attr 1= 5",
+                         "@attrset Bib-1 @attr 1=0 5",
+                         YAZ_PQF_ERROR_NONE));
     YAZ_CHECK(expect_pqf("@prox 0 0 0 0 k 0 a b",
                          "@attrset Bib-1 @prox 0 0 0 0 k 0 a b",
                          YAZ_PQF_ERROR_NONE));
@@ -287,6 +309,10 @@ static void tst_scan(void)
     YAZ_CHECK_EQ(yaz_pqf_error(parser, &msg, &offset),
                  YAZ_PQF_ERROR_BAD_INTEGER);
     YAZ_CHECK(set != stale);
+
+    YAZ_CHECK(!yaz_pqf_scan(parser, odr, &set, "@attr gils 1 =5"));
+    YAZ_CHECK_EQ(yaz_pqf_error(parser, &msg, &offset), YAZ_PQF_ERROR_BADATTR);
+    YAZ_CHECK(!yaz_pqf_parse_facet_list(odr, "@attr gils 1 =5"));
 
     odr_destroy(odr);
     yaz_pqf_destroy(parser);
