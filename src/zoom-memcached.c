@@ -454,15 +454,20 @@ void ZOOM_memcached_search(ZOOM_connection c, ZOOM_resultset resultset)
             {
                 Z_OtherInformation *oi = 0;
                 int oi_len = v_len - lead_len;
-                odr_setbuf(resultset->odr, v + lead_len, oi_len, 0);
-                if (!z_OtherInformation(resultset->odr, &oi, 0, 0))
+                ODR odr = odr_createmem(ODR_DECODE);
+
+                odr_setbuf(odr, v + lead_len, oi_len, 0);
+                if (!z_OtherInformation(odr, &oi, 0, 0))
                 {
                     yaz_log(YLOG_WARN, "oi decoding failed");
+                    odr_destroy(odr);
                     freeReplyObject(reply);
                     return;
                 }
+                /* both handlers copy what the result set keeps */
                 ZOOM_handle_search_result(c, resultset, oi);
                 ZOOM_handle_facet_result(c, resultset, oi);
+                odr_destroy(odr);
             }
             event = ZOOM_Event_create(ZOOM_EVENT_RECV_SEARCH);
             ZOOM_connection_put_event(c, event);
@@ -495,15 +500,20 @@ void ZOOM_memcached_search(ZOOM_connection c, ZOOM_resultset resultset)
             {
                 Z_OtherInformation *oi = 0;
                 int oi_len = v_len - lead_len;
-                odr_setbuf(resultset->odr, v + lead_len, oi_len, 0);
-                if (!z_OtherInformation(resultset->odr, &oi, 0, 0))
+                ODR odr = odr_createmem(ODR_DECODE);
+
+                odr_setbuf(odr, v + lead_len, oi_len, 0);
+                if (!z_OtherInformation(odr, &oi, 0, 0))
                 {
                     yaz_log(YLOG_WARN, "oi decoding failed");
+                    odr_destroy(odr);
                     free(v);
                     return;
                 }
+                /* both handlers copy what the result set keeps */
                 ZOOM_handle_search_result(c, resultset, oi);
                 ZOOM_handle_facet_result(c, resultset, oi);
+                odr_destroy(odr);
             }
             free(v);
             event = ZOOM_Event_create(ZOOM_EVENT_RECV_SEARCH);
@@ -784,10 +794,14 @@ Z_NamePlusRecord *ZOOM_memcached_lookup(ZOOM_resultset r, int pos,
                 Z_NamePlusRecord *npr = 0;
                 char *v_buf = reply2->str;
                 int v_len = reply2->len;
+                ODR odr = odr_createmem(ODR_DECODE);
 
-                odr_setbuf(r->record_odr, v_buf, v_len, 0);
-                if (!z_NamePlusRecord(r->record_odr, &npr, 0, 0))
+                odr_setbuf(odr, v_buf, v_len, 0);
+                if (z_NamePlusRecord(odr, &npr, 0, 0))
+                    nmem_transfer(odr_getmem(r->record_odr), odr_getmem(odr));
+                else
                     npr = 0; /* partially decoded; treat as cache miss */
+                odr_destroy(odr);
                 if (npr)
                     yaz_log(r->connection->log_details, "returned redis copy");
                 freeReplyObject(reply2);
@@ -828,10 +842,14 @@ Z_NamePlusRecord *ZOOM_memcached_lookup(ZOOM_resultset r, int pos,
             if (v_buf)
             {
                 Z_NamePlusRecord *npr = 0;
+                ODR odr = odr_createmem(ODR_DECODE);
 
-                odr_setbuf(r->record_odr, v_buf, v_len, 0);
-                if (!z_NamePlusRecord(r->record_odr, &npr, 0, 0))
+                odr_setbuf(odr, v_buf, v_len, 0);
+                if (z_NamePlusRecord(odr, &npr, 0, 0))
+                    nmem_transfer(odr_getmem(r->record_odr), odr_getmem(odr));
+                else
                     npr = 0; /* partially decoded; treat as cache miss */
+                odr_destroy(odr);
                 free(v_buf);
                 if (npr)
                     yaz_log(r->connection->log_details,
