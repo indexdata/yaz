@@ -514,7 +514,7 @@ void ir_session(IOCHAN h, int event)
             iochan_destroy(h);
             return;
         }
-        iochan_clearflag(h, EVENT_OUTPUT);
+        iochan_clearflag(h, EVENT_OUTPUT|EVENT_INPUT);
         if (conn->io_pending)
         {   /* cs_accept didn't complete */
             assoc->cs_accept_mask =
