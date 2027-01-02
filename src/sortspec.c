@@ -24,6 +24,11 @@
 
 #define SORT_SPEC_SPACE " \f\r\n\t\v"
 
+/* SRU 1.1 missing values that are not constants */
+static const char *sru_missing_keywords[] = {
+    "abort", "highValue", "lowValue", "omit", 0
+};
+
 /* A sort field and a missing value are any strings; they may come from a
    remote client. Returns 1 if the string is not empty and has no white
    space, no control characters and none of the special characters. */
@@ -49,16 +54,21 @@ static int is_quoted(const char *buf, size_t len)
 }
 
 /* Writes a missing value as one token. CQL and SRU 1.1 sortkeys have the
-   same notation for a quoted string. */
+   same notation for a quoted string. A value that is quoted already is
+   written as it is. A keyword is quoted to make it a constant. */
 static int put_missing_value(WRBUF w, const Odr_oct *value,
-                             const char *special)
+                             const char *special, const char **keywords)
 {
     const char *buf = (const char *) value->buf;
     size_t len = value->len;
+    int is_keyword = 0;
 
+    for (; keywords && *keywords; keywords++)
+        if (len == strlen(*keywords) && !memcmp(buf, *keywords, len))
+            is_keyword = 1;
     if (len && memchr(buf, '\0', len))
         return -1;
-    if (is_plain(buf, len, special) || is_quoted(buf, len))
+    if ((is_plain(buf, len, special) && !is_keyword) || is_quoted(buf, len))
         wrbuf_write(w, buf, len);
     else
     {
@@ -72,6 +82,30 @@ static int put_missing_value(WRBUF w, const Odr_oct *value,
         wrbuf_putc(w, '"');
     }
     return 0;
+}
+
+/* Returns next SRU 1.1 sortkeys argument; 0 if there are no more. A comma
+   in a quoted string does not end it. */
+static char *next_sortkeys_arg(char **cpp)
+{
+    char *arg = *cpp;
+    char *cp = arg;
+
+    if (!arg)
+        return 0;
+    if (*cp == '"')
+        for (cp++; *cp && *cp != '"'; cp++)
+            if (*cp == '\\' && cp[1])
+                cp++;
+    cp += strcspn(cp, ",");
+    if (*cp)
+    {
+        *cp = '\0';
+        *cpp = cp + 1;
+    }
+    else
+        *cpp = 0;
+    return arg;
 }
 
 /* returns next word, whatever its length; 0 if there are no more */
@@ -254,7 +288,7 @@ int yaz_sort_spec_to_cql(Z_SortKeySpecList *sksl, WRBUF w)
         case Z_SortKeySpec_missingValueData:
             wrbuf_puts(w, "/missingValue=");
             if (put_missing_value(w, sks->u.missingValueData,
-                                  "()=<>/\"\\"))
+                                  "()=<>/\"\\", 0))
                 return -1;
             break;
         }
@@ -382,7 +416,8 @@ int yaz_sort_spec_to_srw_sortkeys(Z_SortKeySpecList *sksl, WRBUF w)
                 !is_plain((const char *) sks->u.missingValueData->buf,
                           sks->u.missingValueData->len, ""))
                 return -1;
-            if (put_missing_value(w, sks->u.missingValueData, ",\"\\"))
+            if (put_missing_value(w, sks->u.missingValueData, ",\"\\",
+                                  sru_missing_keywords))
                 return -1;
             break;
         }
@@ -445,18 +480,20 @@ int yaz_srw_sortkeys_to_sort_spec(const char *srw_sortkeys, WRBUF w)
         nmem_strsplit_blank(nmem, srw_sortkeys, &sortspec, &num_sortspec);
     for (int i = 0; i < num_sortspec; i++)
     {
-        char **arg;
-        int num_arg;
+        char *arg[5] = { 0 };
+        char *cp = sortspec[i];
         int ascending = 1;
         int case_sensitive = 0;
         const char *missing = 0;
-        nmem_strsplitx(nmem, ",", sortspec[i], &arg, &num_arg, 0);
 
-        if (num_arg > 2 && arg[2][0])
+        for (int j = 0; j < 5; j++)
+            arg[j] = next_sortkeys_arg(&cp);
+
+        if (arg[2] && arg[2][0])
             ascending = atoi(arg[2]);
-        if (num_arg > 3 && arg[3][0])
+        if (arg[3] && arg[3][0])
             case_sensitive = atoi(arg[3]);
-        if (num_arg > 4 && arg[4][0])
+        if (arg[4] && arg[4][0])
             missing = arg[4];
 
         if (i)
@@ -465,7 +502,9 @@ int yaz_srw_sortkeys_to_sort_spec(const char *srw_sortkeys, WRBUF w)
         /* In a sort spec '=' makes an attribute list. A quoted path is not
            supported: it could be taken for the name without the quotes */
         if (!is_plain(arg[0], strlen(arg[0]), "=\"\\") ||
-            (missing && !is_plain(missing, strlen(missing), "")))
+            (missing && !is_plain(missing, strlen(missing), "")) ||
+            (missing && *missing == '"' &&
+             !is_quoted(missing, strlen(missing))))
         {
             ret = -1;
             break;
@@ -492,7 +531,15 @@ int yaz_srw_sortkeys_to_sort_spec(const char *srw_sortkeys, WRBUF w)
             else
             {
                 wrbuf_puts(w, "=");
-                wrbuf_puts(w, missing);
+                if (*missing != '"')
+                    wrbuf_puts(w, missing);
+                else
+                    for (missing++; missing[1]; missing++)
+                    {
+                        if (*missing == '\\')
+                            missing++;
+                        wrbuf_putc(w, *missing);
+                    }
             }
         }
     }

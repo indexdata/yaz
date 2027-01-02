@@ -407,6 +407,9 @@ static void tst_one_key(void)
     YAZ_CHECK(SRU_FIELD("\"salary\"", 0));
     YAZ_CHECK(SRU_FIELD("", 0));
     YAZ_CHECK(SRU_MISSING("\"omit\"", "t,,1,0,\"omit\""));
+    YAZ_CHECK(SRU_MISSING("omit", "t,,1,0,\"omit\""));
+    YAZ_CHECK(SRU_MISSING("omits", "t,,1,0,omits"));
+    YAZ_CHECK(CQL_MISSING("omit", "omit"));
     YAZ_CHECK(SRU_MISSING("a,b", "t,,1,0,\"a,b\""));
     YAZ_CHECK(SRU_MISSING("", "t,,1,0,\"\""));
     YAZ_CHECK(SRU_MISSING("none salary,,1", 0));
@@ -421,6 +424,55 @@ static void tst_one_key(void)
     YAZ_CHECK(SOLR_FIELD("{!func}a", 0));
     YAZ_CHECK(SOLR_FIELD("a\xE3\x80\x80""desc", 0));
     YAZ_CHECK(SOLR_FIELD("", 0));
+}
+
+/* a missing value is the same after conversion to SRU 1.1 and back */
+static int sru_round_trip(const char *missing)
+{
+    ODR odr = odr_createmem(ODR_ENCODE);
+    Z_SortKeySpecList *sksl = yaz_sort_spec(odr, "t d=x u a");
+    WRBUF sru = wrbuf_alloc();
+    WRBUF spec = wrbuf_alloc();
+    int ret = 0;
+
+    sksl->specs[0]->u.missingValueData->buf = odr_strdup(odr, missing);
+    sksl->specs[0]->u.missingValueData->len = strlen(missing);
+    if (!yaz_sort_spec_to_srw_sortkeys(sksl, sru) &&
+        !yaz_srw_sortkeys_to_sort_spec(wrbuf_cstr(sru), spec))
+    {
+        sksl = yaz_sort_spec(odr, wrbuf_cstr(spec));
+        if (sksl && sksl->num_specs == 2 &&
+            *sksl->specs[0]->sortRelation == Z_SortKeySpec_descending &&
+            sksl->specs[0]->which == Z_SortKeySpec_missingValueData &&
+            sksl->specs[0]->u.missingValueData->len == strlen(missing) &&
+            !strcmp((const char *) sksl->specs[0]->u.missingValueData->buf,
+                    missing))
+            ret = 1;
+    }
+    if (!ret)
+        yaz_log(YLOG_WARN, "sort: diff: missing %s sru %s spec %s", missing,
+                wrbuf_cstr(sru), wrbuf_cstr(spec));
+    wrbuf_destroy(spec);
+    wrbuf_destroy(sru);
+    odr_destroy(odr);
+    return ret;
+}
+
+static void tst_sru_round_trip(void)
+{
+    YAZ_CHECK(sru_round_trip("1900"));
+    YAZ_CHECK(sru_round_trip("a,b"));
+    YAZ_CHECK(sru_round_trip(","));
+    YAZ_CHECK(sru_round_trip(""));
+    YAZ_CHECK(sru_round_trip("a\\"));
+    YAZ_CHECK(sru_round_trip("a\\,\"b"));
+    YAZ_CHECK(sru_round_trip("\""));
+    YAZ_CHECK(sru_round_trip("\"a\"b"));
+    YAZ_CHECK(sru_round_trip("x=y"));
+    YAZ_CHECK(sru_round_trip("omit"));
+    YAZ_CHECK(sru_round_trip("abort"));
+    YAZ_CHECK(sru_round_trip("lowValue"));
+    YAZ_CHECK(sru_round_trip("highValue"));
 }
 
 /* a word of any length is one word */
@@ -504,6 +556,14 @@ static void tst(void)
     YAZ_CHECK(check_srw_sortkeys_to_sort_spec("1=9001_sort", 0));
     YAZ_CHECK(check_srw_sortkeys_to_sort_spec("\"salary\"", 0));
     YAZ_CHECK(check_srw_sortkeys_to_sort_spec(",,1", 0));
+    YAZ_CHECK(check_srw_sortkeys_to_sort_spec(
+                  "a,\"s,t\",0,1,\"x,\\\"y\",z b,,1,0,omit",
+                  "a ds=x,\"y b ai"));
+    YAZ_CHECK(check_srw_sortkeys_to_sort_spec("a,,1,0,abort", "a ai!"));
+    YAZ_CHECK(check_srw_sortkeys_to_sort_spec("a,,1,0,\"x", 0));
+    YAZ_CHECK(check_srw_sortkeys_to_sort_spec("a,,1,0,\"x y\"", 0));
+    YAZ_CHECK(check_srw_sortkeys_to_sort_spec("a,,1,0,\"x\"y", 0));
+    YAZ_CHECK(check_srw_sortkeys_to_sort_spec("a,,1,0,\"x\\\"", 0));
     YAZ_CHECK(check_srw_sortkeys_to_sort_spec("a,,1,0,z\tb\td", 0));
 
     YAZ_CHECK(solr_sortkeys("title a",
@@ -530,6 +590,7 @@ int main(int argc, char **argv)
     YAZ_CHECK_LOG();
     tst();
     tst_one_key();
+    tst_sru_round_trip();
     tst_long_word();
     tst_limits();
     tst_unsupported();
