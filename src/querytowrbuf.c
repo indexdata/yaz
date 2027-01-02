@@ -16,6 +16,21 @@
 #include <yaz/querytowrbuf.h>
 #include <yaz/oid_db.h>
 
+/* The result is used as a C string, so a NUL would end it */
+static void write_escape_nul(WRBUF b, const char *buf, size_t len)
+{
+    const char *cp;
+
+    while (len > 0 && (cp = (const char *) memchr(buf, '\0', len)))
+    {
+        wrbuf_write(b, buf, cp - buf);
+        wrbuf_puts(b, "\\x00");
+        len -= cp + 1 - buf;
+        buf = cp + 1;
+    }
+    wrbuf_write(b, buf, len);
+}
+
 void yaz_encode_pqf_term(WRBUF b, const char *term, int len)
 {
     yaz_encode_pqf_term2(b, term, len < 0 ? 0 : len);
@@ -25,7 +40,7 @@ void yaz_encode_pqf_term2(WRBUF b, const char *term, size_t len)
 {
     size_t i;
     for (i = 0; i < len; i++)
-        if (strchr(" \"{", term[i]))
+        if (strchr(" \"{", term[i])) /* true for NUL as well */
             break;
     if (len > 0 && i == len)
     {
@@ -40,13 +55,17 @@ void yaz_encode_pqf_term2(WRBUF b, const char *term, size_t len)
     }
     else
     {
+        size_t start = 0;
+
         wrbuf_putc(b, '"');
         for (i = 0; i < len; i++)
-        {
             if (term[i] == '"' || term[i] == '\\')
+            {
+                write_escape_nul(b, term + start, i - start);
                 wrbuf_putc(b, '\\');
-            wrbuf_putc(b, term[i]);
-        }
+                start = i;
+            }
+        write_escape_nul(b, term + start, len - start);
         wrbuf_putc(b, '"');
     }
     wrbuf_putc(b, ' ');
@@ -230,11 +249,11 @@ void yaz_query_to_wrbuf(WRBUF b, const Z_Query *q)
         break;
     case Z_Query_type_2:
         wrbuf_puts(b, "CCL ");
-        wrbuf_write(b, (const char *) q->u.type_2->buf, q->u.type_2->len);
+        write_escape_nul(b, q->u.type_2->buf, q->u.type_2->len);
         break;
     case Z_Query_type_100:
         wrbuf_puts(b, "Z39.58 ");
-        wrbuf_write(b, (const char *) q->u.type_100->buf, q->u.type_100->len);
+        write_escape_nul(b, q->u.type_100->buf, q->u.type_100->len);
         break;
     case Z_Query_type_104:
         if (q->u.type_104->which == Z_External_CQL)

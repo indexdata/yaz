@@ -110,6 +110,10 @@ static void tst(void)
     YAZ_CHECK(expect_pqf("@not @attr 1=4 \"@1=4 a @and b\" @attr 1=1018 c",
                          "@attrset Bib-1 @not @attr 1=4 \"@1=4 a @and b\" @attr 1=1018 c",
                          YAZ_PQF_ERROR_NONE));
+    /* a term with NUL is written whole, and so is what follows it */
+    YAZ_CHECK(expect_pqf("\\x00", "@attrset Bib-1 \"\\x00\"", YAZ_PQF_ERROR_NONE));
+    YAZ_CHECK(expect_pqf("@not a\\x0012 b", "@attrset Bib-1 @not \"a\\x0012\" b", YAZ_PQF_ERROR_NONE));
+    YAZ_CHECK(expect_pqf("@not \"a \\\\\\x00\" b", "@attrset Bib-1 @not \"a \\\\\\x00\" b", YAZ_PQF_ERROR_NONE));
     /* a null term is separated from the operand that follows it */
     YAZ_CHECK(expect_pqf("@and @term null a @term general \"b c\"",
                          "@attrset Bib-1 @and @term null x \"b c\"",
@@ -448,11 +452,37 @@ static void tst_facet_list(void)
     YAZ_CHECK(expect_facet("0", "7", "0,7"));
 }
 
+/* CCL and Z39.58 query text is written in full when it holds a NUL */
+static void tst_octet_query(void)
+{
+    char buf[] = "a\0 or \xc3\xa6";
+    Odr_oct oct;
+    Z_Query q;
+    WRBUF w = wrbuf_alloc();
+
+    oct.buf = buf;
+    oct.len = sizeof(buf) - 1;
+
+    q.which = Z_Query_type_2;
+    q.u.type_2 = &oct;
+    yaz_query_to_wrbuf(w, &q);
+    YAZ_CHECK(!strcmp(wrbuf_cstr(w), "CCL a\\x00 or \xc3\xa6"));
+
+    wrbuf_rewind(w);
+    q.which = Z_Query_type_100;
+    q.u.type_100 = &oct;
+    yaz_query_to_wrbuf(w, &q);
+    YAZ_CHECK(!strcmp(wrbuf_cstr(w), "Z39.58 a\\x00 or \xc3\xa6"));
+
+    wrbuf_destroy(w);
+}
+
 int main (int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
     tst();
     tst_result_attr();
+    tst_octet_query();
     tst_term_create();
     tst_complexity();
     tst_scan();

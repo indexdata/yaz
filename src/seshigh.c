@@ -122,15 +122,15 @@ static void get_logbits(void)
     characters; they are escaped, so that they do not start new log lines */
 static void log_request_line(WRBUF wr)
 {
-    const char *cp = wrbuf_cstr(wr);
+    const unsigned char *cp = (const unsigned char *) wrbuf_buf(wr);
     WRBUF line = wrbuf_alloc();
 
-    for (; *cp; cp++)
+    for (size_t i = 0; i < wrbuf_len(wr); i++)
     {
-        if ((*cp > 0 && *cp < ' ') || *cp == 127)
-            wrbuf_printf(line, "\\x%02X", *cp & 0xff);
+        if (cp[i] < ' ' || cp[i] == 127)
+            wrbuf_printf(line, "\\x%02X", cp[i]);
         else
-            wrbuf_putc(line, *cp);
+            wrbuf_putc(line, cp[i]);
     }
     yaz_log(log_request, "%s", wrbuf_cstr(line));
     wrbuf_destroy(line);

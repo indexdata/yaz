@@ -8,6 +8,8 @@
 #include <string.h>
 #include <yaz/test.h>
 #include <yaz/log.h>
+#include <yaz/logrpn.h>
+#include <yaz/pquery.h>
 #include <yaz/wrbuf.h>
 #include <yaz/xmalloc.h>
 #include "../src/session.h"
@@ -85,6 +87,66 @@ static void check_request_log(void)
     xfree(chan);
     wrbuf_destroy(log);
 }
+
+/* Each requestdetail entry for a query or scan term is one line, and it is
+   not cut at a NUL */
+static void check_detail_log(void)
+{
+    ODR odr = odr_createmem(ODR_ENCODE);
+    WRBUF log = wrbuf_alloc();
+    Z_RPNQuery *rpn = p_query_rpn(odr, "@or a\\x00b\\n\xc3\xa6\x7f "
+                                  "@or @attr 1=x\\ny @term string c\\nd "
+                                  "@set e");
+    int level;
+
+    yaz_log_init_level(yaz_log_mask_str("requestdetail"));
+    level = yaz_log_module_level("requestdetail");
+    YAZ_CHECK(level);
+    YAZ_CHECK(rpn);
+    if (rpn)
+    {
+        Z_Complex *zc = rpn->RPNStructure->u.complex;
+        Z_AttributesPlusTerm *apt =
+            zc->s1->u.simple->u.attributesPlusTerm;
+        Z_External cql;
+        Z_Query q;
+
+        /* PQF has no escapes for the name of a result set */
+        zc->s2->u.complex->s2->u.simple->u.resultSetId =
+            odr_strdup(odr, "e\nf");
+        yaz_log_set_handler(log_handler, log);
+        log_rpn_query_level(level, rpn);
+        log_scan_term_level(level, apt, 0);
+        q.which = Z_Query_type_2;
+        q.u.type_2 = apt->term->u.general;
+        yaz_log_zquery_level(level, &q);
+        q.which = Z_Query_type_100;
+        q.u.type_100 = apt->term->u.general;
+        yaz_log_zquery_level(level, &q);
+        q.which = Z_Query_type_104;
+        q.u.type_104 = &cql;
+        cql.which = Z_External_CQL;
+        cql.u.cql = odr_strdup(odr, "g\nh");
+        yaz_log_zquery_level(level, &q);
+        /* nothing is logged at level 0 */
+        log_rpn_query_level(0, rpn);
+        yaz_log_set_handler(0, 0);
+        YAZ_CHECK(!strcmp(wrbuf_cstr(log),
+                          " or\n"
+                          "   term 'a\\x00b\\x0A\xc3\xa6\\x7F' (general)\n"
+                          "   or\n"
+                          "     term 'c\\x0Ad' (string)\n"
+                          "       attributeType=1 complex\n"
+                          "        string: 'x\\x0Ay'\n"
+                          "     set 'e\\x0Af'\n"
+                          " term 'a\\x00b\\x0A\xc3\xa6\\x7F' (general)\n"
+                          "CCL: a\\x00b\\x0A\xc3\xa6\\x7F\n"
+                          "Z39.58: a\\x00b\\x0A\xc3\xa6\\x7F\n"
+                          "CQL: g\\x0Ah\n"));
+    }
+    wrbuf_destroy(log);
+    odr_destroy(odr);
+}
 #endif
 
 int main(int argc, char **argv)
@@ -96,6 +158,7 @@ int main(int argc, char **argv)
     yaz_log_init_level(yaz_log_mask_str("request"));
     statserv_getcontrol()->bend_init = init;
     check_request_log();
+    check_detail_log();
 #endif
     YAZ_CHECK_TERM;
 }
