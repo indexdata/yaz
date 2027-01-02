@@ -68,6 +68,10 @@ int yaz_http_parse_chunks(const char *buf, int len, char *content_buf,
 int yaz_http_parse_headers(const char *buf, int len, int off,
                            int *content_len, int *chunked);
 
+/* Returns 1 if other is uri with HTTPS instead of HTTP: same host, and the
+ * same port or 443 instead of 80. Otherwise 0. */
+int yaz_http_tls_upgrade(const char *uri, const char *other);
+
 YAZ_END_CDECL
 
 #endif

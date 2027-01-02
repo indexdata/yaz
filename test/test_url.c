@@ -27,6 +27,7 @@ static int response_code;
 static const char *redirect_location;
 static const char *set_cookie;
 static int chain;
+static const char *chain_location = "/stage";
 static int failure_mode;
 static char destinations[3][512];
 static char *requests[3];
@@ -64,7 +65,8 @@ static int get_stub(COMSTACK cs, char **buf, int *size)
     {
         wrbuf_printf(response, "HTTP/1.1 %d Redirect\r\nLocation: %s\r\n",
                       response_code,
-                      chain && connections == 1 ? "/stage" : redirect_location);
+                      chain && connections == 1 ?
+                      chain_location : redirect_location);
         if (set_cookie && connections == 1)
             wrbuf_printf(response, "Set-Cookie: %s\r\n", set_cookie);
     }
@@ -258,6 +260,77 @@ static void tst_proxy_login(void)
     check_proxy_login("HTTPS://example.org/sru", "/next", 0, 0);
     check_proxy_login("connect:proxy:8080,http://example.org:80/sru",
                       "http://other.example/next", 0, 0);
+}
+
+/* The first answer redirects to via if that is given, the next one (or
+   the first, without via) to location. Every request carries content. */
+static void check_content_redirect(const char *method, const char *uri,
+                                   const char *via, const char *location,
+                                   int allowed)
+{
+    yaz_url_t url = yaz_url_create();
+
+    connections = 0;
+    redirect_location = location;
+    set_cookie = 0;
+    chain = via != 0;
+    chain_location = via;
+    YAZ_CHECK_EQ(yaz_url_exec(url, uri, method, 0, "secret", 6) != 0, allowed);
+    YAZ_CHECK_EQ(connections, 1 + chain + allowed);
+    YAZ_CHECK(!strcmp(yaz_url_get_error(url), allowed ? "" :
+                      "Cross-origin redirect with content refused"));
+    for (int i = 0; i < connections; i++)
+    {
+        YAZ_CHECK(requests[i] && strstr(requests[i], "\r\n\r\nsecret"));
+        xfree(requests[i]);
+        requests[i] = 0;
+    }
+    chain_location = "/stage";
+    yaz_url_destroy(url);
+}
+
+static void tst_content_redirects(void)
+{
+    static const char *methods[] = { "POST", "PUT", "GET" };
+    static const struct {
+        const char *uri;
+        const char *via;
+        const char *location;
+        int allowed;
+    } cases[] = {
+        { "http://example.org/a", 0, "/b", 1 },
+        { "http://example.org/a", 0, "https://example.org/b", 1 },
+        { "http://example.org:81/a", 0, "https://example.org:81/b", 1 },
+        { "https://example.org/a", 0, "https://example.org:443/b", 1 },
+        { "http://example.org/a", 0, "http://other.example/b", 0 },
+        { "http://example.org/a", 0, "https://other.example/b", 0 },
+        { "http://example.org/a", 0, "http://example.org:81/b", 0 },
+        { "http://example.org/a", 0, "https://example.org:444/b", 0 },
+        { "http://example.org:81/a", 0, "https://example.org/b", 0 },
+        { "https://example.org/a", 0, "https://example.org:444/b", 0 },
+        { "https://example.org/a", 0, "http://example.org/b", 0 },
+        { "https://example.org/a", 0, "http://example.org:443/b", 0 },
+        { "http://example.org/a", "/b", "https://example.org/c", 1 },
+        { "http://example.org/a", "/b", "http://other.example/c", 0 },
+        { "http://example.org/a", "https://example.org/b", "/c", 1 },
+        { "http://example.org/a", "https://example.org/b",
+          "http://example.org/c", 1 },
+        { "http://example.org/a", "https://example.org/b",
+          "http://example.org:443/c", 0 },
+        { "http://example.org/a", "https://example.org/b",
+          "https://example.org:444/c", 0 },
+        { "connect:user:pass@proxy:8080,http://example.org:80/a", 0,
+          "https://example.org/b", 1 },
+        { "connect:proxy:8080,https://example.org:443/a", 0, "/b", 1 },
+        { "connect:proxy:8080,https://example.org:443/a", 0,
+          "http://example.org/b", 0 },
+        { "connect:proxy:8080,http://example.org:8080/a", 0,
+          "https://proxy:8080/b", 0 }
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(*cases); i++)
+        for (size_t j = 0; j < sizeof(methods) / sizeof(*methods); j++)
+            check_content_redirect(methods[j], cases[i].uri, cases[i].via,
+                                   cases[i].location, cases[i].allowed);
 }
 
 static void tst_invalid_requests(void)
@@ -484,6 +557,7 @@ int main(int argc, char **argv)
         if (response_code == 301 || response_code == 302 || response_code == 307)
         {
             tst_redirects();
+            tst_content_redirects();
             tst_proxy_login();
         }
     tst_response_release();

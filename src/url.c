@@ -18,6 +18,7 @@
 #include <yaz/poll.h>
 #include <yaz/matchstr.h>
 #include <limits.h>
+#include "comstack-p.h"
 
 struct yaz_url {
     ODR odr_in;
@@ -463,6 +464,21 @@ Z_HTTP_Response *yaz_url_exec(yaz_url_t p, const char *uri,
                 wrbuf_puts(p->w_error, nlocation ?
                            "Cross-origin authenticated redirect refused" :
                            "Invalid HTTP redirect target");
+                log_warn(p);
+                res = 0;
+                break;
+            }
+            /* The content is sent again and may have a login (SRU POST), so
+               it may only go to the origin in the URL from the caller, or
+               to the same host with HTTPS. */
+            if (buf && len
+                && !yaz_http_same_origin(connect_target(uri_lean),
+                                         connect_target(nlocation))
+                && !yaz_http_tls_upgrade(connect_target(uri_lean),
+                                         connect_target(nlocation)))
+            {
+                wrbuf_puts(p->w_error,
+                           "Cross-origin redirect with content refused");
                 log_warn(p);
                 res = 0;
                 break;

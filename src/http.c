@@ -843,6 +843,18 @@ int yaz_http_same_origin(const char *uri, const char *other)
         && !yaz_strncasecmp(host1, host2, len1);
 }
 
+int yaz_http_tls_upgrade(const char *uri, const char *other)
+{
+    const char *host1, *host2;
+    size_t len1, len2;
+    int port1, port2, secure1, secure2;
+    return http_origin(uri, &host1, &len1, &port1, &secure1)
+        && http_origin(other, &host2, &len2, &port2, &secure2)
+        && !secure1 && secure2
+        && (port1 == port2 || (port1 == 80 && port2 == 443))
+        && len1 == len2 && !yaz_strncasecmp(host1, host2, len1);
+}
+
 const char *yaz_check_location(ODR odr, const char *uri, const char *location,
                                int *host_change)
 {

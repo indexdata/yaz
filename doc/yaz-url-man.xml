@@ -124,6 +124,10 @@
     <listitem><para>
       Sets maximum number of HTTP redirects to be followed.
       A value of zero disables follow of HTTP redirects.
+      When content is sent (option -p), a redirect is only followed if it
+      is to the same scheme, host and port as in the given URL, or from
+      HTTP to HTTPS on the same host with the same port or port 443
+      instead of 80.
      </para></listitem>
    </varlistentry>
 
