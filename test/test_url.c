@@ -195,6 +195,12 @@ static void tst_redirects(void)
                    0, 0, 1, "http://example.org/next", "Cookie: session=secret\r\n");
     check_redirect("http://user:pass@example.org/sru", "/next", 0, 0,
                    0, 1, 1, "http://example.org/next", "Authorization: Basic dXNlcjpwYXNz\r\n");
+    /* an @ after ? belongs to the query, not to a login */
+    check_redirect("http://example.org:80?@other.example/sru", "/next", 0, 0,
+                   0, 0, 1, "http://example.org:80/next", "Host: example.org:80\r\n");
+    check_redirect("http://example.org/sru", "http://example.org:80?@other.example/",
+                   "session=secret", 0, 0, 0, 1, "http://example.org:80?@other.example/",
+                   "Host: example.org:80\r\n");
     check_redirect("http://example.org/sru", "HTTP://EXAMPLE.ORG/Next", 0, "Authorization",
                    0, 0, 1, "http://EXAMPLE.ORG/Next", "Authorization: secret\r\n");
     check_redirect("http://example.org/sru", "/next", 0, "Cookie",
@@ -298,6 +304,59 @@ static void tst_credential_errors(void)
     wrbuf_destroy(warnings);
 }
 
+/* / and ? end the host, so this is not a login, but do not show it */
+static void tst_cut_password(void)
+{
+    static const char *bad[] = {
+        "http://private-user:private?pass@example.org/path",
+        "http://private-user:private/pass@example.org/path",
+        "https://private-user:12private?pass@example.org/path",
+        "http://private-user:private:12?pass@example.org/path",
+        "connect:proxy:8080,http://private-user:private?pass@example.org:80/",
+        "connect:private-user:private@proxy:8080,"
+        "http://private-user:private/pass@example.org:80/"
+    };
+    static const char *good[] = {
+        "http://example.org/a:b@c", "http://example.org?a:b@c",
+        "http://example.org:80/a:b@c", "http://example.org:80?a:b@c",
+        "http://example.org:/a@b", "http://example.org:http/path",
+        "http://[::1]/a:b@c", "http://[::1]:80?a:b@c",
+        "http://example.org:80#a@b", "http://example.org:80 127.0.0.1:0",
+        "http://user:a:b@example.org:80/c:d@e", "example.org:80/a:b@c"
+    };
+    WRBUF warnings = wrbuf_alloc();
+
+    yaz_log_init_file(0);
+    yaz_log_set_handler(capture_warning, warnings);
+    failure_mode = 1;
+    for (size_t i = 0; i < sizeof(bad) / sizeof(*bad); i++)
+    {
+        yaz_url_t url = yaz_url_create();
+
+        connections = 0;
+        wrbuf_rewind(warnings);
+        YAZ_CHECK(!yaz_url_exec(url, bad[i], "GET", 0, 0, 0));
+        YAZ_CHECK_EQ(connections, 0);
+        YAZ_CHECK(strstr(yaz_url_get_error(url), "Invalid port"));
+        YAZ_CHECK(!strstr(yaz_url_get_error(url), "private"));
+        YAZ_CHECK(strstr(wrbuf_cstr(warnings), "Invalid port"));
+        YAZ_CHECK(!strstr(wrbuf_cstr(warnings), "private"));
+        yaz_url_destroy(url);
+    }
+    for (size_t i = 0; i < sizeof(good) / sizeof(*good); i++)
+    {
+        yaz_url_t url = yaz_url_create();
+
+        connections = 0;
+        YAZ_CHECK(!yaz_url_exec(url, good[i], "GET", 0, 0, 0));
+        YAZ_CHECK_EQ(connections, 1);
+        yaz_url_destroy(url);
+    }
+    yaz_log_set_handler(0, 0);
+    failure_mode = 0;
+    wrbuf_destroy(warnings);
+}
+
 static void tst_decode_failure(void)
 {
     /* A complete message that is not an HTTP response ends the fetch. */
@@ -367,6 +426,7 @@ int main(int argc, char **argv)
     tst_credential_errors();
     YAZ_CHECK_LOG();
     tst_invalid_requests();
+    tst_cut_password();
     tst_decode_failure();
     check_wait(CS_WANT_READ, yaz_poll_read);
     check_wait(CS_WANT_WRITE, yaz_poll_write);

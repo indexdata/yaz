@@ -191,7 +191,7 @@ YAZ_EXPORT Z_GDU *z_get_HTTP_Request(ODR o);
     \returns a Z_GDU containing the request.
 
     Uses z_get_HTTP_Request defaults. The Host value excludes any prefix
-    through :// and any following slash and path. It is the host that
+    through :// and any path or query that follows. It is the host that
     cs_parse_host selects: a leading connect:[user:password@]proxy, wrapper
     is skipped, and http: and https: need no slashes. This constructor does
     not validate or percent-encode its inputs; encoding performs validation.
@@ -207,8 +207,8 @@ YAZ_EXPORT Z_GDU *z_get_HTTP_Request_host_path(ODR odr,
     \returns a Z_GDU containing the request.
 
     Uses z_get_HTTP_Request defaults and adds Host. If args is NULL, uses
-    the portion after the first slash following the URI authority, or an
-    empty string if absent. The target is / followed by args, optionally
+    the rest of the URI after its authority, which ends at / or ?, less a
+    leading slash. The target is / followed by args, optionally
     preceded by the URI prefix for proxy requests. Host is the host that
     cs_parse_host selects: http: and https: need no slashes, and a leading
     connect:[user:password@]proxy, wrapper is for the transport only and
@@ -313,8 +313,8 @@ YAZ_EXPORT int yaz_encode_http_request(ODR o, Z_HTTP_Request *hr);
     \returns an ODR-owned combined address for a slash-prefixed location,
              otherwise the original location pointer.
 
-    Replaces the base path when location starts with /. Other locations
-    are returned unchanged; host_change does not compare actual hosts.
+    Replaces the base path and any query when location starts with /. Other
+    locations are returned unchanged; host_change does not compare hosts.
     This is not a general URI resolver and performs no scheme or origin
     validation. Use yaz_check_http_redirect for automatic HTTP redirects.
 */

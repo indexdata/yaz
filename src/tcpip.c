@@ -319,9 +319,7 @@ static void connect_and_bind(COMSTACK p,
     {
         tcpip_state *sp = (tcpip_state *) p->cprivate;
         sp->connect_host = xstrdup(connect_host);
-        char *cp = strchr(sp->connect_host, '/');
-        if (cp)
-            *cp = '\0';
+        sp->connect_host[strcspn(sp->connect_host, "/?")] = '\0';
         sp->connect_request = wrbuf_alloc();
         wrbuf_printf(sp->connect_request, "CONNECT %s HTTP/1.0\r\n", sp->connect_host);
         if (connect_auth)
@@ -340,11 +338,11 @@ static int valid_connect_host(const char *host)
 {
     if (!host)
         return 1;
-    if (!*host || *host == '/')
+    if (!*host || *host == '/' || *host == '?')
         return 0;
     /* Match connect_and_bind: only the authority is sent in CONNECT.
        The HTTP encoder separately validates the request target. */
-    for (; *host && *host != '/'; host++)
+    for (; *host && *host != '/' && *host != '?'; host++)
         if ((unsigned char) *host <= 32 || (unsigned char) *host == 127)
             return 0;
     return 1;

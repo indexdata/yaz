@@ -274,11 +274,7 @@ Z_GDU *z_get_HTTP_Request_host_path(ODR odr,
     if (host)
     {
         const char *cp0 = http_host_start(&host);
-        const char *cp1 = 0;
-
-        cp1 = strchr(cp0, '/');
-        if (!cp1)
-            cp1 = cp0+strlen(cp0);
+        const char *cp1 = cp0 + strcspn(cp0, "/?");
 
         if (cp0 && cp1)
         {
@@ -294,11 +290,8 @@ Z_GDU *z_get_HTTP_Request_uri(ODR odr, const char *uri, const char *args,
 {
     Z_GDU *p = z_get_HTTP_Request(odr);
     const char *cp0 = http_host_start(&uri);
-    const char *cp1 = 0;
-
-    cp1 = strchr(cp0, '/');
-    if (!cp1)
-        cp1 = cp0+strlen(cp0);
+    /* the host ends at a query too, as it does in http_origin */
+    const char *cp1 = cp0 + strcspn(cp0, "/?");
 
     if (cp0 && cp1)
     {
@@ -307,12 +300,7 @@ Z_GDU *z_get_HTTP_Request_uri(ODR odr, const char *uri, const char *args,
     }
 
     if (!args)
-    {
-        if (*cp1)
-            args = cp1 + 1;
-        else
-            args = "";
-    }
+        args = *cp1 == '/' ? cp1 + 1 : cp1;
     p->u.HTTP_Request->path = odr_malloc(odr, cp1 - uri + strlen(args) + 2);
     if (use_full_uri)
     {
@@ -869,6 +857,12 @@ const char *yaz_check_location(ODR odr, const char *uri, const char *location,
             args = nlocation + strlen(nlocation);
         else
             args--;
+        /* a query may follow the host directly, and it may have a slash */
+        const char *base = nlocation;
+        size_t off = http_host_start(&base) - nlocation;
+        off += strcspn(nlocation + off, "/?");
+        if (nlocation[off] == '?')
+            args = nlocation + off;
         strcpy(args, location);
         *host_change = 0;
         return nlocation;

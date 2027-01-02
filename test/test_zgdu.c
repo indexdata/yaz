@@ -155,6 +155,23 @@ static void tst_request_host(void)
             odr_destroy(odr);
         }
     }
+    /* A query ends the authority, the way yaz_http_same_origin sees it. */
+    for (int full = 0; full <= 1; full++)
+    {
+        const char *uri = "http://example.org:8080?@other.example/db";
+        ODR odr = odr_createmem(ODR_ENCODE);
+        Z_HTTP_Request *req =
+            z_get_HTTP_Request_uri(odr, uri, 0, full)->u.HTTP_Request;
+        const char *host = z_HTTP_header_lookup(req->headers, "Host");
+        YAZ_CHECK(host && !strcmp(host, "example.org:8080"));
+        YAZ_CHECK(!strcmp(req->path, full ?
+                          "http://example.org:8080/?@other.example/db" :
+                          "/?@other.example/db"));
+        req = z_get_HTTP_Request_host_path(odr, uri, "/other")->u.HTTP_Request;
+        host = z_HTTP_header_lookup(req->headers, "Host");
+        YAZ_CHECK(host && !strcmp(host, "example.org:8080"));
+        odr_destroy(odr);
+    }
 }
 
 static void tst_cookies(void)
@@ -734,6 +751,12 @@ static void tst_http_redirect(void)
                             cases[i].location, cases[i].target,
                             cases[i].changed, cases[i].same);
     check_http_redirect("https://target.example/sru", "/next",
+                         "https://target.example/next", 0, 1);
+    check_http_redirect("https://target.example/sru?query", "/next",
+                         "https://target.example/next", 0, 1);
+    check_http_redirect("https://target.example?query", "/next",
+                         "https://target.example/next", 0, 1);
+    check_http_redirect("https://target.example?@other.example/sru", "/next",
                          "https://target.example/next", 0, 1);
     check_http_redirect("https://target.example/sru", "https://target.example/next",
                          "https://target.example/next", 1, 1);

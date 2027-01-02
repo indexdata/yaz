@@ -76,6 +76,9 @@ YAZ_EXPORT void yaz_url_set_timeout(yaz_url_t p, int sec, int ns);
     Redirects must resolve to HTTP(S) URLs. Cross-origin redirects are
     refused when URL credentials, Authorization or Cookie headers,
     stored cookies, or a client certificate are present.
+    A user:password@ in the URL can not have / or ?. Use an Authorization
+    header for that. Such a URL is refused, unless the password only has
+    digits before / or ?. Then it is a URL with a host and a port.
 */
 YAZ_EXPORT Z_HTTP_Response *yaz_url_exec(yaz_url_t p, const char *uri,
                                          const char *method,
