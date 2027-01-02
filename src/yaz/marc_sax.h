@@ -36,6 +36,7 @@ typedef struct yaz_marc_sax_t_ *yaz_marc_sax_t;
     per record start tag. Content between that end tag and the next record
     start tag, such as the remainder of an enclosing record element, is
     ignored.
+    Attribute defaults declared in a DTD are not used.
     This handler does not perform full MARCXML schema validation.
   */
 YAZ_EXPORT yaz_marc_sax_t yaz_marc_sax_new(yaz_marc_t mt,
