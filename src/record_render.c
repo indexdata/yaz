@@ -168,6 +168,19 @@ static const char *return_string_record(WRBUF wrbuf,
     return buf;
 }
 
+static int has_iso2709_rs(const char *buf, size_t sz)
+{
+    return sz && memchr(buf, ISO2709_RS, sz);
+}
+
+/* returns whether buf is ISO2709, including a record that can not be read */
+static int looks_like_iso2709(const char *buf, int sz)
+{
+    int v;
+    return sz >= 24 && atoi_n_check(buf, 5, &v)
+        && atoi_n_check(buf + 12, 5, &v);
+}
+
 static const char *return_record_wrbuf(WRBUF wrbuf, size_t *len,
                                        Z_NamePlusRecord *npr,
                                        int marctype, const char *charset)
@@ -205,10 +218,22 @@ static const char *return_record_wrbuf(WRBUF wrbuf, size_t *len,
             if (yaz_oid_is_iso2709(oid) && marctype != YAZ_MARC_ISO2709)
                 return 0;
         }
-        return return_string_record(wrbuf, len,
-                                    (const char *) r->u.octet_aligned->buf,
-                                    r->u.octet_aligned->len,
-                                    charset);
+        const char *buf = (const char *) r->u.octet_aligned->buf;
+        int m_len, sz = r->u.octet_aligned->len;
+        const char *res = return_string_record(wrbuf, len, buf, sz, charset);
+        /* ISO2709 converted as text has wrong lengths, and the conversion may
+           make terminators that split it in two records. So return fail */
+        if (marctype == YAZ_MARC_ISO2709 && res != buf
+            && (looks_like_iso2709(buf, sz)
+                || ((yaz_oid_is_iso2709(oid)
+                     || (sz >= 5 && atoi_n_check(buf, 5, &m_len)))
+                    && (has_iso2709_rs(buf, sz)
+                        || has_iso2709_rs(res, *len)))))
+        {
+            *len = 0;
+            return 0;
+        }
+        return res;
     }
     else if (r->which == Z_External_grs1)
     {

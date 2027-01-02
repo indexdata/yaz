@@ -152,6 +152,75 @@ static int test_render(const char *type_spec, int is_marc, const char *input,
     return res;
 }
 
+/* expected is 0 if it is supposed to fail */
+static int test_raw(const char *type_spec, const Odr_oid *oid,
+                    const char *input, int input_len, const char *expected)
+{
+    ODR odr = odr_createmem(ODR_ENCODE);
+    WRBUF wrbuf = wrbuf_alloc();
+    Z_NamePlusRecord *npr = odr_malloc(odr, sizeof(*npr));
+    const char *actual;
+    int len, res;
+
+    npr->which = Z_NamePlusRecord_databaseRecord;
+    npr->u.databaseRecord = z_ext_record_oid(odr, oid, input, input_len);
+
+    actual = yaz_record_render(npr, 0, wrbuf, type_spec, &len);
+    if (actual && expected)
+        res = len == (int) strlen(expected) && !memcmp(actual, expected, len);
+    else
+        res = !actual && !expected && len == 0;
+    wrbuf_destroy(wrbuf);
+    odr_destroy(odr);
+    return res;
+}
+
+/* raw for ISO2709 that can be read or written in MARC-8 only */
+static void test_raw_iso2709(const Odr_oid *oid)
+{
+    /* has a field of length 0, so it can not be read */
+    const char *bad = "00044nam  2200037   4500" "245000000000\036"
+        "00\037a\033)B\236\235\036\035";
+    int bad_len = (int) strlen(bad);
+    WRBUF w = wrbuf_alloc();
+    int i;
+
+    YAZ_CHECK(test_raw("raw", oid, bad, bad_len, bad));
+    YAZ_CHECK(test_raw("raw; charset=marc8,utf8", oid, bad, bad_len, 0));
+    /* the only terminator comes from the conversion */
+    YAZ_CHECK(test_raw("raw; charset=marc8,utf8", oid, bad, bad_len - 1, 0));
+
+    /* field of 5005 bytes is 10005 bytes in UTF-8, which is too long */
+    wrbuf_puts(w, "05043nam  2200037   4500" "245500500000\036" "00\037a");
+    for (i = 0; i < 5000; i++)
+        wrbuf_putc(w, '\242');
+    wrbuf_puts(w, "\036\035");
+    YAZ_CHECK(test_raw("raw", oid, wrbuf_buf(w), (int) wrbuf_len(w),
+                       wrbuf_cstr(w)));
+    YAZ_CHECK(test_raw("raw; charset=marc8,utf8", oid,
+                       wrbuf_buf(w), (int) wrbuf_len(w), 0));
+    wrbuf_destroy(w);
+
+    /* no terminator, and a conversion that stops before it */
+    YAZ_CHECK(test_raw("raw; charset=iso-8859-1", oid, bad, bad_len - 1, 0));
+    YAZ_CHECK(test_raw("raw; charset=utf-8,iso-8859-1", oid, bad, bad_len, 0));
+    /* not even a leader */
+    YAZ_CHECK(test_raw("raw; charset=utf-8,iso-8859-1", oid,
+                       "00010\377\036\035", 8, 0));
+
+    /* good record, and text */
+    YAZ_CHECK(test_raw("raw; charset=iso-8859-1", oid,
+                       "00040nam  2200037   4500" "001000200000\036"
+                       "\346\036\035", 40,
+                       "00041nam  2200037   4500" "001000300000\036"
+                       "\303\246\036\035"));
+    YAZ_CHECK(test_raw("raw; charset=iso-8859-1", oid,
+                       "245 00 $a \346\n", 12, "245 00 $a \303\246\n"));
+    YAZ_CHECK(test_raw("raw; charset=iso-8859-1", oid,
+                       "12345 \346 is text, not a leader", 30,
+                       "12345 \303\246 is text, not a leader"));
+}
+
 static int test_render_grs1(const char *type_spec, int data_len)
 {
     ODR odr = odr_createmem(ODR_ENCODE);
@@ -218,6 +287,9 @@ int main(int argc, char **argv)
     /* rendered text is converted while the result WRBUF grows */
     YAZ_CHECK(test_render_grs1("render; charset=utf-8", 2000));
     YAZ_CHECK(test_render_grs1("xml; charset=iso-8859-1,utf-8", 2000));
+
+    test_raw_iso2709(yaz_oid_recsyn_usmarc);
+    test_raw_iso2709(yaz_oid_recsyn_marc21_fin);
 
 #if YAZ_HAVE_XML2
     YAZ_CHECK(test_render("xml", 0, "<my/>", "<my/>"));
