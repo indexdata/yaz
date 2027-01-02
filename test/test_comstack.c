@@ -20,9 +20,10 @@
 
 #ifndef _WIN32
 #include <errno.h>
-#include <sys/socket.h>
-#include <netinet/in.h>
 #include <netdb.h>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <netinet/in.h>
 #include <unistd.h>
 #endif
 
@@ -754,6 +755,36 @@ static void tst_incomplete_transport(CS_TYPE type)
     xfree(buf);
 }
 
+/* trying many addresses must not use up the stack */
+static void tst_many_addresses(int flags)
+{
+    const int num = 100000;
+    struct addrinfo *ai = xcalloc(num, sizeof(*ai));
+    struct sockaddr_un addr;
+    COMSTACK cs = cs_create(tcpip_type, flags, PROTO_Z3950);
+    int i;
+
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    strcpy(addr.sun_path, "/nonexistent/test_comstack");
+    for (i = 0; i < num; i++)
+    {
+        ai[i].ai_family = AF_UNIX;
+        ai[i].ai_socktype = SOCK_STREAM;
+        ai[i].ai_addr = (struct sockaddr *) &addr;
+        ai[i].ai_addrlen = sizeof(addr);
+        ai[i].ai_next = i + 1 < num ? ai + i + 1 : 0;
+    }
+    YAZ_CHECK(cs);
+    if (cs)
+    {
+        YAZ_CHECK_EQ(cs_connect(cs, ai), -1);
+        YAZ_CHECK_EQ(cs_errno(cs), CSYSERR);
+        cs_close(cs);
+    }
+    xfree(ai);
+}
+
 static void check_redirect_connect(const char *base, const char *location,
                                    const char *expected)
 {
@@ -1077,7 +1108,7 @@ static void tst_source_first_address(void)
 static void tst_source_next_address(void)
 {
     struct sockaddr_in server, client;
-    struct addrinfo bad, good;
+    struct addrinfo bad, bad2, good;
     socklen_t len = sizeof(server);
     void *ad = 0;
     COMSTACK cs = 0;
@@ -1096,10 +1127,12 @@ static void tst_source_next_address(void)
         good.ai_addr = (struct sockaddr *) &server;
         good.ai_addrlen = len;
         good.ai_next = 0;
-        /* an address of no length: connect fails and goes on to good */
-        bad = good;
-        bad.ai_addrlen = 0;
-        bad.ai_next = &good;
+        /* connect fails for an address of no length and goes on to good */
+        bad2 = good;
+        bad2.ai_addrlen = 0;
+        bad2.ai_next = &good;
+        bad = bad2;
+        bad.ai_next = &bad2;
 
         YAZ_CHECK_EQ(cs_connect(cs, &bad), 0);
         len = sizeof(client);
@@ -1433,6 +1466,8 @@ int main (int argc, char **argv)
 #if HAVE_GNUTLS_H
     tst_get_bytewise_transport(ssl_type);
 #endif
+    tst_many_addresses(CS_FLAGS_BLOCKING);
+    tst_many_addresses(0);
     tst_redirect_connect();
     tst_connect_surplus();
     tst_source_first_address();
