@@ -128,9 +128,12 @@ static void tst_request_host(void)
         "http:example.org:8080/db",
         "https:example.org:8080/db",
         "http:example.org:8080/db?url=http://other.example/x",
+        "HTTPS:example.org:8080/db",
+        "Http:example.org:8080/db?url=http://other.example/x",
         "connect:proxy.example:3128,http://example.org:8080/db",
         "connect:user:secret@proxy.example:3128,example.org:8080/db",
         "connect:user:secret@proxy.example:3128,http:example.org:8080/db",
+        "CONNECT:user:secret@proxy.example:3128,http:example.org:8080/db",
         "connect:user:secret@proxy.example:3128,https:example.org:8080/db",
         "connect:user:se://cr/et@proxy.example:3128,http://example.org:8080/db"
     };
@@ -734,6 +737,7 @@ static void tst_http_redirect(void)
           "connect:evil:8080,https://other.example/", 0, 1 },
         { "connect:proxy.example:8080,https://target.example:443/next", 0, 1, 0 },
         { "connect:evil:8080,https://target.example:443/next", 0, 1, 0 },
+        { "CONNECT:evil:8080,https://target.example:443/next", 0, 1, 0 },
         { "unix:/tmp/socket:https://target.example/next", 0, 1, 0 },
         { "tcp:target.example:443", 0, 1, 0 },
         { "ssl:target.example:443", 0, 1, 0 },

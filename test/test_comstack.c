@@ -615,8 +615,46 @@ static void tst_cs_get_host_args(void)
     YAZ_CHECK(arg && !strcmp(arg, "x"));
     cs_get_host_args("connect:user:pass/word@proxy:8080,http://y/x", &arg);
     YAZ_CHECK(arg && !strcmp(arg, "x"));
+    cs_get_host_args("CONNECT:user:pass/word@proxy:8080,http://y/x", &arg);
+    YAZ_CHECK(arg && !strcmp(arg, "x"));
+    cs_get_host_args("UNIX:/tmp/s:http://y/x", &arg);
+    YAZ_CHECK(arg && !strcmp(arg, "x"));
     cs_get_host_args("connect:user:pass/word@proxy:8080,localhost:9999", &arg);
     YAZ_CHECK(arg && !strcmp(arg, ""));
+}
+
+static void check_parse_host(const char *uri, CS_TYPE type,
+                             enum oid_proto proto)
+{
+    const char *host = 0;
+    char *proxy = 0;
+    CS_TYPE t;
+    enum oid_proto p;
+    int r = cs_parse_host(uri, &host, &t, &p, &proxy);
+
+#if !HAVE_GNUTLS_H
+    if (type == ssl_type)
+    {
+        YAZ_CHECK(!r);
+        return;
+    }
+#endif
+    YAZ_CHECK(r && t == type && p == proto && !strcmp(host, "y:1/x"));
+    xfree(proxy);
+}
+
+static void tst_cs_parse_host_case(void)
+{
+    check_parse_host("TCP:y:1/x", tcpip_type, PROTO_Z3950);
+    check_parse_host("SSL:y:1/x", ssl_type, PROTO_Z3950);
+    check_parse_host("HTTP://y:1/x", tcpip_type, PROTO_HTTP);
+    check_parse_host("HTTPS://y:1/x", ssl_type, PROTO_HTTP);
+    check_parse_host("Https:y:1/x", ssl_type, PROTO_HTTP);
+    check_parse_host("connect:proxy:8080,hTTPs://y:1/x", ssl_type, PROTO_HTTP);
+    check_parse_host("CONNECT:proxy:8080,http://y:1/x", tcpip_type, PROTO_HTTP);
+#ifndef _WIN32
+    check_parse_host("UNIX:/tmp/s:http://y:1/x", unix_type, PROTO_HTTP);
+#endif
 }
 
 static void tst_cs_get_error_tcp(void)
@@ -1308,6 +1346,7 @@ int main (int argc, char **argv)
     tst_http_request();
     tst_http_response();
     tst_cs_get_host_args();
+    tst_cs_parse_host_case();
     tst_cs_get_error_tcp();
 #if HAVE_GNUTLS_H
     tst_cs_get_error_ssl();

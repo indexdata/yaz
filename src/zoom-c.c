@@ -404,7 +404,7 @@ static int has_scheme(const char *host)
     };
 
     for (int i = 0; schemes[i]; i++)
-        if (!strncmp(host, schemes[i], strlen(schemes[i])))
+        if (!yaz_strncasecmp(host, schemes[i], strlen(schemes[i])))
             return 1;
     return strstr(host, "://") != 0;
 }
@@ -443,7 +443,7 @@ static void set_host(ZOOM_connection c, const char *host, int portnum)
      */
     xfree(c->connect_auth);
     c->connect_auth = 0;
-    if (!strncmp(c->host_port, "connect:", 8))
+    if (!yaz_strncasecmp(c->host_port, "connect:", 8))
     {
         char *auth = c->host_port + 8;
         char *cp = auth + strcspn(auth, "@,");
@@ -1240,7 +1240,7 @@ static const char *http_url_of(const char *logical_url)
 {
     const char *comma;
 
-    if (!strncmp(logical_url, "connect:", 8)
+    if (!yaz_strncasecmp(logical_url, "connect:", 8)
         && (comma = strchr(logical_url + 8, ',')))
         return comma + 1;
     return logical_url;
@@ -1305,7 +1305,7 @@ static zoom_ret do_connect_host(ZOOM_connection c, const char *logical_url)
         flags |= CS_FLAGS_CHECK_CERT;
 
     WRBUF w_auth = 0;
-    if (c->connect_auth && !strncmp(logical_url, "connect:", 8))
+    if (c->connect_auth && !yaz_strncasecmp(logical_url, "connect:", 8))
     {
         /* host_port, or a redirect of it: through the same CONNECT proxy */
         w_auth = wrbuf_alloc();
