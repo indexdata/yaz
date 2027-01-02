@@ -826,6 +826,7 @@ static int cmd_open(const char *arg)
             wrbuf_puts(cur_host, "http://");
         wrbuf_puts(cur_host, arg);
     }
+    odr_reset(out); /* do not send old requests to new host */
     set_base("");
     int r = session_connect();
     if (conn && conn->protocol == PROTO_HTTP)
@@ -1356,6 +1357,10 @@ static int send_Z3950_deleteResultSetRequest(const char *arg)
 #if YAZ_HAVE_XML2
 static int send_gdu(Z_GDU *gdu)
 {
+    int len_old;
+
+    /* out may have requests without a response. Do not send them again */
+    odr_getbuf(out, &len_old, 0);
     if (z_GDU(out, &gdu, 0, 0))
     {
         /* encode OK */
@@ -1366,10 +1371,11 @@ static int send_gdu(Z_GDU *gdu)
                 printf("Failed to print outgoing SRU package\n");
             odr_reset(print);
         }
-        char *buf_out = odr_getbuf(out, &len_out, 0);
+        char *buf_out = odr_getbuf(out, &len_out, 0) + len_old;
 
         /* we don't odr_reset(out), since we may need the buffer again */
 
+        len_out -= len_old;
         do_hex_dump(buf_out, len_out);
 
         int r = cs_put(conn, buf_out, len_out);
@@ -1433,6 +1439,17 @@ static int send_srw_host_path(Z_SRW_PDU *sr, const char *host_port,
 static int send_srw(Z_SRW_PDU *sr)
 {
     return send_srw_host_path(sr, wrbuf_cstr(cur_host), databaseNames[0]);
+}
+
+/* As send_srw, but on failure the request is not kept for a reconnect,
+   unless the user is going to wait for the response later. */
+static int send_srw_or_drop(Z_SRW_PDU *sr)
+{
+    int r = send_srw(sr);
+
+    if (!r && auto_wait)
+        odr_reset(out);
+    return r;
 }
 
 static int send_SRW_redirect(const char *uri)
@@ -1574,7 +1591,7 @@ static int send_SRW_searchRequest(const char *arg)
     sr->u.request->recordSchema = record_schema;
     if (recordsyntax_size == 1 && !yaz_matchstr(recordsyntax_list[0], "xml"))
         sr->u.request->recordPacking = "xml";
-    return send_srw(sr);
+    return send_srw_or_drop(sr);
 }
 #endif
 
@@ -2483,7 +2500,7 @@ static int send_SRW_update(int action_no, const char *recid,
         }
         if (recid)
             sr->recordId = odr_strdup(out, recid);
-        return send_srw(srw);
+        return send_srw_or_drop(srw);
     }
 }
 #endif
@@ -2737,6 +2754,7 @@ static int cmd_init(const char *arg)
         if (!strstr(arg, "://") && strcmp(sru_method, "soap"))
             wrbuf_puts(cur_host, "http://");
         wrbuf_puts(cur_host, arg);
+        odr_reset(out); /* do not send old requests to new host */
     }
     if (only_z3950())
         return 1;
@@ -3211,7 +3229,7 @@ static int send_SRW_presentRequest(const char *arg)
     sr->u.request->recordSchema = record_schema;
     if (recordsyntax_size == 1 && !yaz_matchstr(recordsyntax_list[0], "xml"))
         sr->u.request->recordPacking = "xml";
-    return send_srw(sr);
+    return send_srw_or_drop(sr);
 }
 #endif
 
@@ -3839,6 +3857,7 @@ static int cmd_proxy(const char* arg)
     yazProxy = 0;
     if (*arg)
         yazProxy = xstrdup(arg);
+    odr_reset(out); /* do not send old requests to new proxy */
     return 1;
 }
 
@@ -4562,6 +4581,15 @@ static void http_response(Z_HTTP_Response *hres)
 
 #define max_HTTP_redirects 3
 
+/* Returns 1 if there is a request that can be sent again */
+static int have_http_request(void)
+{
+    int len_out;
+
+    odr_getbuf(out, &len_out, 0);
+    return protocol == PROTO_HTTP && len_out > 0;
+}
+
 /* Reconnects in order to resend the request in out. A redirect request,
    with its cookies, is for the server that we were redirected to. */
 static void session_reconnect(int redirected)
@@ -4597,7 +4625,7 @@ static void wait_and_handle_response(int one_response_only)
         {
             if (res < 0)
                 print_comstack_error("cs_get", conn);
-            if (reconnect_ok && protocol == PROTO_HTTP)
+            if (reconnect_ok && have_http_request())
             {
                 session_reconnect(no_redirects);
                 reconnect_ok = 0;
@@ -4637,7 +4665,7 @@ static void wait_and_handle_response(int one_response_only)
 
         if (!z_GDU(in, &gdu, 0, 0))
         {
-            if (reconnect_ok && protocol == PROTO_HTTP)
+            if (reconnect_ok && have_http_request())
             {
                 fprintf(stderr, "Decoding error. Reconnecting\n");
                 session_reconnect(no_redirects);
@@ -4667,6 +4695,7 @@ static void wait_and_handle_response(int one_response_only)
                 fprintf(f, "Packet dump:\n---------\n");
                 odr_dumpBER(f, netbuffer, res);
                 fprintf(f, "---------\n");
+                odr_reset(out); /* not sent again */
                 if (conn && cs_more(conn))
                     continue;
                 break;
@@ -4775,20 +4804,21 @@ static void wait_and_handle_response(int one_response_only)
                         continue;
                 }
                 printf("Redirect failed\n");
+                odr_reset(out);
             }
             else
                 http_response(gdu->u.HTTP_Response);
-            /* end of redirect. The next request is for cur_host, so do
-               not leave the connection to the redirect target */
-            if (redirect_host)
-                close_session();
         }
 #endif
-        if (one_response_only)
+        if (one_response_only || redirect_host)
             break;
         if (conn && !cs_more(conn))
             break;
     }
+    /* end of redirect. The next request is for cur_host, so do
+       not leave the connection to the redirect target */
+    if (redirect_host)
+        close_session();
 #if HAVE_GETTIMEOFDAY
     if (got_tv_end)
     {

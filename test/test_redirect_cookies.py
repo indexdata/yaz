@@ -8,8 +8,12 @@ Requires an XML-enabled build, zoomsh, yaz-client, and local TCP sockets.
 import contextlib
 import http.server
 import pathlib
+import re
+import socket
+import struct
 import subprocess
 import threading
+import time
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -197,6 +201,84 @@ class RedirectCookies(unittest.TestCase):
                 self.assertEqual(len(source.requests), 1, result.stdout)
                 self.assertEqual(target.requests[1:],
                                  [("/done", "session=secret")], result.stdout)
+
+    def test_redirect_left_behind(self):
+        # A redirect that yaz-client had to abandon must leave nothing that
+        # is sent to the server opened afterwards.
+        def redirect(location):
+            return (b"HTTP/1.1 302 Found\r\nLocation: %s\r\n"
+                    b"Content-Length: 0\r\n\r\n" % location)
+
+        # One list of responses per connection; it is closed after the last
+        for connections in (
+                [[redirect(b"/hop") + redirect(b"/forged")]],
+                [[b""], [redirect(b"/forged"),
+                         b"HTTP/1.1 abc\r\nContent-Length: 0\r\n\r\n"]]):
+            with self.subTest(connections=connections):
+                self.check_redirect_left_behind(connections)
+
+    def check_redirect_left_behind(self, connections):
+        def serve():
+            for responses in connections:
+                with source.accept()[0] as peer:
+                    for response in responses:
+                        peer.recv(65536)
+                        peer.sendall(response)
+            source.close()
+
+        with socket.create_server(("127.0.0.1", 0)) as source, server() as target:
+            threading.Thread(target=serve, daemon=True).start()
+            commands = ("sru get\nopen http://127.0.0.1:%d/start\nfind water\n"
+                        "open %s/db\nfind fire\nquit\n"
+                        % (source.getsockname()[1], target.url))
+            result = subprocess.run([str(ROOT / "client/yaz-client")],
+                                    input=commands, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual([path.split("?")[0] for path, cookie in target.requests],
+                             ["/db"], result.stdout)
+
+    def test_unanswered_requests(self):
+        # Requests without a response are kept so that a reconnect can repeat
+        # them. Nothing else repeats them, and no other peer gets them.
+        manual = "set_auto_wait off\nfind water\n"
+        for reset, commands, to_source, to_other in (
+                (False, manual + "find fire\nwait_response 2",
+                 ["water", "fire"], []),
+                (True, manual + "find fire\nwait_response 2",
+                 ["water", "fire"], []),
+                (True, manual + "open OTHER/db\nfind fire\nwait_response",
+                 [], ["fire"]),
+                (True, manual + "init OTHER/db\nwait_response", [], []),
+                (True, manual + "proxy OTHER\nwait_response", [], []),
+                (True, "find water\nscan fire", ["fire"], [])):
+            with self.subTest(reset=reset, commands=commands):
+                self.check_unanswered(reset, commands, to_source, to_other)
+
+    def check_unanswered(self, reset, commands, to_source, to_other):
+        def terms(httpd):
+            return re.findall(r"water|fire", str(httpd.requests))
+
+        def verify_request(request, address):
+            del source.verify_request  # only the first connection is reset
+            time.sleep(0.3)  # connected by now, and the client is sleeping
+            request.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
+                               struct.pack("ii", 1, 0))
+            return False
+
+        with server() as source, server() as other:
+            if reset:
+                source.verify_request = verify_request
+            commands = ("sru get\nopen %s/db\nsleep 1\n%s\nquit\n"
+                        % (source.url, commands.replace("OTHER", other.url)))
+            result = subprocess.run([str(ROOT / "client/yaz-client")],
+                                    input=commands, text=True,
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                    timeout=10)
+            self.assertEqual(result.returncode, 0, result.stdout)
+            self.assertEqual(terms(source), to_source, result.stdout)
+            self.assertEqual(terms(other), to_other, result.stdout)
 
 
 if __name__ == "__main__":
