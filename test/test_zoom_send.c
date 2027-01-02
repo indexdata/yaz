@@ -601,6 +601,31 @@ static int rcvconnect_complete(COMSTACK cs)
     return 0;
 }
 
+static int rcvconnect_incomplete(COMSTACK cs)
+{
+    return 1;
+}
+
+/* Urgent data gives an exception with select, so only wait for that when the
+   transport asks for it */
+static void check_connect_mask(unsigned io_pending, int expect_mask)
+{
+    ZOOM_connection c = ZOOM_connection_create(0);
+    struct comstack cs;
+
+    memset(&cs, 0, sizeof(cs));
+    cs.event = CS_CONNECT;
+    cs.io_pending = io_pending;
+    cs.f_rcvconnect = rcvconnect_incomplete;
+    c->cs = &cs;
+    ZOOM_connection_set_mask(c, ZOOM_SELECT_WRITE);
+    ZOOM_connection_fire_event_socket(c, ZOOM_SELECT_WRITE);
+    YAZ_CHECK_EQ(ZOOM_connection_get_mask(c), expect_mask);
+    YAZ_CHECK_EQ(ZOOM_connection_error(c, 0, 0), 0);
+    c->cs = 0; /* the test owns this in-memory transport */
+    ZOOM_connection_destroy(c);
+}
+
 static void check_abandoned_redirect_on_connect(void)
 {
     ZOOM_connection c = ZOOM_connection_create(0);
@@ -1167,6 +1192,10 @@ int main(int argc, char **argv)
     check_sort_without_search("myset");
     check_sort_of_dropped_search(0);
     check_sort_of_dropped_search(1);
+    check_connect_mask(CS_WANT_READ, ZOOM_SELECT_READ);
+    check_connect_mask(CS_WANT_WRITE, ZOOM_SELECT_WRITE);
+    check_connect_mask(CS_WANT_WRITE|CS_WANT_EXCEPT,
+                       ZOOM_SELECT_WRITE|ZOOM_SELECT_EXCEPT);
     check_connect_again();
     check_rejected_init(0);
     check_rejected_init(1);

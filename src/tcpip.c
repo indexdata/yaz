@@ -807,7 +807,8 @@ int tcpip_connect(COMSTACK h, void *address)
         {
             h->event = CS_CONNECT;
             h->state = CS_ST_CONNECTING;
-            h->io_pending = CS_WANT_WRITE;
+            /* Winsock only reports a failed connect as an exception */
+            h->io_pending = CS_WANT_WRITE|CS_WANT_EXCEPT;
             return 1;
         }
 #else

@@ -1231,6 +1231,20 @@ static void set_peer_url(ZOOM_connection c, const char *logical_url)
     c->peer_url = peer_url;
 }
 
+/* Waits for what the transport needs to complete the connect */
+static void set_connect_mask(ZOOM_connection c)
+{
+    int mask = 0;
+
+    if (c->cs->io_pending & CS_WANT_EXCEPT)
+        mask += ZOOM_SELECT_EXCEPT;
+    if (c->cs->io_pending & CS_WANT_WRITE)
+        mask += ZOOM_SELECT_WRITE;
+    if (c->cs->io_pending & CS_WANT_READ)
+        mask += ZOOM_SELECT_READ;
+    ZOOM_connection_set_mask(c, mask);
+}
+
 static zoom_ret do_connect_host(ZOOM_connection c, const char *logical_url)
 {
     set_peer_url(c, logical_url);
@@ -1312,12 +1326,7 @@ static zoom_ret do_connect_host(ZOOM_connection c, const char *logical_url)
         }
         else if (ret > 0)
         {
-            int mask = ZOOM_SELECT_EXCEPT;
-            if (c->cs->io_pending & CS_WANT_WRITE)
-                mask += ZOOM_SELECT_WRITE;
-            if (c->cs->io_pending & CS_WANT_READ)
-                mask += ZOOM_SELECT_READ;
-            ZOOM_connection_set_mask(c, mask);
+            set_connect_mask(c);
             c->state = STATE_CONNECTING;
             return zoom_pending;
         }
@@ -2273,12 +2282,7 @@ static void ZOOM_connection_do_io(ZOOM_connection c, int mask)
                 "cs_rcvconnect returned %d", c, ret);
         if (ret == 1)
         {
-            int mask = ZOOM_SELECT_EXCEPT;
-            if (c->cs->io_pending & CS_WANT_WRITE)
-                mask += ZOOM_SELECT_WRITE;
-            if (c->cs->io_pending & CS_WANT_READ)
-                mask += ZOOM_SELECT_READ;
-            ZOOM_connection_set_mask(c, mask);
+            set_connect_mask(c);
             event = ZOOM_Event_create(ZOOM_EVENT_CONNECT);
             ZOOM_connection_put_event(c, event);
         }

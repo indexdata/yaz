@@ -311,7 +311,8 @@ Z_HTTP_Response *yaz_url_exec(yaz_url_t p, const char *uri,
                 {
                     struct yaz_poll_fd yp;
                     enum yaz_poll_mask input_mask = yaz_poll_none;
-                    yaz_poll_add(input_mask, yaz_poll_except);
+                    if (conn->io_pending & CS_WANT_EXCEPT)
+                        yaz_poll_add(input_mask, yaz_poll_except);
                     if (conn->io_pending & CS_WANT_WRITE)
                         yaz_poll_add(input_mask, yaz_poll_write);
                     if (conn->io_pending & CS_WANT_READ)
