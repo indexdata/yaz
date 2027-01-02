@@ -118,6 +118,19 @@ static int is_index_name(const char *s)
     return 1;
 }
 
+/* An index with one of these names does not search anything: the clause
+   refers to a result set. Which prefix (if any) denotes the CQL context
+   set is up to the server, so the name alone is compared */
+static int is_result_set_index(const char *s)
+{
+    const char *cp = strchr(s, '.');
+
+    if (cp)
+        s = cp + 1;
+    return !cql_strcmp(s, "resultSet") || !cql_strcmp(s, "resultSetId")
+        || !cql_strcmp(s, "resultSetName");
+}
+
 static int rpn2cql_attr(cql_transform_t ct,
                         Z_AttributeList *attributes, WRBUF w)
 {
@@ -143,6 +156,11 @@ static int rpn2cql_attr(cql_transform_t ct,
             wrbuf_rewind(w);
             wrbuf_puts(w, index);
             return YAZ_BIB1_UNSUPP_USE_ATTRIBUTE;
+        }
+        if (is_result_set_index(index))
+        {
+            wrbuf_rewind(w);
+            return YAZ_BIB1_RESULT_SET_UNSUPP_AS_A_SEARCH_TERM;
         }
     }
     if (!relation)

@@ -102,6 +102,13 @@ static void tst1(void)
     YAZ_CHECK(compare(ct, "@attr 1=-a abc", 0));
     YAZ_CHECK(compare(ct, "@attr 1=a\xE3\x80\x80OR\xE3\x80\x80title abc", 0));
     YAZ_CHECK(compare(ct, "@attr 1=\xC3\xA5r abc", "\xC3\xA5r:abc"));
+    /* nor may it be a magic field name */
+    YAZ_CHECK(compare(ct, "@attr 1=_query_ abc", 0));
+    YAZ_CHECK(compare(ct, "@attr 1=_val_ abc", 0));
+    YAZ_CHECK(compare(ct, "@or a @attr 1=_query_ @attr 2=4 abc", 0));
+    YAZ_CHECK(compare(ct, "@attr 1=\xE3\x80\x80_query_ abc", 0));
+    YAZ_CHECK(compare(ct, "@attr 1=a\xE2\x80\x83_val_ abc", 0));
+    YAZ_CHECK(compare(ct, "@attr 1=_text_ abc", "_text_:abc"));
 
     /* Solr takes U+3000 (ideographic space) for white space too */
     YAZ_CHECK(compare(ct, "@and c a\xE3\x80\x80OR\xE3\x80\x80x",
@@ -124,6 +131,10 @@ static void tst1(void)
 
     solr_transform_define_pattern(ct, "index.foo", "1=bar");
     YAZ_CHECK(compare(ct, "@attr 1=bar abc", "foo:abc"));
+
+    /* the configuration may still name a magic field */
+    solr_transform_define_pattern(ct, "index._query_", "1=nested");
+    YAZ_CHECK(compare(ct, "@attr 1=nested abc", "_query_:abc"));
 
     /* Truncation */
     YAZ_CHECK(compare(ct, "@attr 5=1 water", "water*"));
