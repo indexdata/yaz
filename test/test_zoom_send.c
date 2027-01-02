@@ -540,13 +540,13 @@ static void check_connect_auth(void)
 }
 #endif
 
-#if YAZ_HAVE_XML2
 static int count_request(COMSTACK cs, char *buf, int len)
 {
     writes++;
     return 0;
 }
 
+#if YAZ_HAVE_XML2
 /* SRU response with 2 hits for a search that asks for 2 records. The
    remaining records must be requested only if the response had some. */
 static void check_sru_continue(const char *records, zoom_ret expect_ret,
@@ -757,6 +757,93 @@ static void check_rejected_init(int result)
                  result ? 0 : ZOOM_ERROR_INIT);
     ZOOM_connection_connect(c, 0, 0);
     YAZ_CHECK_EQ(c->cs != 0, result);
+    c->cs = 0; /* the test owns this in-memory transport */
+    ZOOM_connection_destroy(c);
+}
+
+/* connect removes the search that waits for a response. That response must
+   not be taken for that of the next search */
+static void check_connect_with_pending_request(void)
+{
+    ZOOM_connection c = ZOOM_connection_create(0);
+    ZOOM_resultset r;
+    struct comstack cs;
+
+    memset(&cs, 0, sizeof(cs));
+    cs.f_put = count_request;
+    cs.f_close = close_connection;
+    ZOOM_connection_option_set(c, "async", "1");
+    ZOOM_connection_connect(c, "a", 0);
+    ZOOM_connection_remove_tasks(c);
+    c->cs = &cs;
+    set_session_key(c, c->host_port);
+    writes = 0;
+    closes = 0;
+
+    /* not sent yet, so the session is kept */
+    r = ZOOM_connection_search_pqf(c, "water");
+    ZOOM_connection_connect(c, "a", 0);
+    YAZ_CHECK_EQ(closes, 0);
+    YAZ_CHECK(ZOOM_connection_is_idle(c));
+    ZOOM_resultset_destroy(r);
+
+    r = ZOOM_connection_search_pqf(c, "water");
+    YAZ_CHECK_EQ(ZOOM_connection_exec_task(c), 1);
+    YAZ_CHECK_EQ(writes, 1);
+    ZOOM_connection_connect(c, "a", 0);
+    YAZ_CHECK_EQ(closes, 1);
+    YAZ_CHECK(!c->cs);
+    YAZ_CHECK(c->tasks && c->tasks->which == ZOOM_TASK_CONNECT);
+    ZOOM_resultset_destroy(r);
+
+    c->cs = 0; /* the test owns this in-memory transport */
+    ZOOM_connection_destroy(c);
+}
+
+/* A query that can not be parsed gives an error while a search waits for
+   its response */
+static void check_error_with_pending_request(void)
+{
+    ZOOM_connection c = ZOOM_connection_create(0);
+    ZOOM_query q = ZOOM_query_create();
+    ZOOM_resultset r1, r2;
+    Z_APDU *apdu;
+    struct comstack cs;
+
+    memset(&cs, 0, sizeof(cs));
+    cs.f_put = count_request;
+    c->cs = &cs;
+    c->async = 1;
+    writes = 0;
+
+    r1 = ZOOM_connection_search_pqf(c, "water");
+    YAZ_CHECK_EQ(ZOOM_connection_exec_task(c), 1);
+    YAZ_CHECK_EQ(ZOOM_query_cql2rpn(q, "(((", c), -1);
+    YAZ_CHECK_EQ(ZOOM_connection_error(c, 0, 0), ZOOM_ERROR_CQL_PARSE);
+    while (ZOOM_connection_process(c))
+        ;
+    YAZ_CHECK(!ZOOM_connection_is_idle(c));
+
+    r2 = ZOOM_connection_search_pqf(c, "fire");
+    while (ZOOM_connection_process(c))
+        ;
+    YAZ_CHECK_EQ(writes, 1); /* the second one waits */
+    apdu = zget_APDU(c->odr_in, Z_APDU_searchResponse);
+    *apdu->u.searchResponse->resultCount = 111;
+    ZOOM_handle_Z3950_apdu(c, apdu);
+    YAZ_CHECK_EQ(ZOOM_resultset_size(r1), 111);
+    YAZ_CHECK_EQ(ZOOM_resultset_size(r2), 0);
+
+    /* an error removes the tasks if nothing is awaited */
+    YAZ_CHECK_EQ(ZOOM_query_cql2rpn(q, "(((", c), -1);
+    while (ZOOM_connection_process(c))
+        ;
+    YAZ_CHECK(ZOOM_connection_is_idle(c));
+    YAZ_CHECK_EQ(writes, 1);
+
+    ZOOM_resultset_destroy(r1);
+    ZOOM_resultset_destroy(r2);
+    ZOOM_query_destroy(q);
     c->cs = 0; /* the test owns this in-memory transport */
     ZOOM_connection_destroy(c);
 }
@@ -1083,6 +1170,8 @@ int main(int argc, char **argv)
     check_connect_again();
     check_rejected_init(0);
     check_rejected_init(1);
+    check_connect_with_pending_request();
+    check_error_with_pending_request();
     check_no_task();
     check_abandoned_redirect_on_connect();
     check_z3950_unexpected_response(Z_APDU_searchRequest,

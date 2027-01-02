@@ -1662,7 +1662,11 @@ ZOOM_API(int)
         return 0;
     yaz_log(c->log_details, "%p ZOOM_connection_exec_task type=%d run=%d",
             c, task->which, task->running);
-    if (c->error != ZOOM_ERROR_NONE)
+    /* The error may be about something else than the running task, such as a
+       query that could not be parsed. Keep a task that waits for a response.
+       Otherwise, the next task would get that response */
+    if (c->error != ZOOM_ERROR_NONE
+        && !(task->running && ZOOM_connection_get_mask(c)))
     {
         yaz_log(c->log_details, "%p ZOOM_connection_exec_task "
                 "removing tasks because of error = %d", c, c->error);
