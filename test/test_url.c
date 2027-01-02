@@ -101,7 +101,8 @@ COMSTACK test_url_create_host2(const char *uri, int flags, void **address,
     cs->f_get = get_stub;
     cs->f_close = close_stub;
     *address = 0;
-    *proxy_mode = 0;
+    *proxy_mode = proxy && yaz_strncasecmp(uri, "https:", 6)
+        && yaz_strncasecmp(uri, "connect:", 8);
     return cs;
 }
 
@@ -182,6 +183,8 @@ static void tst_redirects(void)
                        0, 0, 0, "Cross-origin authenticated redirect refused", 0);
         check_redirect("http://example.org/sru", target, 0, "aUtHoRiZaTiOn",
                        0, 0, 0, "Cross-origin authenticated redirect refused", 0);
+        check_redirect("http://example.org/sru", target, 0, "pRoXy-AuThOrIzAtIoN",
+                       0, 0, 0, "Cross-origin authenticated redirect refused", 0);
         check_redirect("http://example.org/sru", target, 0, "cOoKiE",
                        0, 0, 0, "Cross-origin authenticated redirect refused", 0);
         check_redirect("http://example.org/sru", target, 0, 0,
@@ -204,6 +207,8 @@ static void tst_redirects(void)
                    "Host: example.org:80\r\n");
     check_redirect("http://example.org/sru", "HTTP://EXAMPLE.ORG/Next", 0, "Authorization",
                    0, 0, 1, "http://EXAMPLE.ORG/Next", "Authorization: secret\r\n");
+    check_redirect("http://example.org/sru", "/next", 0, "Proxy-Authorization",
+                   0, 0, 1, "http://example.org/next", "Proxy-Authorization: secret\r\n");
     check_redirect("http://example.org/sru", "/next", 0, "Cookie",
                    0, 0, 1, "http://example.org/next", "Cookie: secret\r\n");
     check_redirect("https://example.org/sru", "http://example.org/next", "session=secret; Secure", 0,
@@ -214,6 +219,45 @@ static void tst_redirects(void)
                    0, 0, 1, "connect:user:pass@proxy:8080,http://example.org:80/next", 0);
     check_redirect("CONNECT:user:pass@proxy:8080,http://example.org:80/sru", "/next", 0, 0,
                    0, 0, 1, "CONNECT:user:pass@proxy:8080,http://example.org:80/next", 0);
+}
+
+static void check_proxy_login(const char *uri, const char *location,
+                              int first_hop, int second_hop)
+{
+    yaz_url_t url = yaz_url_create();
+    ODR odr = odr_createmem(ODR_ENCODE);
+    Z_HTTP_Header *headers = 0;
+
+    connections = chain = 0;
+    redirect_location = location;
+    set_cookie = 0;
+    yaz_url_set_proxy(url, "proxy:8080");
+    z_HTTP_header_add(odr, &headers, "pRoXy-AuThOrIzAtIoN", "secret");
+    YAZ_CHECK(yaz_url_exec(url, uri, "GET", headers, 0, 0));
+    YAZ_CHECK_EQ(connections, 2);
+    for (int i = 0; i < connections; i++)
+    {
+        YAZ_CHECK(requests[i]);
+        if (requests[i])
+            YAZ_CHECK_EQ(strstr(requests[i], "secret") != 0,
+                         i ? second_hop : first_hop);
+        xfree(requests[i]);
+        requests[i] = 0;
+    }
+    yaz_url_destroy(url);
+    odr_destroy(odr);
+}
+
+static void tst_proxy_login(void)
+{
+    check_proxy_login("http://example.org/sru", "/next", 1, 1);
+    check_proxy_login("http://example.org/sru", "http://other.example/next", 1, 1);
+    check_proxy_login("http://example.org/sru", "https://other.example/next", 1, 0);
+    check_proxy_login("https://example.org/sru", "/next", 0, 0);
+    check_proxy_login("https://example.org/sru", "http://other.example/next", 0, 1);
+    check_proxy_login("HTTPS://example.org/sru", "/next", 0, 0);
+    check_proxy_login("connect:proxy:8080,http://example.org:80/sru",
+                      "http://other.example/next", 0, 0);
 }
 
 static void tst_invalid_requests(void)
@@ -438,7 +482,10 @@ int main(int argc, char **argv)
     check_wait(CS_WANT_WRITE|CS_WANT_EXCEPT, yaz_poll_write|yaz_poll_except);
     for (response_code = 301; response_code <= 307; response_code++)
         if (response_code == 301 || response_code == 302 || response_code == 307)
+        {
             tst_redirects();
+            tst_proxy_login();
+        }
     tst_response_release();
     YAZ_CHECK_TERM;
 }
