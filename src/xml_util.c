@@ -11,7 +11,6 @@
 #endif
 
 #include <limits.h>
-#include <limits.h>
 #include <string.h>
 #include <yaz/srw.h>
 #include <yaz/wrbuf.h>
@@ -128,6 +127,68 @@ xmlNodePtr yaz_xml_move_root(xmlDocPtr doc, xmlDocPtr dest)
     dest->oldNs = doc->oldNs;
     doc->oldNs = 0;
     return root;
+}
+
+size_t yaz_xml_text_len(const char *buf, size_t len)
+{
+    size_t i = 0;
+
+    while (i < len && buf[i])
+    {
+        size_t no_read;
+        int error = 0;
+        unsigned long c = yaz_read_UTF8_char((const unsigned char *) buf + i,
+                                             len - i, &no_read, &error);
+        if (no_read == 0 || !xmlIsCharQ(c))
+            break;
+        i += no_read;
+    }
+    return i;
+}
+
+void yaz_xml_fix_text(WRBUF w)
+{
+    size_t i = yaz_xml_text_len(wrbuf_buf(w), wrbuf_len(w));
+    WRBUF org;
+    const char *buf;
+
+    if (i == wrbuf_len(w))
+        return;
+    org = wrbuf_alloc();
+    wrbuf_write(org, wrbuf_buf(w), wrbuf_len(w));
+    buf = wrbuf_cstr(org);
+    wrbuf_rewind(w);
+    wrbuf_write(w, buf, i);
+    while (buf[i])
+    {
+        size_t no_read, len = wrbuf_len(org) - i;
+        int error = 0;
+
+        yaz_read_UTF8_char((const unsigned char *) buf + i, len,
+                           &no_read, &error);
+        wrbuf_puts(w, "\xef\xbf\xbd");
+        i += no_read ? no_read : 1;
+        len = yaz_xml_text_len(buf + i, wrbuf_len(org) - i);
+        wrbuf_write(w, buf + i, len);
+        i += len;
+    }
+    wrbuf_destroy(org);
+}
+
+xmlNodePtr yaz_xml_new_text(const char *val, int len)
+{
+    size_t i = yaz_xml_text_len(val, len);
+    WRBUF w;
+    xmlNodePtr t;
+
+    if (i == (size_t) len || !val[i])
+        return xmlNewTextLen(BAD_CAST val, len);
+    w = wrbuf_alloc();
+    wrbuf_write(w, val, len);
+    yaz_xml_fix_text(w);
+    t = xmlNewText(BAD_CAST wrbuf_cstr(w));
+    wrbuf_destroy(w);
+    return t;
 }
 
 /* Returns 1 if ASCII characters are the same in the encoding */

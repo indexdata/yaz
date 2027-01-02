@@ -866,10 +866,36 @@ static void tst_srw_explain_response(void)
     odr_destroy(encode);
 }
 
+static void tst_soap_fault(void)
+{
+    ODR o = odr_createmem(ODR_ENCODE);
+    Z_SOAP_Handler h[1] = { {0, 0, 0} };
+    Z_SOAP *p = (Z_SOAP *) odr_malloc(o, sizeof(*p));
+    char *content_buf = 0;
+    int content_len = 0;
+
+    p->which = Z_SOAP_fault;
+    p->ns = "http://schemas.xmlsoap.org/soap/envelope/";
+    p->u.fault = (Z_SOAP_Fault *) odr_malloc(o, sizeof(*p->u.fault));
+    p->u.fault->fault_code = "c";
+    p->u.fault->fault_string = "a&b <\xc3\xa6\xc0\xbc&#60;";
+    p->u.fault->details = 0;
+    YAZ_CHECK_EQ(z_soap_codec_enc(o, &p, &content_buf, &content_len, h,
+                                  "UTF-8"), 0);
+    YAZ_CHECK(content_buf && strstr(
+                  odr_strdupn(o, content_buf, content_len),
+                  "<SOAP-ENV:faultcode>c</SOAP-ENV:faultcode>"
+                  "<SOAP-ENV:faultstring>a&amp;b &lt;\xc3\xa6"
+                  "\xef\xbf\xbd\xef\xbf\xbd&amp;#60;"
+                  "</SOAP-ENV:faultstring></SOAP-ENV:Fault>"));
+    odr_destroy(o);
+}
+
 static void tst_stylesheet(void)
 {
     /* value that attempts to end href and the processing instruction */
-    const char *stylesheet = "a.xsl?x=1&y=2\"?><!DOCTYPE x []><?x \"";
+    const char *stylesheet = "a.xsl?x=1&y=2\"?><!DOCTYPE x []><?x \""
+        "\xc0\xbe"; /* overlong > */
     char *content_buf = 0;
     int content_len = 0;
     int ret;
@@ -906,7 +932,7 @@ static void tst_stylesheet(void)
                 YAZ_CHECK(!strcmp((const char *) ptr->content,
                                   "type=\"text/xsl\" href=\"a.xsl?x=1&amp;y=2"
                                   "&quot;?&gt;&lt;!DOCTYPE x []&gt;&lt;?x "
-                                  "&quot;\""));
+                                  "&quot;\xef\xbf\xbd\xef\xbf\xbd\""));
                 YAZ_CHECK(ptr->next == xmlDocGetRootElement(doc));
             }
             xmlFreeDoc(doc);
@@ -1428,6 +1454,7 @@ int main(int argc, char **argv)
     tst_sru_proxy_facets();
     tst_scan_request();
     tst_stylesheet();
+    tst_soap_fault();
     tst_srw_bad_text();
     tst_srw_record_xml();
     tst_srw_record_xml_ns();

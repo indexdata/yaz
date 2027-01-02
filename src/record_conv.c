@@ -29,6 +29,7 @@
 #include <yaz/srw.h>
 #include <yaz/timing.h>
 #include <yaz/xml_util.h>
+#include "sru-p.h"
 
 #if YAZ_HAVE_XML2
 #include <libxml/parser.h>
@@ -938,12 +939,13 @@ static void rdf_lookup_debug_comment(xmlNode *n,
     if (msg)
     {
         wrbuf_puts(com, " ");
-        wrbuf_puts(com, msg);
+        wrbuf_puts_replace_str(com, msg, "--", "%2D%2D");
     }
     yaz_log(yloglevel, "%s", wrbuf_cstr(com) + 1); /* no leading space here */
     wrbuf_puts(com, " "); /* lead+suffix space in XML comment */
     if (info->debug)
     {
+        yaz_xml_fix_text(com);
         xmlNodePtr comnode = xmlNewComment((const xmlChar *)wrbuf_cstr(com));
         xmlAddNextSibling(n, comnode);
     }
@@ -1003,8 +1005,12 @@ static void rdf_lookup_node(xmlNode *n, xmlXPathContextPtr xpathCtx,
                                 const char *newuri = z_HTTP_header_lookup(resp->headers, "X-Uri");
                                 if (newuri && *newuri)
                                 {
-                                    xmlSetProp(n, (const xmlChar *)"rdf:about",
-                                               (const xmlChar *)newuri);
+                                    WRBUF w = wrbuf_alloc();
+                                    wrbuf_puts(w, newuri);
+                                    yaz_xml_fix_text(w);
+                                    xmlSetProp(n, BAD_CAST "rdf:about",
+                                               BAD_CAST wrbuf_cstr(w));
+                                    wrbuf_destroy(w);
                                     done = 1;
                                     rdf_lookup_debug_comment(f->parent, uri,
                                                              resp, info, tim, newuri, YLOG_DEBUG);
