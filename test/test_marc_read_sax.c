@@ -223,6 +223,38 @@ static void tst_nested_records(void)
     check_leaders(wrbuf_cstr(xml), 2, expected);
     wrbuf_destroy(xml);
 }
+
+static void tst_default_attributes(void)
+{
+    const char *head = "<!DOCTYPE record ["
+        "<!ATTLIST controlfield tag CDATA \"009\">"
+        "<!ATTLIST datafield tag CDATA \"999\" ind1 CDATA \"8\""
+        " ind2 CDATA #FIXED \"9\">"
+        "<!ATTLIST subfield code CDATA \"z\">"
+        "]><record><leader>00062cgm a2200037Ia 4500</leader>";
+    WRBUF xml = wrbuf_alloc();
+
+    /* A value that comes from the DTD alone counts as not given. */
+    wrbuf_printf(xml, "%s<controlfield>x</controlfield></record>", head);
+    check_leaders(wrbuf_cstr(xml), 1, "<controlfield tag=\"\">x<");
+
+    wrbuf_rewind(xml);
+    wrbuf_printf(xml, "%s<datafield/></record>", head);
+    check_leaders(wrbuf_cstr(xml), 1,
+                  "<datafield tag=\"\" ind1=\" \" ind2=\" \">");
+
+    wrbuf_rewind(xml);
+    wrbuf_printf(xml, "%s<datafield><subfield>ab</subfield></datafield>"
+                 "</record>", head);
+    check_leaders(wrbuf_cstr(xml), 1, "<subfield code=\"a\">b<");
+
+    /* What the element itself carries is kept, next to a dropped default. */
+    wrbuf_rewind(xml);
+    wrbuf_printf(xml, "%s<datafield tag=\"245\" ind2=\"2\"/></record>", head);
+    check_leaders(wrbuf_cstr(xml), 1,
+                  "<datafield tag=\"245\" ind1=\" \" ind2=\"2\">");
+    wrbuf_destroy(xml);
+}
 #endif
 
 
@@ -234,6 +266,7 @@ int main(int argc, char **argv)
     tst_leader_lengths();
     tst_nested_controlfield();
     tst_nested_records();
+    tst_default_attributes();
 #endif
     YAZ_CHECK_TERM;
 }

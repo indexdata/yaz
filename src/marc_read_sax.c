@@ -76,6 +76,9 @@ static void yaz_start_element_ns(void *vp,
 {
     yaz_marc_sax_t ctx = vp;
 
+    /* leave out defaults from a DTD, which libxml2 puts last. Otherwise
+       each element would get its own copy of them */
+    nb_attributes -= nb_defaulted;
     wrbuf_rewind(ctx->cdata);
     if (strcmp((const char *)localname, "record") == 0)
     {
