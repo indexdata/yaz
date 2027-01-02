@@ -53,7 +53,7 @@ typedef struct {
     Z_SRW_extra_arg *extra_args; /**< SRU extra request parameters (input) */
     char *extra_response_data;   /**< SRW extra XML response (output) */
     Z_OtherInformation *search_input; /**< extra search info request (input) */
-    Odr_int present_number;    /**<  piggyback present number (>0) (input) */
+    Odr_int present_number;    /**<  piggyback present number (>=0) (input) */
 } bend_search_rr;
 
 /** \brief Information for present handler. Does not replace bend_fetch. */

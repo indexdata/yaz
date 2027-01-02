@@ -2990,6 +2990,29 @@ static Z_NamePlusRecord *surrogatediagrec(association *assoc,
     return zget_surrogateDiagRec(assoc->encode, dbname, error, addinfo);
 }
 
+/*
+ * The present and fetch handlers take record positions as int, counted
+ * from 1. We do not know the hit count, so a present handler has to be free
+ * to compute start + number. Gives a diagnostic when the range cannot be
+ * served; otherwise 0, with num reduced to the positions that are allowed.
+ */
+static Z_Records *check_present_range(association *a, Odr_int start,
+                                      Odr_int *num)
+{
+    Odr_int last = a->init->bend_present ? INT_MAX - 1 : INT_MAX;
+
+    if (start < 1 || start > last)
+        return diagrec(a, YAZ_BIB1_PRESENT_REQUEST_OUT_OF_RANGE,
+                       nmem_printf(odr_getmem(a->encode), ODR_INT_PRINTF,
+                                   start));
+    if (*num < 0)
+        return diagrec(a, YAZ_BIB1_PRESENT_REQUEST_OUT_OF_RANGE, 0);
+    if (*num > last - start + 1)
+        *num = last - start + 1;
+    return 0;
+}
+
+/* callers must have run start and num through check_present_range first */
 static Z_Records *pack_records(association *a, char *setname, Odr_int start,
                                Odr_int *num, Z_RecordComposition *comp,
                                Odr_int *next, Odr_int *pres,
@@ -3008,9 +3031,7 @@ static Z_Records *pack_records(association *a, char *setname, Odr_int start,
     records->u.databaseOrSurDiagnostics = reclist;
     reclist->num_records = 0;
 
-    if (toget < 0)
-        return diagrec(a, YAZ_BIB1_PRESENT_REQUEST_OUT_OF_RANGE, 0);
-    else if (toget == 0)
+    if (toget == 0)
         reclist->records = odr_nullval();
     else
         reclist->records = (Z_NamePlusRecord **)
@@ -3032,8 +3053,7 @@ static Z_Records *pack_records(association *a, char *setname, Odr_int start,
     yaz_log(log_requestdetail, "Request to pack " ODR_INT_PRINTF "+%d %s", start, toget, setname);
     yaz_log(log_requestdetail, "pms=%d, mrs=%d", a->preferredMessageSize,
         a->maximumRecordSize);
-    for (int recno = odr_int_to_int(start);
-         reclist->num_records < toget; recno++)
+    for (Odr_int recno = start; reclist->num_records < toget; recno++)
     {
 
         if (reclist->num_records == max_records)
@@ -3074,7 +3094,7 @@ static Z_Records *pack_records(association *a, char *setname, Odr_int start,
         freq.last_in_set = 0;
         freq.setname = setname;
         freq.surrogate_flag = 0;
-        freq.number = recno;
+        freq.number = (int) recno;
         freq.comp = comp;
         freq.request_format = oid;
         freq.output_format = 0;
@@ -3098,7 +3118,7 @@ static Z_Records *pack_records(association *a, char *setname, Odr_int start,
                 if (freq.errcode == YAZ_BIB1_PRESENT_REQUEST_OUT_OF_RANGE  &&
                                 freq.errstring == 0)
                 {
-                    yaz_snprintf(s, sizeof s, "%d", recno);
+                    yaz_snprintf(s, sizeof s, ODR_INT_PRINTF, recno);
                     freq.errstring = s;
                 }
                 if (errcode)
@@ -3237,7 +3257,8 @@ static Z_APDU *process_searchRequest(association *assoc, request *reqb)
         bsrr->search_input = req->additionalSearchInfo;
         if (!bsrr->search_input)
             bsrr->search_input = req->otherInfo;
-        bsrr->present_number = *req->mediumSetPresentNumber;
+        bsrr->present_number = *req->mediumSetPresentNumber < 0 ? 0 :
+            odr_int_to_int(*req->mediumSetPresentNumber);
 
         if (assoc->server && assoc->server->client_query_charset &&
             req->query->which == Z_Query_type_1)
@@ -3361,8 +3382,14 @@ static Z_APDU *response_searchRequest(association *assoc, request *reqb,
         if (*toget && !resp->records)
         {
             Odr_int *presst = odr_intdup(assoc->encode, 0);
+            resp->records = check_present_range(assoc, 1, toget);
+            if (resp->records)
+            {
+                *presst = Z_PresentStatus_failure;
+                *toget = 0; /* no records returned */
+            }
             /* Call bend_present if defined */
-            if (assoc->init->bend_present)
+            else if (assoc->init->bend_present)
             {
                 bend_present_rr *bprr = (bend_present_rr *)
                     nmem_malloc(reqb->request_mem, sizeof(*bprr));
@@ -3468,20 +3495,27 @@ static Z_APDU *process_presentRequest(association *assoc, request *reqb)
     Z_PresentRequest *req = reqb->apdu_request->u.presentRequest;
     Z_APDU *apdu;
     Z_PresentResponse *resp;
+    Odr_int number = *req->numberOfRecordsRequested;
     int errcode = 0;
 
     yaz_log(log_requestdetail, "Got PresentRequest.");
 
     resp = (Z_PresentResponse *)odr_malloc(assoc->encode, sizeof(*resp));
-    resp->records = 0;
     resp->presentStatus = odr_intdup(assoc->encode, 0);
-    if (assoc->init->bend_present)
+    resp->records =
+        check_present_range(assoc, *req->resultSetStartPoint, &number);
+    if (resp->records)
+    {
+        *resp->presentStatus = Z_PresentStatus_failure;
+        errcode = YAZ_BIB1_PRESENT_REQUEST_OUT_OF_RANGE;
+    }
+    else if (assoc->init->bend_present)
     {
         bend_present_rr *bprr = (bend_present_rr *)
             nmem_malloc(reqb->request_mem, sizeof(*bprr));
         bprr->setname = req->resultSetId;
         bprr->start = odr_int_to_int(*req->resultSetStartPoint);
-        bprr->number = odr_int_to_int(*req->numberOfRecordsRequested);
+        bprr->number = odr_int_to_int(number);
         bprr->format = req->preferredRecordSyntax;
         bprr->comp = req->recordComposition;
         bprr->referenceId = req->referenceId;
@@ -3510,7 +3544,7 @@ static Z_APDU *process_presentRequest(association *assoc, request *reqb)
 
     if (!resp->records)
     {
-        *num = *req->numberOfRecordsRequested;
+        *num = number;
         resp->records =
             pack_records(assoc, req->resultSetId, *req->resultSetStartPoint,
                          num, req->recordComposition, next,
