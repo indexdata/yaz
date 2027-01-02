@@ -255,6 +255,76 @@ static void tst_default_attributes(void)
                   "<datafield tag=\"245\" ind1=\" \" ind2=\"2\">");
     wrbuf_destroy(xml);
 }
+
+static int read_cstr(void *vp, char *buf, int len)
+{
+    const char **cp = vp;
+    int i;
+    for (i = 0; i < len && (*cp)[i]; i++)
+        buf[i] = (*cp)[i];
+    *cp += i;
+    return i;
+}
+
+static void parse_cstr(yaz_marc_sax_t sax, const char *xml, int push)
+{
+    xmlSAXHandlerPtr h = yaz_marc_sax_get_handler(sax);
+    xmlParserCtxtPtr parser = push ?
+        xmlCreatePushParserCtxt(h, sax, xml, (int) strlen(xml), 0) :
+        xmlCreateIOParserCtxt(h, sax, read_cstr, 0, &xml,
+                              XML_CHAR_ENCODING_NONE);
+    YAZ_CHECK(parser != 0);
+    if (parser)
+    {
+        if (push)
+            xmlParseChunk(parser, 0, 0, 1);
+        else
+            xmlParseDocument(parser);
+        xmlFreeParserCtxt(parser);
+    }
+}
+
+static void tst_outside_record(int push)
+{
+    const char *truncated = "<record><leader>00062cgm a2200037Ia 4500</leader>";
+    const char *outside = "<x><leader>00062cgm a2200037Ia 4500</leader>"
+        "<controlfield tag=\"001\">id</controlfield>"
+        "<datafield tag=\"245\" ind1=\"1\" ind2=\"2\">"
+        "<subfield code=\"a\">title</subfield></datafield></x>";
+    struct leader_test_data data;
+    data.records = 0;
+    data.output = wrbuf_alloc();
+    yaz_marc_t mt = yaz_marc_create();
+    NMEM nmem = yaz_marc_get_nmem(mt);
+    yaz_marc_sax_t sax = yaz_marc_sax_new(mt, leader_handler, &data);
+
+    /* A leader and fields with no record around them leave the handle
+     * as it was. */
+    size_t total = nmem_total(nmem);
+    parse_cstr(sax, outside, push);
+    YAZ_CHECK(nmem_total(nmem) == total);
+
+    /* A record cut off by the end of its document takes nothing from
+     * the document that follows. */
+    parse_cstr(sax, truncated, push);
+    total = nmem_total(nmem);
+    parse_cstr(sax, outside, push);
+    YAZ_CHECK(nmem_total(nmem) == total);
+
+    /* The same holds when Libxml2 gives up on the following document in
+     * its XML declaration: a record end must not deliver the old record. */
+    parse_cstr(sax, truncated, push);
+    parse_cstr(sax, "<?xml encoding=\"UTF-8\"?><x>text</x>", push);
+    yaz_marc_sax_get_handler(sax)->endElementNs(sax, BAD_CAST "record", 0, 0);
+    YAZ_CHECK_EQ(data.records, 0);
+
+    parse_cstr(sax, "<record><leader>00062cgm a2200037Ia 4500</leader>"
+               "</record>", push);
+    YAZ_CHECK_EQ(data.records, 1);
+    yaz_marc_sax_destroy(sax);
+    yaz_marc_destroy(mt);
+    wrbuf_destroy(data.output);
+}
 #endif
 
 
@@ -267,6 +337,8 @@ int main(int argc, char **argv)
     tst_nested_controlfield();
     tst_nested_records();
     tst_default_attributes();
+    tst_outside_record(1);
+    tst_outside_record(0);
 #endif
     YAZ_CHECK_TERM;
 }

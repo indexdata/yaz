@@ -35,7 +35,9 @@ typedef struct yaz_marc_sax_t_ *yaz_marc_sax_t;
     A record ends at the first record end tag; cb is called at most once
     per record start tag. Content between that end tag and the next record
     start tag, such as the remainder of an enclosing record element, is
-    ignored.
+    ignored, and so is content before the first record start tag. If a
+    document ends inside a record, the next document does not continue it.
+    XML fragments have no document start, so use a new handler for each.
     Attribute defaults declared in a DTD are not used.
     This handler does not perform full MARCXML schema validation.
   */
