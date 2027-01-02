@@ -149,6 +149,30 @@ void tst_encoding(void)
                       "Host: localhost\r\n\r\n"));
     }
 
+    {
+        /* Solr local parameters and macros are refused as facet field */
+        const char *facets[] = {
+            "@attr 1={!facet.mincount=0}title",
+            "@attr 1=${x:}{!facet.mincount=0}title @attr 3=10",
+            "@attr 1=date, @attr 1=${x:salary}",
+            0
+        };
+        for (int i = 0; facets[i]; i++)
+        {
+            Z_SRW_PDU *sr = yaz_srw_get_pdu(odr, Z_SRW_searchRetrieve_request,
+                                            "1.2");
+            Z_GDU *gdu = z_get_HTTP_Request_host_path(odr, "localhost",
+                                                      "Default");
+
+            sr->u.request->query = "title:solr";
+            sr->u.request->facetList = yaz_pqf_parse_facet_list(odr, facets[i]);
+            YAZ_CHECK(sr->u.request->facetList);
+            YAZ_CHECK_EQ(yaz_solr_encode_request(gdu->u.HTTP_Request, sr,
+                                                 odr, 0), -1);
+            odr_reset(odr);
+        }
+    }
+
     {   /* each facet with limit, start and sort order makes 4 args */
         Z_SRW_PDU *sr = yaz_srw_get_pdu(odr, Z_SRW_searchRetrieve_request,
                                         "1.2");

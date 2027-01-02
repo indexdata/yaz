@@ -413,6 +413,10 @@ static int yaz_solr_encode_facet_field(
         return -1;
     if (attr_values.useattr)
     {
+        /* Solr URI-decodes facet.field and then reads {!..} as local
+           parameters and ${..} as a macro; accept a plain field name only */
+        if (strchr(attr_values.useattr, '{'))
+            return -1;
         WRBUF wrbuf = wrbuf_alloc();
         /* yaz_array_to_uri encodes values, but not names */
         char *field = (char *)
