@@ -213,6 +213,14 @@ static void tst(void)
     YAZ_CHECK(tst_query_s("a sortby bath.name marcxml.title", "\"a\"",
                           "name,bath,1,0,highValue "
                           "title,marcxml,1,0,highValue"));
+    /* an index that would not be one sort key or has no path */
+    YAZ_CHECK(tst_query_s("a sortby \"dc.salary,hr,1 creator\"", "\"a\"", 0));
+    YAZ_CHECK(tst_query_s("a sortby dc.salary,hr", "\"a\"", 0));
+    YAZ_CHECK(tst_query_s("a sortby \"x,y.title\"", "\"a\"", 0));
+    YAZ_CHECK(tst_query_s("a sortby title \"a\tb\"", "\"a\"", 0));
+    YAZ_CHECK(tst_query_s("a sortby \"\\\"title\\\"\"", "\"a\"", 0));
+    YAZ_CHECK(tst_query_s("a sortby dc.", "\"a\"", 0));
+    YAZ_CHECK(tst_query_s("a sortby \"\"", "\"a\"", 0));
 
 }
 

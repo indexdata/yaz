@@ -20,24 +20,85 @@
 #include <yaz/oid_db.h>
 #include <yaz/wrbuf.h>
 #include <yaz/querytowrbuf.h>
+#include "solr-p.h"
+
+#define SORT_SPEC_SPACE " \f\r\n\t\v"
+
+/* A sort field and a missing value are any strings; they may come from a
+   remote client. Returns 1 if the string is not empty and has no white
+   space, no control characters and none of the special characters. */
+static int is_plain(const char *buf, size_t len, const char *special)
+{
+    for (size_t i = 0; i < len; i++)
+        if ((unsigned char) buf[i] <= ' ' || strchr(special, buf[i]))
+            return 0;
+    return len > 0;
+}
+
+/* returns 1 if the string is exactly one double quoted string */
+static int is_quoted(const char *buf, size_t len)
+{
+    size_t i;
+
+    if (len < 2 || *buf != '"')
+        return 0;
+    for (i = 1; i < len && buf[i] != '"'; i++)
+        if (buf[i] == '\\')
+            i++;
+    return i == len - 1;
+}
+
+/* Writes a missing value as one token. CQL and SRU 1.1 sortkeys have the
+   same notation for a quoted string. */
+static int put_missing_value(WRBUF w, const Odr_oct *value,
+                             const char *special)
+{
+    const char *buf = (const char *) value->buf;
+    size_t len = value->len;
+
+    if (len && memchr(buf, '\0', len))
+        return -1;
+    if (is_plain(buf, len, special) || is_quoted(buf, len))
+        wrbuf_write(w, buf, len);
+    else
+    {
+        wrbuf_putc(w, '"');
+        for (size_t i = 0; i < len; i++)
+        {
+            if (buf[i] == '"' || buf[i] == '\\')
+                wrbuf_putc(w, '\\');
+            wrbuf_putc(w, buf[i]);
+        }
+        wrbuf_putc(w, '"');
+    }
+    return 0;
+}
+
+/* returns next word, whatever its length; 0 if there are no more */
+static char *next_word(ODR out, const char **arg)
+{
+    const char *cp = *arg + strspn(*arg, SORT_SPEC_SPACE);
+    size_t len = strcspn(cp, SORT_SPEC_SPACE);
+
+    *arg = cp + len;
+    return len ? odr_strdupn(out, cp, len) : 0;
+}
 
 Z_SortKeySpecList *yaz_sort_spec(ODR out, const char *arg)
 {
-    char sort_string_buf[64], sort_flags[64];
+    char *sort_string, *sort_flags;
     Z_SortKeySpecList *sksl = (Z_SortKeySpecList *)
         odr_malloc(out, sizeof(*sksl));
     const int max_specs = 20;
-    int off;
 
     sksl->num_specs = 0;
     sksl->specs = (Z_SortKeySpec **)
         odr_malloc(out, sizeof(*sksl->specs) * max_specs);
 
-    while ((sscanf(arg, "%63s %63s%n", sort_string_buf,
-                   sort_flags, &off)) == 2  && off > 1)
+    while ((sort_string = next_word(out, &arg)) &&
+           (sort_flags = next_word(out, &arg)))
     {
         char *sort_string_sep;
-        char *sort_string = sort_string_buf;
         Z_SortKeySpec *sks;
         Z_SortKey *sk;
 
@@ -46,7 +107,6 @@ Z_SortKeySpecList *yaz_sort_spec(ODR out, const char *arg)
         sks = (Z_SortKeySpec *) odr_malloc(out, sizeof(*sks));
         sk = (Z_SortKey *) odr_malloc(out, sizeof(*sk));
 
-        arg += off;
         sksl->specs[sksl->num_specs++] = sks;
         sks->sortElement = (Z_SortElement *)
             odr_malloc(out, sizeof(*sks->sortElement));
@@ -156,7 +216,12 @@ int yaz_sort_spec_to_cql(Z_SortKeySpecList *sksl, WRBUF w)
         if (sk->which == Z_SortKey_sortAttributes)
             return -1;
         else if (sk->which == Z_SortKey_sortField)
+        {
+            if (!is_plain(sk->u.sortField, strlen(sk->u.sortField),
+                          "()=<>/\"\\"))
+                return -1;
             wrbuf_puts(w, sk->u.sortField);
+        }
         else
             return -1;
         switch (*sks->sortRelation)
@@ -188,8 +253,9 @@ int yaz_sort_spec_to_cql(Z_SortKeySpecList *sksl, WRBUF w)
             break;
         case Z_SortKeySpec_missingValueData:
             wrbuf_puts(w, "/missingValue=");
-            wrbuf_write(w, (const char *) sks->u.missingValueData->buf,
-                        sks->u.missingValueData->len);
+            if (put_missing_value(w, sks->u.missingValueData,
+                                  "()=<>/\"\\"))
+                return -1;
             break;
         }
     }
@@ -269,6 +335,9 @@ int yaz_sort_spec_to_srw_sortkeys(Z_SortKeySpecList *sksl, WRBUF w)
             return -1;
         else if (sk->which == Z_SortKey_sortField)
         {
+            if (!is_plain(sk->u.sortField, strlen(sk->u.sortField),
+                          ",\"\\"))
+                return -1;
             wrbuf_puts(w, sk->u.sortField);
         }
         else
@@ -308,8 +377,13 @@ int yaz_sort_spec_to_srw_sortkeys(Z_SortKeySpecList *sksl, WRBUF w)
             wrbuf_puts(w, "abort");
             break;
         case Z_SortKeySpec_missingValueData:
-            wrbuf_write(w, (const char *) sks->u.missingValueData->buf,
-                        sks->u.missingValueData->len);
+            /* servers split sortkeys at each blank, also a quoted one */
+            if (sks->u.missingValueData->len &&
+                !is_plain((const char *) sks->u.missingValueData->buf,
+                          sks->u.missingValueData->len, ""))
+                return -1;
+            if (put_missing_value(w, sks->u.missingValueData, ",\"\\"))
+                return -1;
             break;
         }
     }
@@ -334,6 +408,10 @@ int yaz_sort_spec_to_solr_sortkeys(Z_SortKeySpecList *sksl, WRBUF w)
             return -1;
         else if (sk->which == Z_SortKey_sortField)
         {
+            /* not a list of keys, a function query or a parameter */
+            if (!yaz_solr_is_field_name(sk->u.sortField) ||
+                strpbrk(sk->u.sortField, ",$"))
+                return -1;
             wrbuf_puts(w, sk->u.sortField);
         }
         else
@@ -361,6 +439,7 @@ int yaz_srw_sortkeys_to_sort_spec(const char *srw_sortkeys, WRBUF w)
     char **sortspec;
     int num_sortspec = 0;
     NMEM nmem = nmem_create();
+    int ret = 0;
 
     if (srw_sortkeys)
         nmem_strsplit_blank(nmem, srw_sortkeys, &sortspec, &num_sortspec);
@@ -382,6 +461,15 @@ int yaz_srw_sortkeys_to_sort_spec(const char *srw_sortkeys, WRBUF w)
 
         if (i)
             wrbuf_puts(w, " ");
+
+        /* In a sort spec '=' makes an attribute list. A quoted path is not
+           supported: it could be taken for the name without the quotes */
+        if (!is_plain(arg[0], strlen(arg[0]), "=\"\\") ||
+            (missing && !is_plain(missing, strlen(missing), "")))
+        {
+            ret = -1;
+            break;
+        }
 
         wrbuf_puts(w, arg[0]); /* field */
         wrbuf_puts(w, " ");
@@ -409,7 +497,7 @@ int yaz_srw_sortkeys_to_sort_spec(const char *srw_sortkeys, WRBUF w)
         }
     }
     nmem_destroy(nmem);
-    return 0;
+    return ret;
 }
 
 int yaz_solr_sortkeys_to_sort_spec(const char *solr_sortkeys, WRBUF w)
@@ -449,6 +537,13 @@ int yaz_solr_sortkeys_to_sort_spec(const char *solr_sortkeys, WRBUF w)
 
         if (i)
             wrbuf_puts(w, " ");
+
+        /* in a sort spec '=' makes an attribute list */
+        if (!is_plain(arg[0], strlen(arg[0]), "="))
+        {
+            ret = -1;
+            break;
+        }
 
         wrbuf_puts(w, arg[0]); /* field */
         wrbuf_puts(w, " ");

@@ -81,6 +81,20 @@ static int cql_sort_modifiers(struct cql_node *cn,
     return 0;
 }
 
+/* A quoted index is any string. It can only be part of a sort key if the
+   path is not empty and if it has no white space or sortkeys syntax */
+static int is_sort_index(const char *indx)
+{
+    const char *path = strchr(indx, '.');
+
+    if (path ? !path[1] : !*indx)
+        return 0;
+    for (; *indx; indx++)
+        if ((unsigned char) *indx <= ' ' || strchr(",\"\\", *indx))
+            return 0;
+    return 1;
+}
+
 int cql_sortby_to_sortkeys(struct cql_node *cn,
                            void (*pr)(const char *buf, void *client_data),
                            void *client_data)
@@ -95,6 +109,9 @@ int cql_sortby_to_sortkeys(struct cql_node *cn,
             if (indx)
             {
                 const char *s = strchr(indx, '.');
+
+                if (!is_sort_index(indx))
+                    return -1;
                 if (s)
                 {
                     pr(s+1, client_data);

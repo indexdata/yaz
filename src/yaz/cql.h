@@ -515,6 +515,9 @@ int cql_strncmp(const char *s1, const char *s2, size_t n);
     missingValue is a string and one of 'abort', 'highValue', 'lowValue',
     or 'omit'. Default is 'highValue'.
 
+    The result is -1 if a modifier is not supported, or if an index has no
+    path or has white space, comma, double quote or backslash. 0 if OK.
+
     See also
     http://www.loc.gov/standards/sru/sru-1-1.html#sort
 */
