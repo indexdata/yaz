@@ -1909,7 +1909,8 @@ export LDFLAGS="-L$prefix/lib $LDFLAGS"</screen>
        <literal>1.2</literal>. This is, prior to connect, the version
        to offer (highest version). And following connect (in fact
        first operation), holds the negotiated version with the server
-       (same or lower version).
+       (same or lower version). A later connect does not offer the
+       negotiated version.
       </entry><entry>1.2</entry></row>
       <row id="zoom.extraArgs.option"><entry>
        extraArgs</entry><entry>
