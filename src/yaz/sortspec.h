@@ -75,6 +75,8 @@ YAZ_EXPORT int yaz_sort_spec_to_type7(Z_SortKeySpecList *sksl, WRBUF pqf);
 
    It is a failure if a sort field is empty or has white space, comma,
    double quote or backslash, or if a missing value has white space.
+   Missing values are constants and are quoted when necessary, also if
+   they are the same as an SRU keyword, such as omit.
 */
 YAZ_EXPORT int yaz_sort_spec_to_srw_sortkeys(Z_SortKeySpecList *sksl, WRBUF w);
 
@@ -85,7 +87,8 @@ YAZ_EXPORT int yaz_sort_spec_to_srw_sortkeys(Z_SortKeySpecList *sksl, WRBUF w);
    \retval -1 failure
 
    It is a failure if a path is empty, is quoted or cannot be a field in a
-   sort spec. The path 1=4 is one example.
+   sort spec. The path 1=4 is one example. Quotes around a missing value
+   are removed. It is a failure if the closing quote is not there.
 */
 YAZ_EXPORT int yaz_srw_sortkeys_to_sort_spec(const char *srw_sortkeys, WRBUF w);
 
