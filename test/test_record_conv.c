@@ -934,6 +934,19 @@ static void tst_dump_memory(void)
     wrbuf_destroy(w);
 }
 
+/* frees mem. Returns 1 if it is a document with the text given */
+static int dump_has_text(xmlChar *mem, int size, const char *text)
+{
+    xmlDocPtr doc = mem ? yaz_xml_parse_memory((const char *) mem, size) : 0;
+    xmlChar *t = doc ? xmlNodeGetContent(xmlDocGetRootElement(doc)) : 0;
+    int ok = xmlStrEqual(t, BAD_CAST text);
+
+    xmlFree(t);
+    xmlFreeDoc(doc);
+    xmlFree(mem);
+    return ok;
+}
+
 /* the result has the same text, also for encodings that are not a superset
    of ASCII, have shift states, drop characters without an error or keep a
    character until the next one is known */
@@ -959,13 +972,16 @@ static void tst_dump_memory_text(const char *text)
         YAZ_CHECK(xmlStrEqual(doc->encoding, BAD_CAST "UTF-8"));
         if (mem) /* otherwise encoding is unknown on the platform */
         {
-            xmlDocPtr doc2 = yaz_xml_parse_memory((const char *) mem, size);
-            xmlChar *t = xmlNodeGetContent(xmlDocGetRootElement(doc2));
+            int ok = dump_has_text(mem, size, text);
 
-            YAZ_CHECK(xmlStrEqual(t, BAD_CAST text));
-            xmlFree(t);
-            xmlFreeDoc(doc2);
-            xmlFree(mem);
+            /* In the last two, iconv of FreeBSD and macOS replaces some
+               characters. Then Libxml2 itself does not keep the text */
+            if (!ok && i >= 6)
+            {
+                xmlDocDumpFormatMemoryEnc(doc, &mem, &size, encodings[i], 0);
+                ok = !dump_has_text(mem, size, text);
+            }
+            YAZ_CHECK(ok);
         }
     }
     xmlFreeDoc(doc);
