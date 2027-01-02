@@ -18,7 +18,8 @@
 #include <yaz/diagbib1.h>
 #include <yaz/z-core.h>
 #include <yaz/wrbuf.h>
-#include <yaz/yaz-iconv.h> /* For yaz_isspace() */
+#include <yaz/yaz-iconv.h> /* For yaz_read_UTF8_char() */
+#include "solr-p.h"
 
 static const char *lookup_index_from_string_attr(Z_AttributeList *attributes)
 {
@@ -148,16 +149,36 @@ static int check_range(solr_transform_t ct, Z_Complex *q,
 /* '/' starts a regular expression or, followed by '*', a comment (Solr 4+) */
 #define SOLR_SPECIAL "+-&|!(){}[]^\"~*?:\\/"
 
+int yaz_solr_has_space(const char *s)
+{
+    /* The standard query parser ends a token at ASCII white space and at
+       U+3000. Edismax and sort use Character.isWhitespace of Java */
+    for (size_t len = strlen(s); len; s++, len--)
+    {
+        size_t no_read;
+        int error;
+        unsigned long ch;
+
+        if ((unsigned char) *s <= ' ')
+            return 1;
+        ch = yaz_read_UTF8_char((const unsigned char *) s, len,
+                                &no_read, &error);
+        if (ch == 0x1680 || ch == 0x180E || (ch >= 0x2000 && ch <= 0x200A) ||
+            ch == 0x2028 || ch == 0x2029 || ch == 0x205F || ch == 0x3000)
+            return 1;
+    }
+    return 0;
+}
+
 /* A string use attribute is part of the query, not of the configuration.
    It is only used as SOLR field if it is a plain name: not empty and without
    white space and SOLR syntax characters ('-' is fine inside a name) */
-static int is_field_name(const char *s)
+int yaz_solr_is_field_name(const char *s)
 {
-    if (!*s || *s == '-')
+    if (!*s || *s == '-' || yaz_solr_has_space(s))
         return 0;
     for (; *s; s++)
-        if ((unsigned char) *s <= ' '
-            || (*s != '-' && strchr(SOLR_SPECIAL "/", *s)))
+        if (*s != '-' && strchr(SOLR_SPECIAL, *s))
             return 0;
     return 1;
 }
@@ -171,7 +192,7 @@ static int rpn2solr_attr(solr_transform_t ct,
     if (!index)
     {
         index = lookup_index_from_string_attr(attributes);
-        if (index && !is_field_name(index))
+        if (index && !yaz_solr_is_field_name(index))
         {
             wrbuf_puts(w, index);
             return YAZ_BIB1_UNSUPP_USE_ATTRIBUTE;
@@ -237,18 +258,8 @@ static int emit_term(solr_transform_t ct, WRBUF w, Z_Term *term, Odr_int trunc)
     if (sterm)
     {
         size_t i;
-        int must_quote = 0;
+        size_t start = wrbuf_len(w);
 
-        if (lterm == 0)
-            must_quote = 1;
-        else
-        {
-            for (i = 0 ; i < lterm; i++)
-                if (yaz_isspace(sterm[i]))
-                    must_quote = 1;
-        }
-        if (must_quote)
-            wrbuf_puts(w, "\"");
         if (trunc == 2 || trunc == 3)
             wrbuf_puts(w, "*");
         for (i = 0 ; i < lterm; i++)
@@ -278,8 +289,13 @@ static int emit_term(solr_transform_t ct, WRBUF w, Z_Term *term, Odr_int trunc)
         }
         if (trunc == 1 || trunc == 3)
             wrbuf_puts(w, "*");
-        if (must_quote)
+        /* check what was written, not sterm: a backslash dropped above may
+           have been in the middle of a character */
+        if (lterm == 0 || yaz_solr_has_space(wrbuf_cstr(w) + start))
+        {
+            wrbuf_insert(w, start, "\"", 1);
             wrbuf_puts(w, "\"");
+        }
     }
     return 0;
 }
