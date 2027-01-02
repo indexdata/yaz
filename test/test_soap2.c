@@ -11,6 +11,7 @@
 #include <yaz/test.h>
 #include <yaz/srw.h>
 #include <yaz/soap.h>
+#include <yaz/matchstr.h>
 #include <yaz/wrbuf.h>
 
 #if YAZ_HAVE_XML2
@@ -766,6 +767,41 @@ static void tst_sru_basic_auth(void)
     check_sru_basic_auth("Basic dXNlcjpwYXN!", 0, 0);
 }
 
+static void check_sru_charset(const char *method, const char *parm,
+                              const char *expect)
+{
+    ODR o = odr_createmem(ODR_DECODE);
+    Z_HTTP_Request *request = z_get_HTTP_Request(o)->u.HTTP_Request;
+    Z_SRW_PDU *sr = 0;
+    Z_SOAP *soap = 0;
+    char *charset = 0;
+    Z_SRW_diagnostic *diag = 0;
+    int num_diag = 0;
+
+    request->method = odr_strdup(o, method);
+    request->path = "/Default?version=1.1&operation=searchRetrieve&query=a";
+    z_HTTP_header_add_content_type(o, &request->headers,
+                                   "application/x-www-form-urlencoded", parm);
+    YAZ_CHECK_EQ(yaz_sru_decode(request, &sr, &soap, o, &charset,
+                                &diag, &num_diag), 0);
+    YAZ_CHECK(!yaz_strcmp_null(charset, expect));
+    odr_destroy(o);
+}
+
+static void tst_sru_charset(void)
+{
+    check_sru_charset("GET", 0, "UTF-8");
+    check_sru_charset("POST", 0, 0);
+    check_sru_charset("POST", "UTF-8", "UTF-8");
+    check_sru_charset("POST", "\"utf8\"; a=b", "UTF-8");
+    /* a charset other than UTF-8 counts as no charset at all */
+    check_sru_charset("GET", "LATIN-GREEK", "UTF-8");
+    check_sru_charset("POST", "LATIN-GREEK", 0);
+    check_sru_charset("POST", "ISO-8859-1", 0);
+    check_sru_charset("POST", "UTF-8//TRANSLIT", 0);
+    check_sru_charset("POST", "", 0);
+}
+
 static void tst_srw_explain_response(void)
 {
     /* second response has no record: nothing of the first may show up */
@@ -1353,6 +1389,7 @@ int main(int argc, char **argv)
     tst_srw_record_realloc();
     tst_srw_record_data();
     tst_sru_basic_auth();
+    tst_sru_charset();
     tst_surrogate_diagnostics();
     tst_srw_explain_response();
     tst_sru_proxy_facets();

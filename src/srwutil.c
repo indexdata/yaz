@@ -259,6 +259,9 @@ static void grab_charset(ODR o, const char *content_type, char **charset)
                 (*charset)[j++] = charset_p[i++];
             }
             (*charset)[j] = '\0';
+            /* This is used as encoding of the response. Ignore others than
+               UTF-8: it can be slow to write what they do not have */
+            *charset = yaz_matchstr(*charset, "UTF-8") ? 0 : "UTF-8";
         }
     }
 }
