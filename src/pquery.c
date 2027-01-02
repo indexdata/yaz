@@ -194,8 +194,7 @@ static int p_query_parse_attr(struct yaz_pqf_parser *li, ODR o,
 {
     const char *cp;
 
-    if (!(cp = strchr(li->lex_buf, '=')) ||
-        (size_t) (cp-li->lex_buf) > li->lex_len)
+    if (!(cp = memchr(li->lex_buf, '=', li->lex_len)))
     {
         attr_set[num_attr] = query_oid_getvalbyname(li, o);
         if (attr_set[num_attr] == 0)
@@ -208,7 +207,7 @@ static int p_query_parse_attr(struct yaz_pqf_parser *li, ODR o,
             li->error = YAZ_PQF_ERROR_MISSING;
             return 0;
         }
-        if (!(cp = strchr(li->lex_buf, '=')))
+        if (!(cp = memchr(li->lex_buf, '=', li->lex_len)))
         {
             li->error = YAZ_PQF_ERROR_BADATTR;
             return 0;
@@ -240,7 +239,9 @@ static int p_query_parse_attr(struct yaz_pqf_parser *li, ODR o,
             attr_clist[num_attr][len] = '\0';
             return 1;
         }
-    attr_list[2*num_attr+1] = odr_atoi(cp);
+    /* with no value in this token, do not convert the next one instead */
+    attr_list[2*num_attr+1] =
+        cp < li->lex_buf + li->lex_len ? odr_atoi(cp) : 0;
     attr_clist[num_attr] = 0;
     return 1;
 }
