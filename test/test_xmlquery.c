@@ -253,6 +253,15 @@ static void tst(void)
                      "</rpn></query>\n", 0
                      ), XML_MATCH);
 
+    YAZ_CHECK_EQ(pqf2xml_text(
+                     "@set a&b;",
+                     "<?xml version=\"1.0\"?>\n"
+                     "<query><rpn set=\"Bib-1\">"
+                     "<rset>a&amp;b;</rset>"
+                     "</rpn></query>\n",
+                     "RPN @attrset Bib-1 @set a&b;"
+                     ), XML_MATCH);
+
 #endif
 }
 
@@ -311,11 +320,90 @@ static void tst_diagnostic(void)
 #endif
 }
 
+#if YAZ_HAVE_XML2
+static int query2xml_ok(const Z_RPNQuery *rpn)
+{
+    xmlDocPtr doc = 0;
+
+    yaz_rpnquery2xml(rpn, &doc);
+    if (!doc)
+        return 0;
+    xmlFreeDoc(doc);
+    return 1;
+}
+#endif
+
+static void tst_size(void)
+{
+#if YAZ_HAVE_XML2
+    int max_nodes = YAZ_QUERY2XML_MAX_SIZE / YAZ_QUERY2XML_NODE_SIZE;
+    ODR odr = odr_createmem(ODR_ENCODE);
+    Z_RPNQuery *rpn = p_query_rpn(odr,
+                                  "@or @attr 1=x \"\" @attr 1=x \"\"");
+    Z_Complex *zc = rpn->RPNStructure->u.complex;
+    Z_ComplexAttribute *ca1 = zc->s1->u.simple->u.attributesPlusTerm->
+        attributes->attributes[0]->value.complex;
+    Z_ComplexAttribute *ca2 = zc->s2->u.simple->u.attributesPlusTerm->
+        attributes->attributes[0]->value.complex;
+    Z_StringOrNumeric *value = ca1->list[0];
+
+    /* empty values on both terms: the two together make up the size */
+    value->u.string = "";
+    ca1->list = ca2->list = (Z_StringOrNumeric **)
+        odr_malloc(odr, max_nodes * sizeof(*ca1->list));
+    for (int i = 0; i < max_nodes; i++)
+        ca1->list[i] = value;
+    ca1->num_list = max_nodes / 2;
+    ca2->num_list = max_nodes / 2 - 3; /* the operator and its operands */
+    YAZ_CHECK(query2xml_ok(rpn));
+    ca2->num_list++;
+    YAZ_CHECK(!query2xml_ok(rpn));
+
+    /* few values, all of them the same 1 MB string */
+    value->u.string = (char *) odr_malloc(odr, 1048576 + 1);
+    memset(value->u.string, 'x', 1048576);
+    value->u.string[1048576] = '\0';
+    ca1->num_list = ca2->num_list = 8;
+    YAZ_CHECK(query2xml_ok(rpn));
+    ca1->num_list = ca2->num_list = 32;
+    YAZ_CHECK(!query2xml_ok(rpn));
+
+    /* text of a term, both types, and of a result set name */
+    size_t len = YAZ_QUERY2XML_MAX_SIZE - YAZ_QUERY2XML_NODE_SIZE;
+    char *text = (char *) odr_malloc(odr, len + 2);
+    memset(text, 'x', len + 1);
+    text[len + 1] = '\0';
+    rpn = p_query_rpn(odr, "a");
+    Z_Operand *operand = rpn->RPNStructure->u.simple;
+    Z_Term *term = operand->u.attributesPlusTerm->term;
+    term->u.general->buf = text;
+    term->u.general->len = len;
+    YAZ_CHECK(query2xml_ok(rpn));
+    term->u.general->len++;
+    YAZ_CHECK(!query2xml_ok(rpn));
+
+    term->which = Z_Term_characterString;
+    term->u.characterString = text;
+    YAZ_CHECK(!query2xml_ok(rpn));
+    term->u.characterString++;
+    YAZ_CHECK(query2xml_ok(rpn));
+
+    operand->which = Z_Operand_resultSetId;
+    operand->u.resultSetId = text;
+    YAZ_CHECK(!query2xml_ok(rpn));
+    operand->u.resultSetId++;
+    YAZ_CHECK(query2xml_ok(rpn));
+
+    odr_destroy(odr);
+#endif
+}
+
 int main (int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
     tst();
     tst_diagnostic();
+    tst_size();
     YAZ_CHECK_TERM;
 }
 

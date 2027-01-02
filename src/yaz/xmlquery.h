@@ -16,7 +16,19 @@
 
 YAZ_BEGIN_CDECL
 
+/** Size charged for one operator, operand or attribute value of a query. */
+#define YAZ_QUERY2XML_NODE_SIZE 1024
+/** Largest query, measured that way, that is converted to XML. */
+#define YAZ_QUERY2XML_MAX_SIZE (65536 * YAZ_QUERY2XML_NODE_SIZE)
+
 #if YAZ_HAVE_XML2
+/** Makes an XML document of a query. No document is made, and *docp is
+    set to NULL, for a query type that is not supported and for a query
+    whose size is greater than YAZ_QUERY2XML_MAX_SIZE. The size of a query
+    is YAZ_QUERY2XML_NODE_SIZE per operator, operand and attribute value,
+    with the length of each string attribute value, term and result set
+    name added.
+*/
 YAZ_EXPORT void yaz_query2xml(const Z_Query *q, xmlDocPtr *docp);
 YAZ_EXPORT void yaz_rpnquery2xml(const Z_RPNQuery *rpn, xmlDocPtr *docp);
 

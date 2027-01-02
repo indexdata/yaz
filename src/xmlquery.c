@@ -265,14 +265,62 @@ static xmlNodePtr yaz_query2xml_rpnstructure(const Z_RPNStructure *zs,
             return yaz_query2xml_apt(zs->u.simple->u.attributesPlusTerm,
                                      parent);
         else if (zs->u.simple->which == Z_Operand_resultSetId)
-            return xmlNewChild(parent, /* NS */ 0, BAD_CAST "rset",
-                               BAD_CAST zs->u.simple->u.resultSetId);
+            return xmlNewTextChild(parent, /* NS */ 0, BAD_CAST "rset",
+                                   BAD_CAST zs->u.simple->u.resultSetId);
     }
     return 0;
 }
 
+/* Returns sz plus the size of zs as XML. Stops when the limit is passed.
+   An attribute value is two octets of BER or is shared by many terms, but
+   takes about 1 KB in the XML tree. So check size before making the tree */
+static size_t yaz_query2xml_size(const Z_RPNStructure *zs, size_t sz)
+{
+    if (sz > YAZ_QUERY2XML_MAX_SIZE)
+        return sz;
+    sz += YAZ_QUERY2XML_NODE_SIZE;
+    if (zs->which == Z_RPNStructure_complex)
+        return yaz_query2xml_size(zs->u.complex->s2,
+                                  yaz_query2xml_size(zs->u.complex->s1, sz));
+    if (zs->which == Z_RPNStructure_simple
+        && zs->u.simple->which == Z_Operand_APT)
+    {
+        const Z_AttributeList *al =
+            zs->u.simple->u.attributesPlusTerm->attributes;
+        const Z_Term *term = zs->u.simple->u.attributesPlusTerm->term;
+        for (int i = 0;
+             i < al->num_attributes && sz <= YAZ_QUERY2XML_MAX_SIZE; i++)
+        {
+            const Z_AttributeElement *element = al->attributes[i];
+            if (element->which == Z_AttributeValue_complex)
+            {
+                const Z_ComplexAttribute *ca = element->value.complex;
+                for (int j = 0;
+                     j < ca->num_list && sz <= YAZ_QUERY2XML_MAX_SIZE; j++)
+                {
+                    sz += YAZ_QUERY2XML_NODE_SIZE;
+                    if (ca->list[j]->which == Z_StringOrNumeric_string)
+                        sz += strlen(ca->list[j]->u.string);
+                }
+            }
+            else
+                sz += YAZ_QUERY2XML_NODE_SIZE;
+        }
+        if (term->which == Z_Term_general)
+            sz += term->u.general->len;
+        else if (term->which == Z_Term_characterString)
+            sz += strlen(term->u.characterString);
+    }
+    else if (zs->which == Z_RPNStructure_simple
+             && zs->u.simple->which == Z_Operand_resultSetId)
+        sz += strlen(zs->u.simple->u.resultSetId);
+    return sz;
+}
+
 static xmlNodePtr yaz_query2xml_rpn(const Z_RPNQuery *rpn, xmlNodePtr parent)
 {
+    if (yaz_query2xml_size(rpn->RPNStructure, 0) > YAZ_QUERY2XML_MAX_SIZE)
+        return 0;
     if (rpn->attributeSetId)
     {
         char oid_name_str[OID_STR_MAX];
