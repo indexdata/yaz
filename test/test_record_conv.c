@@ -1097,6 +1097,53 @@ static void tst_rdf_lookup_encoding(void)
     yaz_record_conv_destroy(p);
 }
 
+static int chop_test(yaz_record_conv_t p, const char *lead,
+                     const char *tail, int no_tails, const char *expect)
+{
+    WRBUF rec = wrbuf_alloc();
+    WRBUF out = wrbuf_alloc();
+    int i, ret;
+
+    wrbuf_puts(rec, "<record xmlns=\"http://www.loc.gov/MARC21/slim\">"
+               "<datafield tag=\"260\" ind1=\" \" ind2=\" \">"
+               "<subfield code=\"a\">");
+    wrbuf_puts(rec, lead);
+    for (i = 0; i < no_tails; i++)
+        wrbuf_puts(rec, tail);
+    wrbuf_puts(rec, "</subfield></datafield></record>");
+
+    ret = yaz_record_conv_record(p, wrbuf_buf(rec), wrbuf_len(rec), out) == 0
+        && strstr(wrbuf_cstr(out), expect);
+    wrbuf_destroy(out);
+    wrbuf_destroy(rec);
+    return ret;
+}
+
+/* trailing punctuation removed by chopPunctuation (MARC21slimUtils.xsl) */
+static void tst_convert6(void)
+{
+    yaz_record_conv_t p = 0;
+
+    YAZ_CHECK(conv_configure_test("<backend>"
+                                  "<xslt stylesheet="
+                                  "\"../etc/MARC21slim2MODS.xsl\"/>"
+                                  "</backend>",
+                                  0, &p));
+    if (!p)
+        return;
+    YAZ_CHECK(chop_test(p, "a", "", 0, "<place>a</place>"));
+    YAZ_CHECK(chop_test(p, "a, b", " :", 1, "<place>a, b</place>"));
+    YAZ_CHECK(chop_test(p, ". a", ".", 2, "<place>. a</place>"));
+    YAZ_CHECK(chop_test(p, "\xc3\xa6\xe2\x82\xac. &lt;", "; ", 3,
+                        ". &lt;</place>"));
+    YAZ_CHECK(chop_test(p, "", "", 0, "<place/>"));
+    YAZ_CHECK(chop_test(p, "", "/", 1, "<place/>"));
+    /* a tail too long to be removed with one template call per character */
+    YAZ_CHECK(chop_test(p, "a. b", ".:,;/ ", 1000, "<place>a. b</place>"));
+    YAZ_CHECK(chop_test(p, "", ".:,;/ ", 1000, "<place/>"));
+    yaz_record_conv_destroy(p);
+}
+
 #endif
 
 #if YAZ_HAVE_XML2
@@ -1226,6 +1273,7 @@ int main(int argc, char **argv)
     tst_convert3();
     tst_convert4();
     tst_convert5();
+    tst_convert6();
     tst_rdf_lookup_encoding();
     tst_xslt_import();
 #endif

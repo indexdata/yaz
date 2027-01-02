@@ -46,13 +46,31 @@
 
 	<xsl:template name="chopPunctuation">
 		<xsl:param name="chopString"/>
-		<xsl:variable name="length" select="string-length($chopString)"/>
+		<!-- Each level has its own copy of the string, so only pass on one
+		     half. The length is passed on too, so that it always gets
+		     smaller, also if the string is not valid UTF-8 -->
+		<xsl:param name="length" select="string-length($chopString)"/>
+		<xsl:variable name="last" select="substring($chopString,$length,1)"/>
 		<xsl:choose>
-			<xsl:when test="$length=0"/>
-			<xsl:when test="contains('.:,;/ ', substring($chopString,$length,1))">
-				<xsl:call-template name="chopPunctuation">
-					<xsl:with-param name="chopString" select="substring($chopString,1,$length - 1)"/>
-				</xsl:call-template>
+			<xsl:when test="not($last)"/>
+			<xsl:when test="contains('.:,;/ ', $last)">
+				<xsl:variable name="half" select="floor($length div 2)"/>
+				<xsl:variable name="tail" select="substring($chopString,$half + 1,$length - $half)"/>
+				<xsl:choose>
+					<xsl:when test="translate($tail,'.:,;/ ','')">
+						<xsl:value-of select="substring($chopString,1,$half)"/>
+						<xsl:call-template name="chopPunctuation">
+							<xsl:with-param name="chopString" select="$tail"/>
+							<xsl:with-param name="length" select="$length - $half"/>
+						</xsl:call-template>
+					</xsl:when>
+					<xsl:otherwise>
+						<xsl:call-template name="chopPunctuation">
+							<xsl:with-param name="chopString" select="substring($chopString,1,$half)"/>
+							<xsl:with-param name="length" select="$half"/>
+						</xsl:call-template>
+					</xsl:otherwise>
+				</xsl:choose>
 			</xsl:when>
 			<xsl:when test="not($chopString)"/>
 			<xsl:otherwise><xsl:value-of select="$chopString"/></xsl:otherwise>
