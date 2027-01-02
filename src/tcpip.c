@@ -902,7 +902,6 @@ int tcpip_rcvconnect(COMSTACK h)
         if (sp->connect_phase == 0)
         {
             size_t connect_request_len = wrbuf_len(sp->connect_request);
-            sp->head_only = 1;
             if (connect_request_len > INT_MAX)
             {
                 cs_set_error(h, CSBUFSIZE, 0);
@@ -919,7 +918,11 @@ int tcpip_rcvconnect(COMSTACK h)
         if (sp->connect_phase == 1)
         {
             int code;
+            int head_only = sp->head_only;
+            /* reply from proxy has no content, whatever the caller has set */
+            sp->head_only = 1;
             r = tcpip_get(h, &sp->connect_response_buf, &sp->connect_response_len);
+            sp->head_only = head_only;
             yaz_log(log_level, "tcpip_rcvconnect connect get r=%ld", (long) r);
             if (r == 1)
                 return r;
@@ -941,7 +944,6 @@ int tcpip_rcvconnect(COMSTACK h)
                 cs_set_error(h, CSDENY, 0);
                 return -1;
             }
-            sp->head_only = 0;
             sp->connect_phase = 2;
         }
     }

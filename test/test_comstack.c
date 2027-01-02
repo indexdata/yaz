@@ -839,7 +839,7 @@ static void tst_redirect_connect(void)
 #endif
 }
 
-static void check_connect_surplus(int use_ssl)
+static void check_connect_surplus(int use_ssl, int head_only)
 {
     static const char reply[] =
         "HTTP/1.0 200 Connection established\r\n\r\n"
@@ -878,6 +878,8 @@ static void check_connect_surplus(int use_ssl)
        and must not be returned as if the TLS peer had sent it. */
     YAZ_CHECK_EQ(write(fd[1], reply, sizeof(reply) - 1), sizeof(reply) - 1);
     shutdown(fd[1], SHUT_WR);
+    /* Framing chosen up front for the target has to outlive the CONNECT */
+    YAZ_CHECK_EQ(cs_set_head_only(cs, head_only), 0);
     cs->state = CS_ST_CONNECTING;
     r = cs_rcvconnect(cs);
     saved_errno = errno;
@@ -892,10 +894,12 @@ static void check_connect_surplus(int use_ssl)
     }
     else
     {
+        int len = strlen(surplus) - (head_only ? strlen("data") : 0);
+
         YAZ_CHECK_EQ(r, 0);
         r = cs_get(cs, &buf, &bufsize);
-        YAZ_CHECK_EQ(r, strlen(surplus));
-        if (r == strlen(surplus))
+        YAZ_CHECK_EQ(r, len);
+        if (r == len)
             YAZ_CHECK(!memcmp(buf, surplus, r));
     }
     cs_close(cs);
@@ -905,9 +909,10 @@ static void check_connect_surplus(int use_ssl)
 
 static void tst_connect_surplus(void)
 {
-    check_connect_surplus(0);
+    check_connect_surplus(0, 0);
+    check_connect_surplus(0, 1);
 #if HAVE_GNUTLS_H
-    check_connect_surplus(1);
+    check_connect_surplus(1, 0);
 #endif
 }
 
