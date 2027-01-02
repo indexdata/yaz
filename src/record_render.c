@@ -300,7 +300,7 @@ static int replace_node(NMEM nmem, xmlNode *ptr,
         }
         else
         {
-            xmlNode *nptr = xmlNewTextLen(BAD_CAST res, len);
+            xmlNode *nptr = yaz_xml_new_text(res, len);
             xmlReplaceNode(ptr, nptr);
         }
         if (doc)

@@ -225,6 +225,9 @@ YAZ_EXPORT int yaz_marc_write_mode(yaz_marc_t mt, WRBUF wrbuf);
     \param type MarcXchange format (NULL for none)
     \retval 0 Creation successful and *root_ptr is "record" node
     \retval -1 ERROR
+
+    Libxml2 requires UTF-8. Use yaz_marc_iconv if the record has another
+    character set. Otherwise, what is not UTF-8 is replaced by U+FFFD.
 */
 YAZ_EXPORT
 int yaz_marc_write_xml(yaz_marc_t mt, xmlNode **root_ptr,
