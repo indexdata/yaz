@@ -103,9 +103,10 @@
 			<xsl:for-each select="marc:datafield[@tag=130]|marc:datafield[@tag=240]|marc:datafield[@tag=730][@ind2!=2]">
 				<titleInfo type="uniform">
 					<title>
+						<xsl:variable name="lastPart" select="marc:subfield[@code='n' or @code='p'][last()]"/>
 						<xsl:variable name="str">
-							<xsl:for-each select="marc:subfield">
-								<xsl:if test="(contains('adfhklmor',@code) and (not(../marc:subfield[@code='n' or @code='p']) or (following-sibling::marc:subfield[@code='n' or @code='p'])))">
+							<xsl:for-each select="marc:subfield[not($lastPart)]|$lastPart/preceding-sibling::marc:subfield">
+								<xsl:if test="contains('adfhklmor',@code)">
 									<xsl:value-of select="text()"/><xsl:text> </xsl:text>
 								</xsl:if>
 							</xsl:for-each>
@@ -639,10 +640,11 @@
 
 
 			<xsl:for-each select="marc:controlfield[@tag=041]">
+				<xsl:variable name="source" select="marc:subfield[@code='2'][1]"/>
 				<xsl:for-each select="marc:subfield[@code='a' or @code='d' or @code='e']">
 					<language>
 						<xsl:choose>
-							<xsl:when test="../marc:subfield[@code='2']">
+							<xsl:when test="$source">
 								<xsl:attribute name="authority">rfc3066</xsl:attribute>
 							</xsl:when>
 							<xsl:otherwise>
@@ -875,14 +877,16 @@
 			</xsl:for-each>
 
 			<xsl:for-each select="marc:datafield[@tag=050]">
-				<xsl:for-each select="marc:subfield[@code='b']">
+				<!-- MARC 21 allows one $b per 050; use the first only -->
+				<xsl:variable name="itemNumber" select="marc:subfield[@code='b'][1]"/>
+				<xsl:for-each select="$itemNumber">
 					<classification authority="lcc">
 						<xsl:value-of select="preceding-sibling::marc:subfield[@code='a'][1]"/>
 						<xsl:text> </xsl:text>
 						<xsl:value-of select="text()"/>
 					</classification>
 				</xsl:for-each>
-				<xsl:for-each select="marc:subfield[@code='a'][not(following-sibling::marc:subfield[@code='b'])]">
+				<xsl:for-each select="marc:subfield[@code='a'][not($itemNumber)]|$itemNumber/following-sibling::marc:subfield[@code='a']">
 					<classification authority="lcc">
 						<xsl:value-of select="text()"/>
 					</classification>
@@ -1412,7 +1416,8 @@
 					</recordChangeDate>
 				</xsl:for-each>
 
-				<xsl:for-each select="marc:controlfield[@tag=001]">
+				<!-- MARC 21 allows one 001 per record; use the first only -->
+				<xsl:for-each select="marc:controlfield[@tag=001][1]">
 					<recordIdentifier>
 						<xsl:if test="../marc:controlfield[@tag=003]">
 							<xsl:attribute name="source">
@@ -1491,7 +1496,7 @@
 	</xsl:template>
 
 	<xsl:template name="relatedPart">
-		<xsl:for-each select="marc:subfield[@code='n'][preceding-sibling::marc:subfield[@code='t']]">
+		<xsl:for-each select="marc:subfield[@code='t'][1]/following-sibling::marc:subfield[@code='n']">
 			<partNumber>
 				<xsl:value-of select="."/>
 			</partNumber>
@@ -1736,9 +1741,11 @@
 		<xsl:param name="axis"/>
 		<xsl:param name="beforeCodes"/>
 		<xsl:param name="afterCodes"/>
+		<xsl:variable name="before" select="count(marc:subfield[@code=$axis][last()]/preceding-sibling::marc:subfield)"/>
+		<xsl:variable name="after" select="count(marc:subfield[@code=$axis][1]/following-sibling::marc:subfield)"/>
 		<xsl:variable name="str">
 			<xsl:for-each select="marc:subfield">
-				<xsl:if test="contains($anyCodes, @code) or (contains($beforeCodes,@code) and following-sibling::marc:subfield[@code=$axis]) or (contains($afterCodes,@code) and preceding-sibling::marc:subfield[@code=$axis])">
+				<xsl:if test="contains($anyCodes, @code) or (contains($beforeCodes,@code) and $before >= position()) or (contains($afterCodes,@code) and position() > last() - $after)">
 					<xsl:value-of select="text()"/><xsl:text> </xsl:text>
 				</xsl:if>
 			</xsl:for-each>

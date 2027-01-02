@@ -379,6 +379,69 @@ static void tst_convert1(void)
     yaz_record_conv_destroy(p);
 }
 
+static void tst_convert_mods(void)
+{
+    yaz_record_conv_t p = 0;
+    const char *marcxml_rec =
+        "<record xmlns=\"http://www.loc.gov/MARC21/slim\">"
+        "<controlfield tag=\"001\">id1</controlfield>"
+        "<controlfield tag=\"001\">id2</controlfield>"
+        "<controlfield tag=\"003\">source</controlfield>"
+        "<datafield tag=\"050\" ind1=\"0\" ind2=\"0\">"
+        "<subfield code=\"a\">class</subfield>"
+        "<subfield code=\"b\">item1</subfield>"
+        "<subfield code=\"b\">item2</subfield>"
+        "<subfield code=\"a\">alt</subfield>"
+        "</datafield>"
+        "<datafield tag=\"240\" ind1=\"0\" ind2=\"0\">"
+        "<subfield code=\"a\">a</subfield>"
+        "<subfield code=\"n\">n1</subfield>"
+        "<subfield code=\"f\">f</subfield>"
+        "<subfield code=\"n\">n2</subfield>"
+        "<subfield code=\"k\">k</subfield>"
+        "</datafield>"
+        "<datafield tag=\"245\" ind1=\"0\" ind2=\"0\">"
+        "<subfield code=\"a\">a. title.:,;/ ./</subfield>"
+        "</datafield>"
+        "<datafield tag=\"711\" ind1=\"0\" ind2=\"0\">"
+        "<subfield code=\"n\">n3</subfield>"
+        "<subfield code=\"g\">g1</subfield>"
+        "<subfield code=\"t\">t</subfield>"
+        "<subfield code=\"g\">g2</subfield>"
+        "<subfield code=\"n\">n4</subfield>"
+        "</datafield>"
+        "</record>";
+    WRBUF w = wrbuf_alloc();
+
+    YAZ_CHECK(conv_configure_test("<backend>"
+                                  "<xslt stylesheet="
+                                  "\"../etc/MARC21slim2MODS.xsl\"/>"
+                                  "</backend>",
+                                  0, &p));
+    if (p)
+    {
+        YAZ_CHECK(!yaz_record_conv_record(p, marcxml_rec,
+                                          strlen(marcxml_rec), w));
+        /* a second 050 $b or 001 does not copy 050 $a or 003 again */
+        YAZ_CHECK(strstr(wrbuf_cstr(w), ">class item1<"));
+        YAZ_CHECK(!strstr(wrbuf_cstr(w), ">class item2<"));
+        YAZ_CHECK(strstr(wrbuf_cstr(w), ">alt<"));
+        YAZ_CHECK(strstr(wrbuf_cstr(w), "\"source\">id1<"));
+        YAZ_CHECK(!strstr(wrbuf_cstr(w), "\"source\">id2<"));
+        /* subfields picked by where they stand relative to $n and $t */
+        YAZ_CHECK(strstr(wrbuf_cstr(w), "<title>a f</title>"));
+        YAZ_CHECK(strstr(wrbuf_cstr(w), "<partNumber>n1 f n2 k<"));
+        YAZ_CHECK(strstr(wrbuf_cstr(w), "<title>t g2</title>"));
+        YAZ_CHECK(strstr(wrbuf_cstr(w), "<namePart>n3 g1</namePart>"));
+        YAZ_CHECK(!strstr(wrbuf_cstr(w), "<partNumber>n3<"));
+        YAZ_CHECK(strstr(wrbuf_cstr(w), "<partNumber>n4<"));
+        /* only the punctuation at the end is removed */
+        YAZ_CHECK(strstr(wrbuf_cstr(w), "<title>a. title</title>"));
+        yaz_record_conv_destroy(p);
+    }
+    wrbuf_destroy(w);
+}
+
 static void tst_convert2(void)
 {
     yaz_record_conv_t p = 0;
@@ -1158,6 +1221,7 @@ int main(int argc, char **argv)
 #endif
 #if YAZ_HAVE_XSLT
     tst_convert1();
+    tst_convert_mods();
     tst_convert2();
     tst_convert3();
     tst_convert4();
