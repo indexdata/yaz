@@ -2112,11 +2112,15 @@ static void srw_bend_update(association *assoc,
 }
 
 /* check if path is OK (1); BAD (0) */
-static int check_path(const char *path)
+static int check_path(const char *path, const char *docpath)
 {
     if (*path != '/')
         return 0;
     if (strstr(path, ".."))
+        return 0;
+    /* an empty docpath matches every URL, also //tmp/a. Only an absolute
+       docpath may give access to an absolute file name */
+    if (yaz_is_abspath(path + 1) && !yaz_is_abspath(docpath))
         return 0;
     return 1;
 }
@@ -2231,7 +2235,7 @@ static void process_http_request(association *assoc, request *req)
     if (r == 2 && assoc->server && assoc->server->docpath
         && check_docpath(hreq->path, assoc->server->docpath))
     {
-        if (!check_path(hreq->path))
+        if (!check_path(hreq->path, assoc->server->docpath))
         {
             yaz_log(YLOG_LOG, "File %s access forbidden", hreq->path+1);
             p = z_get_HTTP_Response(o, 403);

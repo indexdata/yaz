@@ -612,6 +612,16 @@ static void tst_docpath(void)
     send_get(assoc, "/d/none.txt", "a.example", 404);
     send_search(assoc, "a.example", 200);
     YAZ_CHECK_EQ(searches[0], 2);
+
+    /* Only an absolute docpath serves a file named by an absolute path. */
+    servers[0].docpath = "/d";
+    send_get(assoc, "//d/none.txt", "a.example", 404);
+    servers[0].docpath = "";
+    send_get(assoc, "/d/none.txt", "a.example", 404);
+    send_get(assoc, "//d/none.txt", "a.example", 403);
+    servers[0].directory = ".";
+    send_get(assoc, "/d/none.txt", "a.example", 404);
+    send_get(assoc, "//d/none.txt", "a.example", 403);
     destroy_association(assoc);
     xfree(chan);
     gfs_server_list = 0;
