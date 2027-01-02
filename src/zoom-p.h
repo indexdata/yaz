@@ -44,6 +44,8 @@ struct ZOOM_connection_p {
     COMSTACK cs;
     char *host_port; /* without the login for a CONNECT proxy */
     char *connect_auth; /* user:password for CONNECT proxy of host_port */
+    WRBUF session_key; /* what cs was made with; NULL if there is no session,
+                          say because Init was rejected */
     int error;
     char *addinfo;
     char *diagset;
@@ -245,6 +247,7 @@ zoom_ret ZOOM_connection_Z3950_send_init(ZOOM_connection c);
 ZOOM_task ZOOM_connection_add_task(ZOOM_connection c, int which);
 void ZOOM_connection_remove_task(ZOOM_connection c);
 void ZOOM_connection_remove_tasks(ZOOM_connection c);
+WRBUF ZOOM_connection_session_key(ZOOM_connection c, const char *logical_url);
 int ZOOM_test_reconnect(ZOOM_connection c);
 
 ZOOM_record ZOOM_record_cache_lookup(ZOOM_resultset r, int pos,

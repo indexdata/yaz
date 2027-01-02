@@ -1874,6 +1874,9 @@ void ZOOM_handle_Z3950_apdu(ZOOM_connection c, Z_APDU *apdu)
             if (!df || c->error == ZOOM_ERROR_NONE)
                 ZOOM_set_error(c, ZOOM_ERROR_INIT, 0); /* default error */
             ZOOM_connection_remove_tasks(c);
+            /* the next connect must send Init again */
+            wrbuf_destroy(c->session_key);
+            c->session_key = 0;
         }
         else
         {
@@ -1884,9 +1887,9 @@ void ZOOM_handle_Z3950_apdu(ZOOM_connection c, Z_APDU *apdu)
             c->cookie_in = 0;
             if (cookie)
                 c->cookie_in = xstrdup(cookie);
-            if (ODR_MASK_GET(initrs->options, Z_Options_namedResultSets) &&
-                ODR_MASK_GET(initrs->protocolVersion, Z_ProtocolVersion_3))
-                c->support_named_resultsets = 1;
+            c->support_named_resultsets =
+                ODR_MASK_GET(initrs->options, Z_Options_namedResultSets) &&
+                ODR_MASK_GET(initrs->protocolVersion, Z_ProtocolVersion_3);
             if (c->tasks && c->tasks->which == ZOOM_TASK_CONNECT)
             {
                 ZOOM_connection_remove_task(c);

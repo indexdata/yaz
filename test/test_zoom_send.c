@@ -620,6 +620,147 @@ static void check_abandoned_redirect_on_connect(void)
     ZOOM_connection_destroy(c);
 }
 
+/* as when the socket is made */
+static void set_session_key(ZOOM_connection c, const char *peer)
+{
+    wrbuf_destroy(c->session_key);
+    c->session_key = ZOOM_connection_session_key(c, peer);
+}
+
+/* Connects when there is an open socket to peer (NULL: its own target).
+   Returns 1 if the socket was kept, 0 if a new connect is to be made */
+static int kept_peer(ZOOM_connection c, const char *host, int portnum,
+                     const char *peer, int mask)
+{
+    struct comstack cs;
+    int kept;
+
+    memset(&cs, 0, sizeof(cs));
+    cs.f_close = close_connection;
+    c->cs = &cs;
+    ZOOM_connection_remove_tasks(c);
+    if (peer)
+        set_session_key(c, peer);
+    ZOOM_connection_set_mask(c, mask);
+    closes = 0;
+    ZOOM_connection_connect(c, host, portnum);
+    kept = c->cs != 0;
+    YAZ_CHECK_EQ(ZOOM_connection_error(c, 0, 0), 0);
+    YAZ_CHECK_EQ(closes, !kept);
+    YAZ_CHECK_EQ(ZOOM_connection_is_idle(c), kept);
+    c->cs = 0; /* the test owns this in-memory transport */
+    set_session_key(c, c->host_port);
+    return kept;
+}
+
+static int kept(ZOOM_connection c, const char *host, int portnum)
+{
+    return kept_peer(c, host, portnum, 0, 0);
+}
+
+/* connect when there is a session already */
+static void check_connect_again(void)
+{
+    static const char *names[] = {
+        "proxy", "tproxy", "cookie", "clientIP", "group", "user", "pass",
+        "password", "check_cert", "cert_fname", "cafile", "charset", "lang",
+        "maximumRecordSize", "preferredMessageSize", 0
+    };
+    ZOOM_connection c = ZOOM_connection_create(0);
+
+    ZOOM_connection_option_set(c, "async", "1"); /* nothing gets opened */
+    ZOOM_connection_connect(c, "a", 210);
+    set_session_key(c, c->host_port);
+    YAZ_CHECK(kept(c, "a", 210));
+    YAZ_CHECK(kept(c, "a:210", 0));
+    YAZ_CHECK(kept(c, 0, 0));
+    YAZ_CHECK(kept(c, ZOOM_connection_option_get(c, "host"), 0));
+    YAZ_CHECK(!kept(c, "a", 211));
+    YAZ_CHECK(!kept(c, "b/db", 0));
+    YAZ_CHECK(!strcmp(c->host_port, "b/db"));
+
+    for (int i = 0; names[i]; i++)
+    {
+        ZOOM_connection_option_set(c, names[i], "1");
+        YAZ_CHECK(!kept(c, 0, 0));
+        YAZ_CHECK(kept(c, "b/db", 0));
+        ZOOM_connection_option_set(c, names[i], 0);
+        YAZ_CHECK(!kept(c, "b/db", 0));
+    }
+    /* empty is the same as not set */
+    ZOOM_connection_option_set(c, "user", "");
+    ZOOM_connection_option_set(c, "cafile", "");
+    YAZ_CHECK(kept(c, 0, 0));
+    ZOOM_connection_option_set(c, "authenticationMode", "url");
+    YAZ_CHECK(!kept(c, 0, 0));
+
+    /* waiting for a response, or redirected */
+    YAZ_CHECK(!kept_peer(c, 0, 0, 0, ZOOM_SELECT_READ));
+    YAZ_CHECK(!kept_peer(c, 0, 0, "http://moved/db", 0));
+
+    /* options in the host string */
+    YAZ_CHECK(!kept(c, "user=u1,proxy=p1,tcp:a", 0));
+    YAZ_CHECK(!strcmp(c->host_port, "tcp:a"));
+    YAZ_CHECK(!strcmp(c->user, "u1") && !strcmp(c->proxy, "p1"));
+    YAZ_CHECK(kept(c, "user=u1,proxy=p1,tcp:a", 0));
+    ZOOM_connection_option_set(c, "user", "u2");
+    YAZ_CHECK(!kept(c, 0, 0));
+    YAZ_CHECK(!strcmp(c->user, "u2"));
+    YAZ_CHECK(!kept(c, "user=,proxy=,tcp:a", 0));
+    YAZ_CHECK(!c->user && !c->proxy);
+    /* these are set for a session that is kept as well */
+    ZOOM_connection_option_set(c, "extraArgs", "x-key=bob");
+    YAZ_CHECK(kept(c, "extraArgs=x-key=alice,tcp:a", 0));
+    YAZ_CHECK(!strcmp(ZOOM_connection_option_get(c, "extraArgs"),
+                      "x-key=alice"));
+
+    /* login for a CONNECT proxy */
+    YAZ_CHECK(!kept(c, "connect:u:1@p,tcp:a", 0));
+    YAZ_CHECK(kept(c, "connect:u:1@p,tcp:a", 0));
+    YAZ_CHECK(!kept(c, "connect:u:2@p,tcp:a", 0));
+    YAZ_CHECK(kept(c, 0, 0));
+    YAZ_CHECK(!kept(c, "connect:p,tcp:a", 0));
+    YAZ_CHECK(!c->connect_auth);
+
+    /* option sru */
+    YAZ_CHECK(!kept(c, "sru=get,http:a/db", 0));
+    YAZ_CHECK(!strcmp(c->host_port, "http:a/db"));
+    YAZ_CHECK_EQ(c->sru_mode, zoom_sru_get);
+    YAZ_CHECK(kept(c, "sru=get,http:a/db", 0));
+    YAZ_CHECK(!kept(c, "a:80", 0));
+    YAZ_CHECK(!strcmp(c->host_port, "http://a:80"));
+    YAZ_CHECK(!kept(c, "a?k=1,2", 0));
+    YAZ_CHECK(!strcmp(c->host_port, "http://a?k=1,2"));
+    YAZ_CHECK(!kept(c, "sru=,tcp:a", 0));
+    YAZ_CHECK(!strcmp(c->host_port, "tcp:a"));
+    ZOOM_connection_destroy(c);
+}
+
+/* A socket is no session if Init is rejected */
+static void check_rejected_init(int result)
+{
+    ZOOM_connection c = ZOOM_connection_create(0);
+    struct comstack cs;
+    Z_APDU *apdu;
+
+    memset(&cs, 0, sizeof(cs));
+    cs.f_close = close_connection;
+    ZOOM_connection_option_set(c, "async", "1");
+    ZOOM_connection_connect(c, "a", 0);
+    c->cs = &cs;
+    set_session_key(c, c->host_port);
+    c->request_sent = Z_APDU_initRequest;
+    apdu = zget_APDU(c->odr_in, Z_APDU_initResponse);
+    *apdu->u.initResponse->result = result;
+    ZOOM_handle_Z3950_apdu(c, apdu);
+    YAZ_CHECK_EQ(ZOOM_connection_error(c, 0, 0),
+                 result ? 0 : ZOOM_ERROR_INIT);
+    ZOOM_connection_connect(c, 0, 0);
+    YAZ_CHECK_EQ(c->cs != 0, result);
+    c->cs = 0; /* the test owns this in-memory transport */
+    ZOOM_connection_destroy(c);
+}
+
 static void check_no_task(void)
 {
     ZOOM_connection c = ZOOM_connection_create(0);
@@ -939,6 +1080,9 @@ int main(int argc, char **argv)
     check_sort_without_search("myset");
     check_sort_of_dropped_search(0);
     check_sort_of_dropped_search(1);
+    check_connect_again();
+    check_rejected_init(0);
+    check_rejected_init(1);
     check_no_task();
     check_abandoned_redirect_on_connect();
     check_z3950_unexpected_response(Z_APDU_searchRequest,
