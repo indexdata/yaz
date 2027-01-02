@@ -68,7 +68,8 @@ TEST_PROGRAMS = \
     $(BINDIR)\test_zoom_record.exe \
     $(BINDIR)\test_zoom_record_cache.exe \
     $(BINDIR)\test_zoom_scan.exe \
-    $(BINDIR)\test_zoom_send.exe
+    $(BINDIR)\test_zoom_send.exe \
+    $(BINDIR)\test_zoom_shared_cache.exe
 
 # Use the library objects in an archive so tests can exercise private APIs.
 # The linker also omits implementations embedded or replaced by a test.

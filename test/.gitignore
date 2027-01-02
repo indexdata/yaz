@@ -60,6 +60,7 @@ test_zoom_record_cache
 test_zoom_release
 test_zoom_scan
 test_zoom_send
+test_zoom_shared_cache
 test_search_present
 test_sru_update
 test_gfs_log

@@ -29,6 +29,7 @@
 #include <yaz/snprintf.h>
 #include <yaz/copy_types.h>
 #include <yaz/sortspec.h>
+#include <yaz/diagbib1.h>
 #include "../src/zoom-p.h"
 
 static int writes;
@@ -180,6 +181,164 @@ static void check_sort_of_pending_search(void)
     ZOOM_connection_destroy(c);
 }
 
+static int put_any_request(COMSTACK cs, char *buf, int len)
+{
+    writes++;
+    return 0;
+}
+
+static int search_fails;
+static int search_status;
+
+/* answers each request sent, as a target where every search has 2 hits */
+static void check_requests(ZOOM_connection c, int expect_writes,
+                           int expect_error)
+{
+    writes = 0;
+    while (ZOOM_connection_exec_task(c))
+    {
+        while (c->request_sent)
+        {
+            /* in Z_APDU each response is numbered one above its request */
+            Z_APDU *apdu = zget_APDU(c->odr_in, c->request_sent + 1);
+
+            if (apdu->which == Z_APDU_searchResponse && search_fails)
+            {
+                Z_SearchResponse *res = apdu->u.searchResponse;
+
+                *res->searchStatus = 0;
+                if (search_status != -1)
+                    res->resultSetStatus = odr_intdup(c->odr_in,
+                                                      search_status);
+                res->records = (Z_Records *)
+                    odr_malloc(c->odr_in, sizeof(*res->records));
+                res->records->which = Z_Records_NSD;
+                res->records->u.nonSurrogateDiagnostic =
+                    zget_DefaultDiagFormat(c->odr_in,
+                                           YAZ_BIB1_DATABASE_UNAVAILABLE, 0);
+            }
+            else if (apdu->which == Z_APDU_searchResponse)
+                *apdu->u.searchResponse->resultCount = 2;
+            ZOOM_handle_Z3950_apdu(c, apdu);
+            odr_reset(c->odr_in);
+        }
+    }
+    YAZ_CHECK(ZOOM_connection_is_idle(c));
+    YAZ_CHECK_EQ(writes, expect_writes);
+    YAZ_CHECK_EQ(ZOOM_connection_error(c, 0, 0), expect_error);
+}
+
+/* When two result sets share a name on the target, the later search owns
+   the set. The earlier one must neither present from it nor sort it. */
+static void check_replaced_resultset(int named, const char *setname)
+{
+    ZOOM_connection c = ZOOM_connection_create(0);
+    ZOOM_resultset a, b, d, e;
+    struct comstack cs;
+    int replaced = !named || setname;
+    int error = replaced ? YAZ_BIB1_SPECIFIED_RESULT_SET_DOES_NOT_EXIST : 0;
+
+    memset(&cs, 0, sizeof(cs));
+    cs.f_put = put_any_request;
+    c->cs = &cs;
+    c->async = 1;
+    c->support_named_resultsets = named;
+    ZOOM_connection_option_set(c, "setname", setname);
+
+    a = ZOOM_connection_search_pqf(c, "a");
+    ZOOM_resultset_records(a, 0, 0, 1);
+    b = ZOOM_connection_search_pqf(c, "b");
+    check_requests(c, 3, 0);
+
+    /* b was searched last and owns its set */
+    ZOOM_resultset_records(b, 0, 0, 1);
+    check_requests(c, 1, 0);
+
+    /* already fetched: served from the cache, nothing is sent */
+    ZOOM_resultset_records(a, 0, 0, 1);
+    check_requests(c, 0, 0);
+    YAZ_CHECK(ZOOM_resultset_record_immediate(a, 0));
+
+    /* refused as if the target had said so: the fetch from b goes too */
+    ZOOM_resultset_records(a, 0, 1, 1);
+    ZOOM_resultset_records(b, 0, 1, 1);
+    check_requests(c, replaced ? 0 : 2, error);
+
+    ZOOM_resultset_sort(a, "yaz", "1=4 <");
+    check_requests(c, replaced ? 0 : 1, error);
+    ZOOM_resultset_sort(b, "yaz", "1=4 <");
+    check_requests(c, 1, 0);
+
+    /* b is released with a fetch queued, so that d may take its name */
+    d = ZOOM_connection_search_pqf(c, "d");
+    ZOOM_resultset_records(b, 0, 0, 1);
+    e = ZOOM_connection_search_pqf(c, "e");
+    ZOOM_resultset_release(b);
+    check_requests(c, 1, YAZ_BIB1_SPECIFIED_RESULT_SET_DOES_NOT_EXIST);
+
+    /* the search for e never went out: there is no set of e to sort */
+    ZOOM_resultset_sort(e, "yaz", "1=4 <");
+    check_requests(c, 0, YAZ_BIB1_SPECIFIED_RESULT_SET_DOES_NOT_EXIST);
+
+    c->cs = 0; /* the test owns this in-memory transport */
+    ZOOM_resultset_destroy(a);
+    ZOOM_resultset_destroy(b);
+    ZOOM_resultset_destroy(d);
+    ZOOM_resultset_destroy(e);
+    ZOOM_connection_destroy(c);
+}
+
+/* The search for b fails. status is its resultSetStatus, -1 if absent. If it
+   made no set, the target may still have the set of a */
+static void check_rejected_replacement(int status, int replaced)
+{
+    ZOOM_connection c = ZOOM_connection_create(0);
+    ZOOM_resultset a, b, d;
+    struct comstack cs;
+    int error = YAZ_BIB1_SPECIFIED_RESULT_SET_DOES_NOT_EXIST;
+
+    memset(&cs, 0, sizeof(cs));
+    cs.f_put = put_any_request;
+    c->cs = &cs;
+    c->async = 1;
+    a = ZOOM_connection_search_pqf(c, "a");
+    check_requests(c, 1, 0);
+
+    search_fails = 1;
+    search_status = status;
+    b = ZOOM_connection_search_pqf(c, "b");
+    check_requests(c, 1, YAZ_BIB1_DATABASE_UNAVAILABLE);
+    ZOOM_resultset_records(a, 0, 0, 1);
+    check_requests(c, replaced ? 0 : 1, replaced ? error : 0);
+    ZOOM_resultset_sort(a, "yaz", "1=4 <");
+    check_requests(c, replaced ? 0 : 1, replaced ? error : 0);
+    if (!replaced)
+    {   /* b must not sort the set of a */
+        ZOOM_resultset_sort(b, "yaz", "1=4 <");
+        check_requests(c, 0, error);
+    }
+
+    /* not known what became of the set if there is no response */
+    d = ZOOM_connection_search_pqf(c, "d");
+    YAZ_CHECK(ZOOM_connection_exec_task(c));
+    c->request_sent = 0;
+    ZOOM_connection_remove_tasks(c);
+    ZOOM_resultset_records(a, 0, 1, 1);
+    check_requests(c, 0, error);
+    ZOOM_resultset_destroy(d);
+    d = ZOOM_connection_search_pqf(c, "d");
+    check_requests(c, 1, YAZ_BIB1_DATABASE_UNAVAILABLE);
+    ZOOM_resultset_records(a, 0, 1, 1);
+    check_requests(c, 0, error);
+    search_fails = 0;
+
+    c->cs = 0; /* the test owns this in-memory transport */
+    ZOOM_resultset_destroy(a);
+    ZOOM_resultset_destroy(b);
+    ZOOM_resultset_destroy(d);
+    ZOOM_connection_destroy(c);
+}
+
 static int closes;
 
 static int rcvconnect_ready(COMSTACK cs)
@@ -257,11 +416,12 @@ static void close_connection(COMSTACK cs)
 static void check_redirect_encoding_failure(void)
 {
     ZOOM_connection c = ZOOM_connection_create(0);
-    ZOOM_task task = ZOOM_connection_add_task(c, ZOOM_TASK_SEARCH);
+    ZOOM_resultset r;
     struct comstack cs;
 
-    memset(&task->u, 0, sizeof(task->u));
-    task->running = 1;
+    c->async = 1;
+    r = ZOOM_connection_search_pqf(c, "a");
+    c->tasks->running = 1;
     memset(&cs, 0, sizeof(cs));
     cs.event = CS_CONNECT;
     cs.f_rcvconnect = rcvconnect_ready;
@@ -283,6 +443,7 @@ static void check_redirect_encoding_failure(void)
     YAZ_CHECK(ZOOM_connection_is_idle(c));
     YAZ_CHECK_EQ(c->no_redirects, 0);
     c->cs = 0; /* the test owns this in-memory transport */
+    ZOOM_resultset_destroy(r);
     ZOOM_connection_destroy(c);
 }
 
@@ -674,6 +835,73 @@ static void check_z3950_package_response(void)
     odr_destroy(odr);
 }
 
+#if YAZ_HAVE_XML2
+static const char *expect_query;
+static const char *expect_sort;
+
+static int put_sru_request(COMSTACK cs, char *buf, int len)
+{
+    WRBUF w = wrbuf_alloc();
+
+    wrbuf_write(w, buf, len);
+    YAZ_CHECK(strstr(wrbuf_cstr(w), expect_query));
+    YAZ_CHECK(!expect_sort || strstr(wrbuf_cstr(w), expect_sort));
+    wrbuf_destroy(w);
+    writes++;
+    return 0;
+}
+
+/* The application reuses its query object while the request is still queued.
+   A result set or scan set must still send the query it was created with. */
+static void check_sru_query_reuse(int scan, const char *strategy,
+                                  const char *query, const char *sort)
+{
+    ZOOM_connection c = ZOOM_connection_create(0);
+    ZOOM_query q = ZOOM_query_create();
+    ZOOM_resultset r = 0;
+    ZOOM_scanset s = 0;
+    struct comstack cs;
+
+    memset(&cs, 0, sizeof(cs));
+    cs.f_put = put_sru_request;
+    c->cs = &cs;
+    c->async = 1; /* just queue the task */
+    c->sru_mode = zoom_sru_get;
+    c->host_port = xstrdup("http://example.org/db");
+    c->sru_version = xstrdup("1.2");
+
+    YAZ_CHECK_EQ(ZOOM_query_cql(q, "public"), 0);
+    if (strategy)
+        YAZ_CHECK_EQ(ZOOM_query_sortby2(q, strategy, "title <"), 0);
+    if (scan)
+        s = ZOOM_connection_scan1(c, q);
+    else
+        r = ZOOM_connection_search(c, q);
+    YAZ_CHECK_EQ(ZOOM_query_cql(q, "staff"), 0);
+    if (strategy)
+        YAZ_CHECK_EQ(ZOOM_query_sortby2(q, strategy, "author <"), 0);
+
+    expect_query = query;
+    expect_sort = sort;
+    writes = 0;
+    if (scan)
+    {
+        YAZ_CHECK_EQ(ZOOM_connection_srw_send_scan(c), zoom_pending);
+    }
+    else
+    {
+        YAZ_CHECK_EQ(ZOOM_connection_srw_send_search(c), zoom_pending);
+    }
+    YAZ_CHECK_EQ(writes, 1);
+
+    ZOOM_resultset_destroy(r);
+    ZOOM_scanset_destroy(s);
+    ZOOM_query_destroy(q);
+    c->cs = 0; /* the test owns this in-memory transport */
+    ZOOM_connection_destroy(c);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -682,6 +910,12 @@ int main(int argc, char **argv)
     check_encoding_failure(1);
     check_http_response_on_z3950();
     check_sort_of_pending_search();
+    check_replaced_resultset(0, 0);
+    check_replaced_resultset(1, 0);
+    check_replaced_resultset(1, "x");
+    check_rejected_replacement(Z_SearchResponse_none, 0);
+    check_rejected_replacement(-1, 0);
+    check_rejected_replacement(Z_SearchResponse_subset, 1);
     check_redirect_encoding_failure();
 #if HAVE_SYS_SOCKET_H
     check_connect_auth();
@@ -717,5 +951,11 @@ int main(int argc, char **argv)
     check_z3950_unexpected_response(0, Z_APDU_initResponse);
     check_z3950_unexpected_response(0, Z_APDU_scanResponse);
     check_z3950_package_response();
+#if YAZ_HAVE_XML2
+    check_sru_query_reuse(0, 0, "query=public", 0);
+    check_sru_query_reuse(0, "cql", "query=public%20SORTBY%20title", 0);
+    check_sru_query_reuse(0, "sru11", "query=public", "sortKeys=title");
+    check_sru_query_reuse(1, 0, "scanClause=public", 0);
+#endif
     YAZ_CHECK_TERM;
 }

@@ -296,12 +296,15 @@ ZOOM_API(ZOOM_connection)
     c->check_cert = 0;
     c->support_named_resultsets = 0;
     c->last_event = ZOOM_EVENT_NONE;
+    c->cert_used = 0;
+    c->init_other_info = 0;
     c->request_sent = 0;
 
     c->m_queue_front = 0;
     c->m_queue_back = 0;
 
     c->sru_version = 0;
+    c->sru_mode = zoom_sru_soap;
     c->no_redirects = 0;
     c->cookies = 0;
     c->location = 0;
@@ -657,6 +660,7 @@ ZOOM_API(void)
     ZOOM_options_destroy(c->options);
     ZOOM_connection_remove_tasks(c);
     ZOOM_connection_remove_events(c);
+    wrbuf_destroy(c->init_other_info);
     xfree(c->host_port);
     xfree(c->connect_auth);
     xfree(c->proxy);
@@ -742,6 +746,10 @@ ZOOM_resultset ZOOM_resultset_create(void)
     yaz_mutex_create(&r->mutex);
     resultset_use(1);
     r->mc_key = 0;
+    r->mc_contents = 0;
+    r->hitcount_pending = 0;
+    r->hitcount_oi = 0;
+    r->hitcount_precision = 0;
     r->live_set = 0;
     return r;
 }
@@ -764,15 +772,12 @@ ZOOM_API(ZOOM_resultset)
     ZOOM_resultset r = ZOOM_resultset_create();
     int start, count;
     const char *syntax, *elementSetName, *schema;
-    Z_SortKeySpecList *sort_spec = ZOOM_query_get_sortspec(q);
     yaz_log(c->log_api, "%p ZOOM_connection_search set %p query %p", c, r, q);
-    /* The sort request is sent when the search response arrives. Keep a
-       copy, as ZOOM_query_sortby may free the query's sort spec before that */
-    if (sort_spec)
-        r->r_sort_spec = yaz_clone_z_SortKeySpecList(sort_spec,
-                                                     odr_getmem(r->odr));
-    r->query = q;
-    ZOOM_query_addref(q);
+    /* The requests are sent later and, with SRU, a search is sent for each
+       retrieval. The application may use q for another search before that */
+    r->query = ZOOM_query_snapshot(q);
+    /* to be sent when the search response arrives */
+    r->r_sort_spec = ZOOM_query_get_sortspec(r->query);
 
     r->options = ZOOM_options_create_with_parent(c->options);
 
@@ -796,7 +801,7 @@ ZOOM_API(ZOOM_resultset)
     r->next = c->resultsets;
     c->resultsets = r;
 
-    ZOOM_memcached_resultset(r, q);
+    ZOOM_memcached_resultset(r);
 
     if (c->host_port && c->proto == PROTO_HTTP)
     {
@@ -878,7 +883,6 @@ ZOOM_API(int)
         }
     }
 
-    ZOOM_resultset_cache_reset(r);
     ZOOM_task task = ZOOM_connection_add_task(c, ZOOM_TASK_SORT);
     task->u.sort.resultset = r;
     task->u.sort.q = newq;
@@ -921,6 +925,7 @@ static void resultset_destroy(ZOOM_resultset r)
         odr_destroy(r->record_odr);
         yaz_mutex_destroy(&r->mutex);
         wrbuf_destroy(r->mc_key);
+        wrbuf_destroy(r->mc_contents);
         resultset_use(-1);
         xfree(r);
     }
@@ -1116,6 +1121,21 @@ static const char *http_url_of(const char *logical_url)
     return logical_url;
 }
 
+/* Returns 1 if the configured host is HTTP. Unlike c->proto, this is known
+   before the connection is made */
+int ZOOM_connection_is_http(ZOOM_connection c)
+{
+    const char *host;
+    CS_TYPE t;
+    enum oid_proto proto = PROTO_Z3950;
+    char *connect_host = 0;
+
+    if (c->host_port)
+        (void) cs_parse_host(c->host_port, &host, &t, &proto, &connect_host);
+    xfree(connect_host);
+    return proto == PROTO_HTTP;
+}
+
 /* Records the URL that we connect to. Cookies are stored without origin,
    so they are dropped unless the new URL has the origin of the previous
    one: what one server set must not be sent to another. This includes
@@ -1162,6 +1182,9 @@ static zoom_ret do_connect_host(ZOOM_connection c, const char *logical_url)
     if (!c->proxy)
         c->proxy_mode = 0;
 
+    /* the previous host may have used another protocol */
+    if (c->cs)
+        c->proto = PROTO_Z3950;
     if (c->cs && c->cs->protocol == PROTO_HTTP)
     {
 #if YAZ_HAVE_XML2
@@ -1177,6 +1200,7 @@ static zoom_ret do_connect_host(ZOOM_connection c, const char *logical_url)
         const char *cert_fname = ZOOM_options_get(c->options, "cert_fname");
         const char *cafile = ZOOM_options_get(c->options, "cafile");
 
+        c->cert_used = cert_fname && *cert_fname;
         if (cert_fname)
             cs_set_ssl_certificate_file(c->cs, cert_fname);
         if (cafile && *cafile)
@@ -1235,7 +1259,16 @@ ZOOM_API(ZOOM_record)
         ZOOM_options_get(s->options, "elementSetName");
     const char *schema =
         ZOOM_options_get(s->options, "schema");
+    ZOOM_connection c = s->connection;
 
+    /* Drop records from the cache if login or options have changed since. Not
+       if the search is already sent: as without a cache, the set is then
+       made with what was sent, and its response is still to come */
+    if (c && s->live_set <= 1
+        && !(c->tasks && c->tasks->running
+             && c->tasks->which == ZOOM_TASK_SEARCH
+             && c->tasks->u.search.resultset == s))
+        ZOOM_memcached_revalidate(c, s);
     return ZOOM_record_cache_lookup_i(s, pos, syntax, elementSetName, schema);
 }
 
@@ -1289,8 +1322,7 @@ ZOOM_API(ZOOM_scanset)
     scan->scan_response = 0;
     scan->srw_scan_response = 0;
 
-    scan->query = q;
-    ZOOM_query_addref(q);
+    scan->query = ZOOM_query_snapshot(q);
     scan->databaseNames = ZOOM_connection_get_databases(c, c->options,
                                             &scan->num_databaseNames,
                                             scan->odr);
@@ -1566,9 +1598,10 @@ ZOOM_API(int)
         && task->u.sort.resultset->live_set != 2)
     {
         /* The search was not answered by the target (task removed after an
-           error, or hit count taken from memcached/redis), so the target
-           has no such set. The set may still be searched later, so leave
-           the sort order that belongs to its query alone */
+           error, or hit count taken from memcached/redis), or a later
+           search has replaced the set, so the target has no such set. The
+           set may still be searched later, so leave the sort order that
+           belongs to its query alone */
         ZOOM_set_dset_error(c, YAZ_BIB1_SPECIFIED_RESULT_SET_DOES_NOT_EXIST,
                             "Bib-1", 0, 0);
     }
@@ -1595,6 +1628,11 @@ ZOOM_API(int)
             ret = send_package(c);
             break;
         case ZOOM_TASK_SORT:
+            /* Not before now, as the records are kept if the set can not be
+               sorted. The shared cache has the records in the order of the
+               query */
+            ZOOM_resultset_cache_reset(task->u.sort.resultset);
+            ZOOM_memcached_detach(task->u.sort.resultset);
             c->tasks->u.sort.resultset->r_sort_spec =
                 ZOOM_query_get_sortspec(c->tasks->u.sort.q);
             ret = send_Z3950_sort(c, c->tasks->u.sort.resultset);
@@ -1627,6 +1665,12 @@ static zoom_ret send_HTTP_redirect(ZOOM_connection c, const char *uri)
     gdu->u.HTTP_Request->method = odr_strdup(c->odr_out, "GET");
     z_HTTP_header_add(c->odr_out, &gdu->u.HTTP_Request->headers, "Accept",
                       "text/xml");
+    /* Cookies are only sent here, and a client certificate may be in use
+       since now. The response may depend on that, so do not share it. What is
+       shared is then not the result of a redirect, so it is right for
+       sessions with cookies as well */
+    if (c->tasks && c->tasks->which == ZOOM_TASK_SEARCH)
+        ZOOM_memcached_detach(c->tasks->u.search.resultset);
     yaz_cookies_request(c->cookies, c->odr_out, gdu->u.HTTP_Request);
     if (c->user && c->password)
     {
@@ -1770,7 +1814,7 @@ static void handle_http(ZOOM_connection c, Z_HTTP_Response *hres)
             ZOOM_set_HTTP_error(c, hres->code, 0, 0);
         else
         {
-            yaz_log(YLOG_LOG, "set error... addinfo=%s", addinfo ?
+            yaz_log(c->log_details, "set error... addinfo=%s", addinfo ?
                     addinfo : "NULL");
             ZOOM_set_error(c, ZOOM_ERROR_DECODE, addinfo);
         }
@@ -2302,6 +2346,9 @@ ZOOM_API(void) ZOOM_connection_close(ZOOM_connection c)
     c->location = 0;
     ZOOM_connection_set_mask(c, 0);
     c->state = STATE_IDLE;
+    c->cert_used = 0;
+    wrbuf_destroy(c->init_other_info);
+    c->init_other_info = 0;
     c->request_sent = 0;
 }
 
