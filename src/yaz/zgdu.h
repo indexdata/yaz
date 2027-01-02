@@ -247,6 +247,8 @@ YAZ_EXPORT int yaz_decode_http_response_first(const char *buf, int sz, int *code
     output may point to a partially decoded request; check the return value
     before using it. Malformed input sets OHTTP.
     Framing headers are validated using the same rules as cs_complete_auto.
+    A Content-Length header gives the exact size of the body: fewer bytes
+    than that set OHTTP, and bytes after them are ignored.
 */
 YAZ_EXPORT int yaz_decode_http_request(ODR o, Z_HTTP_Request **hr_p);
 /** \brief Decode an HTTP response from an ODR input buffer.
@@ -283,6 +285,11 @@ YAZ_EXPORT int yaz_encode_http_response(ODR o, Z_HTTP_Response *hr);
     \param o ODR encoding or printing handle
     \param hr HTTP request to encode
     \returns non-zero on success, zero on failure.
+
+    Content-Length is generated from hr->content_len. It is omitted only
+    when content_len is zero and hr->headers has no Content-Length. Supplied
+    Content-Length and Transfer-Encoding headers are omitted. The body is
+    written without chunked encoding.
 
     Invalid request-line or header characters cause failure with OHTTP
     before any bytes from this request are written. URI spaces and control
