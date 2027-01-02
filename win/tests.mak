@@ -165,7 +165,7 @@ $(OBJDIR)\test_client_connect.obj $(OBJDIR)\test_client_record.obj: $(CLIENTDIR)
 $(BINDIR)\test_gfs_vhosts.exe $(BINDIR)\test_statserv_startup.exe: $(SRCDIR)\statserv.c
 
 $(OBJDIR)\test_url_transport.obj: $(SRCDIR)\url.c
-	$(CPP) $(TEST_COPT) /Dcs_create_host2=test_url_create_host2 /Fo$@ $(SRCDIR)\url.c
+	$(CPP) $(TEST_COPT) /Dcs_create_host2=test_url_create_host2 /Dyaz_poll=test_url_poll /Fo$@ $(SRCDIR)\url.c
 
 $(BINDIR)\test_url.exe: $(OBJDIR)\test_url.obj $(OBJDIR)\test_url_transport.obj
 	$(LINK_TEST) $(OBJDIR)\test_url.obj $(OBJDIR)\test_url_transport.obj /out:$@

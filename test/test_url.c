@@ -13,6 +13,7 @@
 #include <yaz/test.h>
 #include <yaz/url.h>
 #include <yaz/comstack.h>
+#include <yaz/poll.h>
 #include <yaz/wrbuf.h>
 #include <yaz/snprintf.h>
 
@@ -28,10 +29,17 @@ static int chain;
 static int failure_mode;
 static char destinations[3][512];
 static char *requests[3];
+static unsigned io_pending;
+static int polled_mask;
 
 static int connect_stub(COMSTACK cs, void *address)
 {
     connect_calls++;
+    if (failure_mode == 6)
+    {
+        cs->io_pending = io_pending;
+        return 1;
+    }
     return failure_mode == 3 ? -1 : 0;
 }
 
@@ -94,6 +102,13 @@ COMSTACK test_url_create_host2(const char *uri, int flags, void **address,
     *address = 0;
     *proxy_mode = 0;
     return cs;
+}
+
+int test_url_poll(struct yaz_poll_fd *fds, int num_fds, int sec, int nsec)
+{
+    polled_mask = fds->input_mask;
+    fds->output_mask = yaz_poll_timeout;
+    return 0;
 }
 
 static void check_redirect(const char *uri, const char *location,
@@ -300,6 +315,24 @@ static void tst_decode_failure(void)
     yaz_url_destroy(url);
 }
 
+/* Urgent data gives an exception with select, so only wait for that when the
+   transport asks for it */
+static void check_wait(unsigned want, int expect_mask)
+{
+    yaz_url_t url = yaz_url_create();
+
+    connections = 0;
+    failure_mode = 6;
+    io_pending = want;
+    polled_mask = -1;
+    YAZ_CHECK(!yaz_url_exec(url, "http://example.org/path", "GET", 0, 0, 0));
+    YAZ_CHECK_EQ(polled_mask, expect_mask);
+    YAZ_CHECK(!strcmp(yaz_url_get_error(url),
+                      "timeout URL http://example.org/path"));
+    failure_mode = 0;
+    yaz_url_destroy(url);
+}
+
 static void tst_response_release(void)
 {
     yaz_url_t url = yaz_url_create();
@@ -335,6 +368,9 @@ int main(int argc, char **argv)
     YAZ_CHECK_LOG();
     tst_invalid_requests();
     tst_decode_failure();
+    check_wait(CS_WANT_READ, yaz_poll_read);
+    check_wait(CS_WANT_WRITE, yaz_poll_write);
+    check_wait(CS_WANT_WRITE|CS_WANT_EXCEPT, yaz_poll_write|yaz_poll_except);
     for (response_code = 301; response_code <= 307; response_code++)
         if (response_code == 301 || response_code == 302 || response_code == 307)
             tst_redirects();

@@ -89,7 +89,8 @@ test_retrieval_SOURCES = test_retrieval.c
 test_tpath_SOURCES = test_tpath.c
 test_timing_SOURCES = test_timing.c
 test_url_SOURCES = test_url.c ../src/url.c
-test_url_CPPFLAGS = $(AM_CPPFLAGS) -Dcs_create_host2=test_url_create_host2
+test_url_CPPFLAGS = $(AM_CPPFLAGS) -Dcs_create_host2=test_url_create_host2 \
+ -Dyaz_poll=test_url_poll
 test_query_charset_SOURCES = test_query_charset.c
 test_icu_SOURCES = test_icu.c
 test_match_glob_SOURCES = test_match_glob.c

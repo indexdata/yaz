@@ -283,6 +283,10 @@ struct comstack
 #define CS_WANT_READ 1
 /** Pending operation needs socket writability. */
 #define CS_WANT_WRITE 2
+/** Pending operation may fail in a way that only the exception set of select
+    shows. Do not wait for that set otherwise: it also shows urgent data, and
+    keeps doing so, since that data is not read. */
+#define CS_WANT_EXCEPT 4
 
 /** \brief Returns the last recorded event (CS_NONE, CS_CONNECT, etc.)
 
