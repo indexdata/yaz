@@ -23,6 +23,10 @@ typedef struct yaz_thread *yaz_thread_t;
     \param start_routine thread handler
     \param arg user data to be passed to handler
     \returns thread_id identifier if successful; NULL on failure
+
+    With POSIX threads the thread runs on a stack of the system's default
+    size, or of 2 MB where that default is smaller, which is enough for the
+    deepest nesting the YAZ decoders and query parsers accept.
  */
 YAZ_EXPORT yaz_thread_t yaz_thread_create(void *(*start_routine)(void *p), void *arg);
 

@@ -23,6 +23,9 @@
 
 #if YAZ_POSIX_THREADS
 #include <pthread.h>
+/* Nested BER and queries within our limits (ODR_MAX_STACK etc.) need about
+   550 KB of stack. The default is less for some C libraries, as musl */
+#define YAZ_THREAD_MIN_STACK (2 * 1024 * 1024)
 #endif
 #ifdef _WIN32
 #include <windows.h>
@@ -56,11 +59,25 @@ yaz_thread_t yaz_thread_create(void *(*start_routine)(void *p), void *arg)
 {
     yaz_thread_t t = xmalloc(sizeof(*t));
 #if YAZ_POSIX_THREADS
-    int r = pthread_create(&t->id, 0, start_routine, arg);
+    pthread_attr_t attr;
+    int r = pthread_attr_init(&attr);
+
+    if (!r)
+    {
+        size_t stack_size;
+
+        r = pthread_attr_getstacksize(&attr, &stack_size);
+        if (!r && stack_size < YAZ_THREAD_MIN_STACK)
+            r = pthread_attr_setstacksize(&attr, YAZ_THREAD_MIN_STACK);
+        if (!r)
+            r = pthread_create(&t->id, &attr, start_routine, arg);
+        pthread_attr_destroy(&attr);
+    }
     if (r)
     {
         xfree(t);
         t = 0;
+        errno = r;
     }
 #else
 #ifdef _WIN32
