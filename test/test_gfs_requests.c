@@ -167,11 +167,54 @@ static void tst_no_response(void)
     xfree(chan);
 }
 
+/* Stand-in for a TLS accept: cs->user tells what the next step blocks on. */
+static COMSTACK accept_step(COMSTACK cs)
+{
+    cs->io_pending = *(unsigned *) cs->user;
+    return cs;
+}
+
+static void tst_accept_mask(void)
+{
+    struct comstack cs;
+    IOCHAN chan = iochan_create(-1, ir_session, EVENT_INPUT, 0);
+    association *assoc;
+    unsigned want;
+
+    memset(&cs, 0, sizeof(cs));
+    cs.protocol = PROTO_Z3950;
+    cs.f_accept = accept_step;
+    cs.user = &want;
+    assoc = create_association(chan, &cs, 0);
+    assoc->cs_accept_mask = EVENT_INPUT;
+    iochan_setdata(chan, assoc);
+
+    /* The channel may only wait for the event that cs_accept needs next */
+    want = CS_WANT_WRITE;
+    ir_session(chan, EVENT_INPUT);
+    YAZ_CHECK_EQ(iochan_getflags(chan), EVENT_OUTPUT);
+    want = CS_WANT_READ;
+    ir_session(chan, EVENT_OUTPUT);
+    YAZ_CHECK_EQ(iochan_getflags(chan), EVENT_INPUT);
+    want = CS_WANT_WRITE;
+    ir_session(chan, EVENT_INPUT);
+    YAZ_CHECK_EQ(iochan_getflags(chan), EVENT_OUTPUT);
+    want = 0;
+    ir_session(chan, EVENT_OUTPUT);
+    YAZ_CHECK_EQ(iochan_getflags(chan), EVENT_INPUT);
+    YAZ_CHECK_EQ(assoc->cs_accept_mask, 0);
+    YAZ_CHECK_EQ(assoc->cs_get_mask, EVENT_INPUT);
+
+    destroy_association(assoc);
+    xfree(chan);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
     YAZ_CHECK_LOG();
     statserv_getcontrol()->bend_init = init;
     tst_no_response();
+    tst_accept_mask();
     YAZ_CHECK_TERM;
 }
