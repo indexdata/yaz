@@ -15,6 +15,7 @@
 #include <yaz/wrbuf.h>
 #include <yaz/querytowrbuf.h>
 #include <yaz/pquery.h>
+#include <yaz/facet.h>
 #include <yaz/oid_db.h>
 #include <yaz/test.h>
 
@@ -322,6 +323,68 @@ static void tst_result_attr(void)
     odr_destroy(odr);
 }
 
+/* Writes a facet whose use attribute holds the string s1 (and s2), followed
+   by a numeric facet, and reads the text back: there are still two facets,
+   the first with the string expect_use. A value of two members is reported
+   as an error, since it is not one field name */
+static int expect_facet(const char *s1, const char *s2, const char *expect_use)
+{
+    ODR odr = odr_createmem(ODR_ENCODE);
+    WRBUF w = wrbuf_alloc();
+    Z_FacetList *fl = yaz_pqf_parse_facet_list(odr, "@attr 1=x, @attr 1=4");
+    Z_ComplexAttribute *c =
+        fl->elements[0]->attributes->attributes[0]->value.complex;
+    Z_StringOrNumeric son[2], *list[2];
+    struct yaz_facet_attr av;
+    int res = 0;
+
+    list[0] = son;
+    list[1] = son + 1;
+    son[0].which = son[1].which = Z_StringOrNumeric_string;
+    son[0].u.string = odr_strdup(odr, s1);
+    son[1].u.string = odr_strdup_null(odr, s2);
+    c->list = list;
+    c->num_list = s2 ? 2 : 1;
+
+    yaz_facet_attr_init(&av);
+    yaz_facet_attr_get_z_attributes(fl->elements[0]->attributes, &av);
+    YAZ_CHECK_EQ(av.errcode != 0, s2 != 0);
+
+    yaz_facet_list_to_wrbuf(w, fl);
+    fl = yaz_pqf_parse_facet_list(odr, wrbuf_cstr(w));
+    if (fl && fl->num == 2)
+    {
+        yaz_facet_attr_init(&av);
+        yaz_facet_attr_get_z_attributes(fl->elements[0]->attributes, &av);
+        res = !av.errcode && av.useattr && !strcmp(av.useattr, expect_use)
+            && fl->elements[0]->attributes->attributes[0]->which ==
+            Z_AttributeValue_complex
+            && fl->elements[1]->attributes->attributes[0]->which ==
+            Z_AttributeValue_numeric;
+    }
+    wrbuf_destroy(w);
+    odr_destroy(odr);
+    return res;
+}
+
+static void tst_facet_list(void)
+{
+    YAZ_CHECK(expect_facet("a", 0, "a"));
+    YAZ_CHECK(expect_facet("a b", 0, "a b"));
+    YAZ_CHECK(expect_facet("a=1", 0, "a=1"));
+    YAZ_CHECK(expect_facet("a,", 0, "a,"));
+    YAZ_CHECK(expect_facet("a,@1=b", 0, "a,@1=b"));
+    YAZ_CHECK(expect_facet("a\\,@1=b", 0, "a\\,@1=b"));
+    YAZ_CHECK(expect_facet("a", "@1=b", "a,@1=b"));
+    YAZ_CHECK(expect_facet("a", "@attr 1=b ", "a,@attr 1=b "));
+    YAZ_CHECK(expect_facet("", 0, ""));
+    YAZ_CHECK(expect_facet("7", 0, "7"));
+    YAZ_CHECK(expect_facet("007", 0, "007"));
+    YAZ_CHECK(expect_facet("99999999999999999999", 0, "99999999999999999999"));
+    YAZ_CHECK(expect_facet("7a", 0, "7a"));
+    YAZ_CHECK(expect_facet("0", "7", "0,7"));
+}
+
 int main (int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -331,6 +394,7 @@ int main (int argc, char **argv)
     tst_complexity();
     tst_scan();
     tst_term_type();
+    tst_facet_list();
     YAZ_CHECK_TERM;
 }
 

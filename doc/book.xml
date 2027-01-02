@@ -8595,6 +8595,11 @@ int cql_transform_rpn2cql_wrbuf(cql_transform_t ct,
     <replaceable>type</replaceable><literal>=</literal><replaceable>value</replaceable>,
     where <replaceable>type</replaceable> is an integer and
     <replaceable>value</replaceable> is a string or an integer.
+    A comma always separates facets, so a comma that belongs to
+    <replaceable>value</replaceable> is written <literal>\x2c</literal>.
+    A value that consists of digits only is an integer; escape a digit
+    to make it a string, e.g. <literal>\x3007</literal> for
+    <literal>007</literal>.
    </para>
    <para>
     There is no formal facets attribute set (it is not given in the

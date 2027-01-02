@@ -276,15 +276,47 @@ void wrbuf_diags(WRBUF b, int num_diagnostics, Z_DiagRec **diags)
     }
 }
 
+static void yaz_facet_attribute_to_wrbuf(WRBUF w,
+                                         const Z_AttributeElement *element)
+{
+    WRBUF attr = wrbuf_alloc();
+    const char *prefix = 0;
+
+    /* the reader takes a value of digits only, or an empty one, for an
+       integer: a string like that needs an escape to stay a string */
+    if (element->which == Z_AttributeValue_complex &&
+        element->value.complex->num_list == 1 &&
+        element->value.complex->list[0]->which == Z_StringOrNumeric_string)
+    {
+        const char *s = element->value.complex->list[0]->u.string;
+
+        if (!s[strspn(s, "0123456789")])
+            prefix = *s ? "\\x3" : "\\x00";
+    }
+    yaz_attribute_element_to_wrbuf(attr, element);
+    for (const char *cp = wrbuf_cstr(attr); *cp; cp++)
+    {
+        /* the reader splits at every comma, also a quoted one */
+        if (*cp == ',')
+            wrbuf_puts(w, "\\x2c");
+        else
+            wrbuf_putc(w, *cp);
+        if (*cp == '=' && prefix)
+            wrbuf_puts(w, prefix);
+    }
+    wrbuf_destroy(attr);
+}
+
 void yaz_facet_list_to_wrbuf(WRBUF w, const Z_FacetList *fl)
 {
     for (int i = 0; i < fl->num; i++)
     {
-        Z_FacetField *ff = fl->elements[i];
+        Z_AttributeList *al = fl->elements[i]->attributes;
 
         if (i)
             wrbuf_puts(w, ", ");
-        yaz_attributes_to_wrbuf(w, ff->attributes);
+        for (int j = 0; j < al->num_attributes; j++)
+            yaz_facet_attribute_to_wrbuf(w, al->attributes[j]);
     }
 }
 
