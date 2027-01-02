@@ -946,6 +946,21 @@ const char *yaz_check_http_redirect(ODR odr, const char *uri,
         }
     }
     *same_origin = yaz_http_same_origin(base, location);
+    /* uri may end with a space and a local address to connect from. Use
+       it for the redirect too. It is put after a / and a #, so that it is
+       not part of the host or the request. */
+    const char *source = strchr(base, ' ');
+    if (source)
+    {
+        const char *path = strstr(location, "://") + 3;
+        size_t sz = strlen(location) + strlen(source) + 3;
+        char *target = odr_malloc(odr, sz);
+
+        path += strcspn(path, "/?");
+        yaz_snprintf(target, sz, "%.*s%s%s#%s", (int) (path - location),
+                     location, *path == '/' ? "" : "/", path, source);
+        location = target;
+    }
     if (comma)
     {
         size_t prefix_len = comma + 1 - uri;

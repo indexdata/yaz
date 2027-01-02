@@ -136,6 +136,7 @@ typedef struct tcpip_state
     char *host_port;
     struct addrinfo *ai;
     struct addrinfo *ai_connect;
+    struct addrinfo *ai_bind; /* addresses that bind_host resolved to */
     int ipv6_only;
 #if RESOLVER_THREAD
     int pipefd[2];
@@ -202,6 +203,7 @@ static struct tcpip_state *tcpip_state_create(void)
     sp->host_port = 0;
     sp->ai = 0;
     sp->ai_connect = 0;
+    sp->ai_bind = 0;
 #if RESOLVER_THREAD
     sp->pipefd[0] = sp->pipefd[1] = -1;
     sp->port = 0;
@@ -235,6 +237,8 @@ static void tcpip_state_destroy(tcpip_state *sp)
 #endif
     if (sp->ai)
         freeaddrinfo(sp->ai);
+    if (sp->ai_bind)
+        freeaddrinfo(sp->ai_bind);
     xfree(sp->altbuf);
     xfree(sp->bind_host);
     xfree(sp->host_port);
@@ -571,18 +575,73 @@ struct addrinfo *tcpip_getaddrinfo(const char *host_and_port,
     return res;
 }
 
+static int bind_source(int s, struct addrinfo *ai)
+{
+    int r = -1;
+
+#ifndef _WIN32
+    int one = 1;
+    if (setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (char*)
+                   &one, sizeof(one)) < 0)
+        return -1;
+#endif
+    for (struct addrinfo *a = ai; a; a = a->ai_next)
+    {
+        r = bind(s, a->ai_addr, a->ai_addrlen);
+        if (!r)
+            break;
+    }
+    return r;
+}
+
+/* Returns a new socket for ai. It is bound to the local address to connect
+   from, if there is one. Returns -1 on failure, for example if one address
+   is IPv4 and the other is IPv6. The next address may still work then. */
+static int create_socket(COMSTACK h, struct addrinfo *ai, int ipv6_only)
+{
+    tcpip_state *sp = (tcpip_state *)h->cprivate;
+    int s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+
+    if (s == -1)
+        return -1;
+    if ((ai->ai_family == AF_INET6 && ipv6_only >= 0 &&
+         setsockopt(s,
+                    IPPROTO_IPV6,
+                    IPV6_V6ONLY, &ipv6_only, sizeof(ipv6_only)))
+        || (sp->bind_host && bind_source(s, sp->ai_bind)))
+    {
+#ifdef _WIN32
+        closesocket(s);
+#else
+        close(s);
+#endif
+        return -1;
+    }
+    return s;
+}
+
 static struct addrinfo *create_net_socket(COMSTACK h)
 {
     tcpip_state *sp = (tcpip_state *)h->cprivate;
     int s = -1;
     struct addrinfo *ai = 0;
+    if (sp->bind_host)
+    {
+        int ipv6_only = 0;
+
+        if (sp->ai_bind)
+            freeaddrinfo(sp->ai_bind);
+        sp->ai_bind = tcpip_getaddrinfo(sp->bind_host, "0", &ipv6_only);
+        if (!sp->ai_bind)
+            return 0;
+    }
     if (sp->ipv6_only >= 0)
     {
         for (ai = sp->ai; ai; ai = ai->ai_next)
         {
             if (ai->ai_family == AF_INET6)
             {
-                s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+                s = create_socket(h, ai, sp->ipv6_only);
                 if (s != -1)
                     break;
             }
@@ -592,54 +651,20 @@ static struct addrinfo *create_net_socket(COMSTACK h)
     {
         for (ai = sp->ai; ai; ai = ai->ai_next)
         {
-            s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+            s = create_socket(h, ai, sp->ipv6_only);
             if (s != -1)
                 break;
         }
     }
     if (s == -1)
+    {
+        if (sp->ai)
+            cs_set_error(h, CSYSERR, 0);
         return 0;
+    }
     yaz_log(log_level, "First socket fd=%d", s);
     assert(ai);
     h->iofile = s;
-    if (ai->ai_family == AF_INET6 && sp->ipv6_only >= 0 &&
-        setsockopt(h->iofile,
-                   IPPROTO_IPV6,
-                   IPV6_V6ONLY, &sp->ipv6_only, sizeof(sp->ipv6_only)))
-        return 0;
-    if (sp->bind_host)
-    {
-        int r = -1;
-        int ipv6_only = 0;
-
-#ifndef _WIN32
-        int one = 1;
-        if (setsockopt(h->iofile, SOL_SOCKET, SO_REUSEADDR, (char*)
-                       &one, sizeof(one)) < 0)
-        {
-            cs_set_error(h, CSYSERR, 0);
-            return 0;
-        }
-#endif
-        struct addrinfo *ai = tcpip_getaddrinfo(sp->bind_host, "0", &ipv6_only);
-        if (!ai)
-            return 0;
-        {
-            for (struct addrinfo *a = ai; a; a = a->ai_next)
-            {
-                r = bind(h->iofile, a->ai_addr, a->ai_addrlen);
-                if (!r)
-                    break;
-            }
-        }
-        if (r)
-        {
-            cs_set_error(h, CSYSERR, 0);
-            freeaddrinfo(ai);
-            return 0;
-        }
-        freeaddrinfo(ai);
-    }
     if (!tcpip_set_blocking(h, h->flags))
         return 0;
     return ai;
@@ -733,7 +758,7 @@ static int cont_connect(COMSTACK h)
     struct addrinfo *ai = sp->ai_connect;
     while (ai && (ai = ai->ai_next))
     {
-        int s = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        int s = create_socket(h, ai, -1);
         if (s != -1)
         {
 #if HAVE_GNUTLS_H
