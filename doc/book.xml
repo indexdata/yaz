@@ -1671,6 +1671,7 @@ export LDFLAGS="-L$prefix/lib $LDFLAGS"</screen>
 
     void ZOOM_connection_connect(ZOOM_connection c, const char *host,
                                  int portnum);
+    void ZOOM_connection_close(ZOOM_connection c);
     void ZOOM_connection_destroy(ZOOM_connection c);
    </synopsis>
    <para>
@@ -1704,6 +1705,22 @@ export LDFLAGS="-L$prefix/lib $LDFLAGS"</screen>
     handshake takes place.  This facility can be used to provide
     authentication credentials, as in host-strings such as:
     <literal>user=admin,password=halfAm4n,tcp:localhost:8017/db</literal>
+   </para>
+   <para>
+    <function>ZOOM_connection_connect</function> may be called again for the
+    same connection object. If <literal>host</literal> is
+    <literal>NULL</literal>, the host of the previous call is used. The
+    session is kept if it is idle and if host, proxy, login, TLS options,
+    <literal>cookie</literal>, <literal>clientIP</literal>,
+    <literal>charset</literal>, <literal>lang</literal> and the message size
+    options are the same as before. Otherwise it is closed and a new one is
+    made. Options that are not
+    changed, such as <literal>user</literal> and
+    <literal>password</literal>, are also used for a new host.
+   </para>
+   <para>
+    Function <function>ZOOM_connection_close</function> closes the session,
+    but the connection object and its options can still be used.
    </para>
    <para>
     Connection objects should be destroyed using the function

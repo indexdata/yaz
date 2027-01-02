@@ -268,6 +268,7 @@ ZOOM_API(ZOOM_connection)
 
     c->host_port = 0;
     c->connect_auth = 0;
+    c->session_key = 0;
     c->proxy = 0;
     c->tproxy = 0;
     c->proxy_mode = 0;
@@ -369,6 +370,138 @@ static zoom_sru_mode get_sru_mode_from_string(const char *s)
     return zoom_sru_error;
 }
 
+/* Sets the options that are given as name=value, in front of host, such as
+   user=admin,password=secret,tcp:localhost:9999
+   Returns the part of host that follows them */
+static const char *set_host_options(ZOOM_connection c, const char *host)
+{
+    while (1)
+    {
+        size_t len = strcspn(host, ",:");
+        size_t name_len = strcspn(host, "=,");
+
+        /* a host without a scheme may have a comma in its path or query */
+        if (host[len] != ',' || strcspn(host, "/?#") < name_len)
+            return host;
+        if (host[name_len] == '=')
+        {
+            char *name = xstrndup(host, len);
+
+            name[name_len] = '\0';
+            ZOOM_connection_option_set(c, name, name + name_len + 1);
+            xfree(name);
+        }
+        host += len + 1;
+    }
+}
+
+static int has_scheme(const char *host)
+{
+    static const char *schemes[] = {
+        "tcp:", "ssl:", "unix:", "http:", "https:", "connect:", 0
+    };
+
+    for (int i = 0; schemes[i]; i++)
+        if (!strncmp(host, schemes[i], strlen(schemes[i])))
+            return 1;
+    return strstr(host, "://") != 0;
+}
+
+/* Sets host_port, connect_auth and sru_mode, and the options in host */
+static void set_host(ZOOM_connection c, const char *host, int portnum)
+{
+    WRBUF w = wrbuf_alloc(); /* host may be the value of an option */
+    const char *sru;
+
+    wrbuf_puts(w, host);
+    if (portnum)
+        wrbuf_printf(w, ":%d", portnum);
+    host = set_host_options(c, wrbuf_cstr(w));
+
+    sru = ZOOM_options_get(c->options, "sru");
+    c->sru_mode = get_sru_mode_from_string(sru);
+
+    xfree(c->host_port);
+    if (sru && *sru && !has_scheme(host))
+    {
+        c->host_port = xmalloc(strlen(host) + 8);
+        strcpy(c->host_port, "http://");
+        strcat(c->host_port, host);
+    }
+    else
+        c->host_port = xstrdup(host);
+    wrbuf_destroy(w);
+
+    /*
+     * The login in connect:user:password@proxy,target is for the
+     * CONNECT proxy only. Like user and password above, it is not
+     * kept in host_port, which is also the address in diagnostics
+     * and the value of option host. do_connect_host puts it back for
+     * cs_create_host2, which takes it up to the first '@'.
+     */
+    xfree(c->connect_auth);
+    c->connect_auth = 0;
+    if (!strncmp(c->host_port, "connect:", 8))
+    {
+        char *auth = c->host_port + 8;
+        char *cp = auth + strcspn(auth, "@,");
+        if (*cp == '@')
+        {
+            c->connect_auth = xstrndup(auth, cp - auth);
+            memmove(auth, cp + 1, strlen(cp + 1) + 1);
+        }
+    }
+}
+
+static void key_puts(WRBUF w, const char *s)
+{
+    wrbuf_printf(w, "%ld:", s ? (long) strlen(s) : 0L);
+    if (s)
+        wrbuf_puts(w, s);
+}
+
+/* Returns what a session depends on when connecting to logical_url: target,
+   proxy, login, TLS and what else is sent in Init. An empty value is the
+   same as none */
+WRBUF ZOOM_connection_session_key(ZOOM_connection c, const char *logical_url)
+{
+    WRBUF w = wrbuf_alloc();
+
+    key_puts(w, logical_url);
+    key_puts(w, c->connect_auth);
+    key_puts(w, c->proxy);
+    key_puts(w, c->tproxy);
+    key_puts(w, c->group);
+    key_puts(w, c->user);
+    key_puts(w, c->password);
+    key_puts(w, c->cookie_out);
+    key_puts(w, c->client_IP);
+    key_puts(w, c->charset);
+    key_puts(w, c->lang);
+    key_puts(w, ZOOM_options_get(c->options, "cert_fname"));
+    key_puts(w, ZOOM_options_get(c->options, "cafile"));
+    wrbuf_printf(w, "%d;%d;%d;%d", c->check_cert, c->url_authentication,
+                 c->maximum_record_size, c->preferred_message_size);
+    return w;
+}
+
+/* Returns 1 if there is a session, and a new connect would only give
+   another one like it */
+static int has_session(ZOOM_connection c)
+{
+    WRBUF key;
+    int same;
+
+    /* If we wait for something, such as the response for a task that is now
+       removed, it must not be taken for the response of the next request */
+    if (!c->cs || ZOOM_connection_get_mask(c) || !c->session_key)
+        return 0;
+    key = ZOOM_connection_session_key(c, c->host_port);
+    same = !strcmp(wrbuf_cstr(key), wrbuf_cstr(c->session_key));
+    wrbuf_destroy(key);
+    return same;
+}
+
 ZOOM_API(void)
     ZOOM_connection_connect(ZOOM_connection c,
                             const char *host, int portnum)
@@ -381,13 +514,10 @@ ZOOM_API(void)
     ZOOM_set_error(c, ZOOM_ERROR_NONE, 0);
     ZOOM_connection_remove_tasks(c);
 
-    if (c->cs)
-    {
-        yaz_log(c->log_details, "%p ZOOM_connection_connect reconnect ok", c);
-        c->reconnect_ok = 1;
-        return;
-    }
-    yaz_log(c->log_details, "%p ZOOM_connection_connect connect", c);
+    /* The host may have options, so this comes before they are read */
+    if (host)
+        set_host(c, host, portnum);
+
     xfree(c->proxy);
     c->proxy = 0;
     const char *val = ZOOM_options_get(c->options, "proxy");
@@ -424,84 +554,6 @@ ZOOM_API(void)
     }
     else
         c->lang = 0;
-
-    if (host)
-    {
-        char hostn[128];
-        const char *http_lead;
-
-        val = ZOOM_options_get(c->options, "sru");
-        if (val && *val && !strstr(host, "://"))
-            http_lead = "http://";
-        else
-            http_lead = "";
-        c->sru_mode = get_sru_mode_from_string(val);
-
-        xfree(c->host_port);
-        if (portnum)
-        {
-            yaz_snprintf(hostn, sizeof(hostn), "%s:%d", host, portnum);
-            host = hostn;
-        }
-        c->host_port = xmalloc(strlen(host) + strlen(http_lead) + 1);
-        strcpy(c->host_port, http_lead);
-        strcat(c->host_port, host);
-    }
-
-    {
-        /*
-         * If the "<scheme>:" part of the host string is preceded by one
-         * or more comma-separated <name>=<value> pairs, these are taken
-         * to be options to be set on the connection object.  Among other
-         * applications, this facility can be used to embed authentication
-         * in a host string:
-         *          user=admin,password=secret,tcp:localhost:9999
-         */
-        char *remainder = c->host_port;
-        char *pcolon = strchr(remainder, ':');
-        char *pcomma;
-        char *pequals;
-        while ((pcomma = strchr(remainder, ',')) != 0 &&
-               (pcolon == 0 || pcomma < pcolon))
-        {
-            *pcomma = '\0';
-            if ((pequals = strchr(remainder, '=')) != 0)
-            {
-                *pequals = '\0';
-                ZOOM_connection_option_set(c, remainder, pequals+1);
-            }
-            remainder = pcomma+1;
-        }
-
-        if (remainder != c->host_port)
-        {
-            remainder = xstrdup(remainder);
-            xfree(c->host_port);
-            c->host_port = remainder;
-        }
-    }
-    if (host)
-    {
-        /*
-         * The login in connect:user:password@proxy,target is for the
-         * CONNECT proxy only. Like user and password above, it is not
-         * kept in host_port, which is also the address in diagnostics
-         * and the value of option host. do_connect_host puts it back for
-         * cs_create_host2, which takes it up to the first '@'.
-         */
-        xfree(c->connect_auth);
-        c->connect_auth = 0;
-        if (!strncmp(c->host_port, "connect:", 8))
-        {
-            char *auth = c->host_port + 8;
-            char *cp = auth + strcspn(auth, "@,");
-            if (*cp == '@')
-            {
-                c->connect_auth = xstrndup(auth, cp - auth);
-                memmove(auth, cp + 1, strlen(cp + 1) + 1);
-            }
-        }
-    }
 
     xfree(c->sru_version);
     val = ZOOM_options_get(c->options, "sru_version");
@@ -562,6 +614,18 @@ ZOOM_API(void)
     c->async = ZOOM_options_get_bool(c->options, "async", 0);
     c->check_cert = ZOOM_options_get_bool(c->options, "check_cert", 0);
 
+    if (c->sru_mode != zoom_sru_error && has_session(c))
+    {
+        yaz_log(c->log_details, "%p ZOOM_connection_connect reconnect ok", c);
+        c->reconnect_ok = 1;
+        return;
+    }
+    yaz_log(c->log_details, "%p ZOOM_connection_connect connect", c);
+    ZOOM_connection_close(c);
+    c->proto = PROTO_Z3950; /* until connected */
+    c->no_redirects = 0;
+    c->reconnect_ok = 0;
+
     yaz_cookies_destroy(c->cookies);
     c->cookies = yaz_cookies_create();
 
@@ -572,7 +636,8 @@ ZOOM_API(void)
     }
     if (c->sru_mode == zoom_sru_error)
     {
-        ZOOM_set_error(c, ZOOM_ERROR_UNSUPPORTED_PROTOCOL, val);
+        ZOOM_set_error(c, ZOOM_ERROR_UNSUPPORTED_PROTOCOL,
+                       ZOOM_options_get(c->options, "sru"));
         ZOOM_connection_remove_tasks(c);
         return;
     }
@@ -673,6 +738,7 @@ ZOOM_API(void)
     wrbuf_destroy(c->init_other_info);
     xfree(c->host_port);
     xfree(c->connect_auth);
+    wrbuf_destroy(c->session_key);
     xfree(c->proxy);
     xfree(c->tproxy);
     xfree(c->charset);
@@ -1171,6 +1237,8 @@ static zoom_ret do_connect_host(ZOOM_connection c, const char *logical_url)
 
     if (c->cs)
         cs_close(c->cs);
+    wrbuf_destroy(c->session_key);
+    c->session_key = ZOOM_connection_session_key(c, logical_url);
 
     int flags = CS_FLAGS_DNS_NO_BLOCK;
     if (c->check_cert)
@@ -1255,6 +1323,8 @@ static zoom_ret do_connect_host(ZOOM_connection c, const char *logical_url)
         }
     }
     c->state = STATE_IDLE;
+    wrbuf_destroy(c->session_key);
+    c->session_key = 0;
     ZOOM_set_error(c, ZOOM_ERROR_CONNECT, logical_url);
     return zoom_complete;
 }
@@ -2359,6 +2429,8 @@ ZOOM_API(void) ZOOM_connection_close(ZOOM_connection c)
     c->location = 0;
     ZOOM_connection_set_mask(c, 0);
     c->state = STATE_IDLE;
+    wrbuf_destroy(c->session_key);
+    c->session_key = 0;
     c->cert_used = 0;
     wrbuf_destroy(c->init_other_info);
     c->init_other_info = 0;
