@@ -90,8 +90,12 @@ int yaz_match_xsd_string(xmlNodePtr ptr, const char *elem, ODR o, char **val)
 /* Unlike xmlNodeDump, this leaves buf valid if memory runs out */
 static int dump_node(xmlBufferPtr buf, xmlNodePtr ptr)
 {
-    xmlOutputBufferPtr out = xmlOutputBufferCreateBuffer(buf, 0);
+    xmlOutputBufferPtr out;
 
+    /* Grow buf by doubling. Before libxml2 2.14 the default is the exact
+       size, so that each piece may copy all of buf */
+    xmlBufferSetAllocationScheme(buf, XML_BUFFER_ALLOC_DOUBLEIT);
+    out = xmlOutputBufferCreateBuffer(buf, 0);
     if (!out)
         return -1;
     xmlNodeDumpOutput(out, 0, ptr, 0, 0, 0);

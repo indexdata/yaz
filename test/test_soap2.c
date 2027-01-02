@@ -621,6 +621,51 @@ static void tst_srw_record_ns(void)
     odr_destroy(o);
 }
 
+static xmlReallocFunc org_realloc;
+static int no_realloc;
+
+static void *count_realloc(void *mem, size_t size)
+{
+    no_realloc++;
+    return org_realloc(mem, size);
+}
+
+/* dumping a record must take few reallocs of the buffer it goes to: not one
+   for each element at the top of the record, and not one for each piece
+   that a large element is written in */
+static void tst_srw_record_realloc(void)
+{
+    ODR o = odr_createmem(ODR_DECODE);
+    WRBUF many = wrbuf_alloc(), one = wrbuf_alloc();
+    xmlFreeFunc org_free;
+    xmlMallocFunc org_malloc;
+    xmlStrdupFunc org_strdup;
+    int i;
+
+    for (i = 0; i < 40000; i++)
+        wrbuf_puts(many, "<a:title>The title</a:title>");
+    wrbuf_puts(one, "<a:r>");
+    wrbuf_puts(one, wrbuf_cstr(many));
+    wrbuf_puts(one, "</a:r>");
+
+    xmlMemGet(&org_free, &org_malloc, &org_realloc, &org_strdup);
+    xmlMemSetup(org_free, org_malloc, count_realloc, org_strdup);
+    for (i = 0; i <= 2; i++)
+    {
+        no_realloc = 0;
+        YAZ_CHECK(srw_data_ns(o, 5, i, wrbuf_cstr(many)) != 0);
+        YAZ_CHECK(no_realloc < 100);
+        no_realloc = 0;
+        YAZ_CHECK(srw_data_ns(o, 5, i, wrbuf_cstr(one)) != 0);
+        YAZ_CHECK(no_realloc < 100);
+    }
+    xmlMemSetup(org_free, org_malloc, org_realloc, org_strdup);
+
+    wrbuf_destroy(one);
+    wrbuf_destroy(many);
+    odr_destroy(o);
+}
+
 /* recordData_len must always match recordData_buf, also when an empty
    recordData follows one with content. */
 static void check_srw_record_data(const char *record_data, const char *expect)
@@ -1305,6 +1350,7 @@ int main(int argc, char **argv)
     tst_ucp_methods();
     tst_srw_facet_analysis();
     tst_srw_record_ns();
+    tst_srw_record_realloc();
     tst_srw_record_data();
     tst_sru_basic_auth();
     tst_surrogate_diagnostics();
