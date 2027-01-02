@@ -183,9 +183,14 @@ static void tst2(void)
 
     ct = solr_transform_open_fname(wrbuf_cstr(w));
     YAZ_CHECK(compare(ct, "@attr 1=4 abc", "dc.title:abc"));
-#if 0
+    /* the structure attribute is not written: a slash opens a Solr regexp */
     YAZ_CHECK(compare(ct, "@attr 1=4 @attr 4=108 abc", "dc.title:abc"));
-#endif
+    YAZ_CHECK(compare(ct, "@attr 1=4 @attr 4=2 abc", "dc.title:abc"));
+    YAZ_CHECK(compare(ct, "@attr 1=field @attr 4=2 abc", "field:abc"));
+    YAZ_CHECK(compare(ct, "@attr 1=4 @attr 4=2 @attr 2=1 a",
+                      "dc.title:[* TO a}"));
+    YAZ_CHECK(compare(ct, "@and @attr 1=30 @attr 4=2 @attr 2=4 234 "
+                      "@attr 1=30 @attr 2=2 1990", "dc.date:[234 TO 1990]"));
 
     YAZ_CHECK(compare(ct, "@attr 1=4 @attr 3=1 @attr 6=1 abc", "dc.title:abc"));
     YAZ_CHECK(compare(ct, "@attr 1=4 @attr 4=1 @attr 6=1 abc", "dc.title:abc"));
