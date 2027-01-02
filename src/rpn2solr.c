@@ -166,7 +166,6 @@ static int rpn2solr_attr(solr_transform_t ct,
                          Z_AttributeList *attributes, WRBUF w)
 {
     const char *index = solr_lookup_reverse(ct, "index.", attributes);
-    const char *structure = solr_lookup_reverse(ct, "structure.", attributes);
 
     /* if no real match, try string attribute */
     if (!index)
@@ -180,20 +179,11 @@ static int rpn2solr_attr(solr_transform_t ct,
     }
     if (!index)
         return YAZ_BIB1_UNSUPP_USE_ATTRIBUTE;
-    /* for serverChoice we omit index+relation+structure */
+    /* for serverChoice we omit the index */
     if (strcmp(index, "cql.serverChoice"))
     {
         wrbuf_puts(w, index);
         wrbuf_puts(w, ":");
-        if (structure)
-        {
-            if (strcmp(structure, "*"))
-            {
-                wrbuf_puts(w, "/");
-                wrbuf_puts(w, structure);
-                wrbuf_puts(w, " ");
-            }
-        }
     }
     return 0;
 }
