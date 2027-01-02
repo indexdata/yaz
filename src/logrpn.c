@@ -11,6 +11,7 @@
 #endif
 
 #include <stdio.h>
+#include <string.h>
 #include <assert.h>
 #include <limits.h>
 
@@ -19,6 +20,7 @@
 #include <yaz/oid_db.h>
 #include <yaz/proxunit.h>
 #include <yaz/snprintf.h>
+#include <yaz/wrbuf.h>
 
 static const char *relToStr(Odr_int v)
 {
@@ -181,6 +183,53 @@ static void attrStr(Odr_int type, Odr_int value, char *str, size_t sz)
         yaz_snprintf(str, sz, ODR_INT_PRINTF "=" ODR_INT_PRINTF, type, value);
 }
 
+static int is_control(char ch)
+{
+    return (unsigned char) ch < ' ' || ch == 127;
+}
+
+/*
+ * zlog_text: print text from the peer as one entry. Control characters are
+ * escaped: a NUL would end the entry, and a line break would start a new one
+ */
+static void zlog_text(int loglevel, int depth, const char *lead,
+                      const char *buf, size_t len, const char *trail)
+{
+    WRBUF w;
+    size_t i = 0;
+
+    if (!loglevel)
+        return;
+    while (i < len && !is_control(buf[i]))
+        i++;
+    if (i == len)
+    {
+        yaz_log(loglevel, "%*.0s%s%.*s%s", depth, "", lead,
+                (int) len, buf, trail);
+        return;
+    }
+    w = wrbuf_alloc();
+    for (i = 0; i < len; i++)
+        if (is_control(buf[i]))
+            wrbuf_printf(w, "\\x%02X", buf[i]);
+        else
+            wrbuf_putc(w, buf[i]);
+    yaz_log(loglevel, "%*.0s%s%s%s", depth, "", lead, wrbuf_cstr(w), trail);
+    wrbuf_destroy(w);
+}
+
+static void zlog_oct(int loglevel, int depth, const char *lead,
+                     const Odr_oct *oct, const char *trail)
+{
+    zlog_text(loglevel, depth, lead, oct->buf, oct->len, trail);
+}
+
+static void zlog_str(int loglevel, int depth, const char *lead,
+                     const char *str, const char *trail)
+{
+    zlog_text(loglevel, depth, lead, str, strlen(str), trail);
+}
+
 /*
  * zlog_attributes: print attributes of term
  */
@@ -218,8 +267,8 @@ static void zlog_attributes(Z_AttributesPlusTerm *t, int depth,
             {
                 if (element->value.complex->list[i]->which ==
                     Z_StringOrNumeric_string)
-                    yaz_log(loglevel, "%*.0s  string: '%s'", depth, "",
-                             element->value.complex->list[i]->u.string);
+                    zlog_str(loglevel, depth, "  string: '",
+                             element->value.complex->list[i]->u.string, "'");
                 else if (element->value.complex->list[i]->which ==
                          Z_StringOrNumeric_numeric)
                     yaz_log(loglevel, "%*.0s  numeric: '" ODR_INT_PRINTF
@@ -304,13 +353,12 @@ static void zlog_structure(Z_RPNStructure *zs, int depth,
             switch (zapt->term->which)
             {
             case Z_Term_general:
-                yaz_log(loglevel, "%*.0s term '%.*s' (general)", depth, "",
-                         zapt->term->u.general->len,
-                         zapt->term->u.general->buf);
+                zlog_oct(loglevel, depth, " term '",
+                         zapt->term->u.general, "' (general)");
                 break;
             case Z_Term_characterString:
-                yaz_log(loglevel, "%*.0s term '%s' (string)", depth, "",
-                         zapt->term->u.characterString);
+                zlog_str(loglevel, depth, " term '",
+                         zapt->term->u.characterString, "' (string)");
                 break;
             case Z_Term_numeric:
                 yaz_log(loglevel, "%*.0s term '" ODR_INT_PRINTF
@@ -327,8 +375,8 @@ static void zlog_structure(Z_RPNStructure *zs, int depth,
         }
         else if (zs->u.simple->which == Z_Operand_resultSetId)
         {
-            yaz_log(loglevel, "%*.0s set '%s'", depth, "",
-                     zs->u.simple->u.resultSetId);
+            zlog_str(loglevel, depth, " set '",
+                     zs->u.simple->u.resultSetId, "'");
         }
         else
             yaz_log(loglevel, "%*.0s unknown simple structure", depth, "");
@@ -355,8 +403,8 @@ void log_scan_term_level(int loglevel,
         return;
     if (zapt->term->which == Z_Term_general)
     {
-        yaz_log(loglevel, "%*.0s term '%.*s' (general)", depth, "",
-                 zapt->term->u.general->len, zapt->term->u.general->buf);
+        zlog_oct(loglevel, depth, " term '", zapt->term->u.general,
+                 "' (general)");
     }
     else
         yaz_log(loglevel, "%*.0s term (not general)", depth, "");
@@ -378,15 +426,14 @@ void yaz_log_zquery_level(int loglevel, Z_Query *q)
         log_rpn_query_level(loglevel, q->u.type_1);
         break;
     case Z_Query_type_2:
-        yaz_log(loglevel, "CCL: %.*s", q->u.type_2->len, q->u.type_2->buf);
+        zlog_oct(loglevel, 0, "CCL: ", q->u.type_2, "");
         break;
     case Z_Query_type_100:
-        yaz_log(loglevel, "Z39.58: %.*s", q->u.type_100->len,
-                q->u.type_100->buf);
+        zlog_oct(loglevel, 0, "Z39.58: ", q->u.type_100, "");
         break;
     case Z_Query_type_104:
         if (q->u.type_104->which == Z_External_CQL)
-            yaz_log(loglevel, "CQL: %s", q->u.type_104->u.cql);
+            zlog_str(loglevel, 0, "CQL: ", q->u.type_104->u.cql, "");
     }
 }
 
