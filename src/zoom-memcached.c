@@ -199,7 +199,7 @@ static void key_puts(WRBUF w, const char *v)
 }
 
 /* adds the other information, as in otherInfo_attach */
-static void key_other_info(WRBUF w, ZOOM_connection c)
+void ZOOM_key_other_info(WRBUF w, ZOOM_connection c)
 {
     int i;
 
@@ -224,7 +224,7 @@ void ZOOM_memcached_init_sent(ZOOM_connection c)
     if (!c->init_other_info)
         c->init_other_info = wrbuf_alloc();
     wrbuf_rewind(c->init_other_info);
-    key_other_info(c->init_other_info, c);
+    ZOOM_key_other_info(c->init_other_info, c);
 }
 
 /* A query override can hide a set reference. An override of startRecord, or
@@ -342,7 +342,7 @@ static WRBUF make_key(ZOOM_connection c, ZOOM_resultset r)
     for (i = 0; options[i]; i++)
         key_puts(w, ZOOM_options_get(r->options, options[i]));
     other_info_start = wrbuf_len(w);
-    key_other_info(w, c);
+    ZOOM_key_other_info(w, c);
     if (c->init_other_info
         && strcmp(wrbuf_cstr(w) + other_info_start,
                   wrbuf_cstr(c->init_other_info)))
