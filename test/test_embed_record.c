@@ -419,6 +419,26 @@ int main(int argc, char **argv)
         "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><my>YcC8Yg==</my>",
         "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>\n"
         "<my>a&#65533;&#65533;b</my>\n"));
+    /* charset is for the embedded record: text in the XML is not changed,
+       so that danMARC @003C does not become markup. 245 $a is a@00E5 */
+    YAZ_CHECK(test_render(
+        "xml; charset=danmarc; base64=/b/m/text()", 0,
+        "<b><r>\xc3\xa6@003C/r@003E@003Cm@003EPHgvPg==@003C/m@003E</r>"
+        "<m>MDAwNDhuYW0gIDIyMDAwMzcgICA0NTAwMjQ1MDAxMDAwMDAwHjAwH2FAMDBFNR4d"
+        "</m></b>",
+        "<?xml version=\"1.0\"?>\n"
+        "<b><r>&#xE6;@003C/r@003E@003Cm@003EPHgvPg==@003C/m@003E</r>"
+        "<m><record xmlns=\"http://www.loc.gov/MARC21/slim\">\n"
+        "  <leader>00048nam a2200037   4500</leader>\n"
+        "  <datafield tag=\"245\" ind1=\"0\" ind2=\"0\">\n"
+        "    <subfield code=\"a\">&#xE5;</subfield>\n"
+        "  </datafield>\n"
+        "</record></m></b>\n"));
+    /* XML that is only valid after conversion is still converted */
+    YAZ_CHECK(test_render(
+        "xml; charset=iso-8859-1; base64=/b/m/text()", 0,
+        "<b><r>\xe6</r><m>PHgvPg==</m></b>",
+        "<?xml version=\"1.0\"?>\n<b><r>&#xE6;</r><m><x/></m></b>\n"));
 
     /* The declared encoding does not change text that charset converted. */
     YAZ_CHECK(test_render(
