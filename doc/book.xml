@@ -2622,7 +2622,9 @@ export LDFLAGS="-L$prefix/lib $LDFLAGS"</screen>
    </para>
    <para>
     The <literal>base64</literal> allows a full record to be extracted
-    from base64-encoded string in an XML document.
+    from base64-encoded string in an XML document. In this case
+    <literal>charset</literal> applies to the extracted record, and not to
+    the XML document.
    </para>
    <note>
      <para>

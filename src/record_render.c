@@ -377,6 +377,32 @@ static const char *base64_render(NMEM nmem, WRBUF wrbuf,
     return buf;
 }
 
+/* Returns 1 if record is XML as it is, that is without conversion */
+static int is_xml_record(Z_NamePlusRecord *npr)
+{
+#if YAZ_HAVE_XML2
+    Z_External *r;
+
+    if (npr->which != Z_NamePlusRecord_databaseRecord)
+        return 0;
+    r = npr->u.databaseRecord;
+    if (r->which == Z_External_octet
+        && (!oid_oidcmp(r->direct_reference, yaz_oid_recsyn_xml)
+            || !oid_oidcmp(r->direct_reference,
+                           yaz_oid_recsyn_application_xml)))
+    {
+        xmlDocPtr doc = yaz_xml_parse_memory(
+            (const char *) r->u.octet_aligned->buf, r->u.octet_aligned->len);
+        if (doc)
+        {
+            xmlFreeDoc(doc);
+            return 1;
+        }
+    }
+#endif
+    return 0;
+}
+
 const char *yaz_record_render(Z_NamePlusRecord *npr, const char *schema,
                               WRBUF wrbuf,
                               const char *type_spec, int *len)
@@ -390,6 +416,7 @@ const char *yaz_record_render(Z_NamePlusRecord *npr, const char *schema,
     char format[3];
     const char *cp = type_spec;
     size_t len0 = -1;
+    const char *rec_charset = charset;
 
     for (i = 0; cp[i] && cp[i] != ';' && cp[i] != ' ' && i < sizeof(type)-1;
          i++)
@@ -445,6 +472,11 @@ const char *yaz_record_render(Z_NamePlusRecord *npr, const char *schema,
             base64_xpath = nmem_strdupn(nmem, cp + i0, i - i0);
         }
     }
+    /* With base64, charset is for the records inside the XML. The XML has its
+       own encoding. Converting that could make markup of text: @003C of
+       danMARC becomes < */
+    if (base64_xpath && *charset && is_xml_record(npr))
+        rec_charset = "";
     if (!strcmp(type, "database"))
     {
         len0 = (npr->databaseName ? strlen(npr->databaseName) : 0);
@@ -472,27 +504,28 @@ const char *yaz_record_render(Z_NamePlusRecord *npr, const char *schema,
         ;
     else if (!strcmp(type, "render"))
     {
-        ret = get_record_format(wrbuf, &len0, npr, YAZ_MARC_LINE, charset, format);
+        ret = get_record_format(wrbuf, &len0, npr, YAZ_MARC_LINE,
+                                rec_charset, format);
     }
     else if (!strcmp(type, "xml"))
     {
-        ret = get_record_format(wrbuf, &len0, npr, YAZ_MARC_MARCXML, charset,
-                                format);
+        ret = get_record_format(wrbuf, &len0, npr, YAZ_MARC_MARCXML,
+                                rec_charset, format);
     }
     else if (!strcmp(type, "txml"))
     {
-        ret = get_record_format(wrbuf, &len0, npr, YAZ_MARC_TURBOMARC, charset,
-                                format);
+        ret = get_record_format(wrbuf, &len0, npr, YAZ_MARC_TURBOMARC,
+                                rec_charset, format);
     }
     else if (!strcmp(type, "json"))
     {
-        ret = get_record_format(wrbuf, &len0, npr, YAZ_MARC_JSON, charset,
-                                format);
+        ret = get_record_format(wrbuf, &len0, npr, YAZ_MARC_JSON,
+                                rec_charset, format);
     }
     else if (!strcmp(type, "raw"))
     {
-        ret = get_record_format(wrbuf, &len0, npr, YAZ_MARC_ISO2709, charset,
-                                format);
+        ret = get_record_format(wrbuf, &len0, npr, YAZ_MARC_ISO2709,
+                                rec_charset, format);
     }
     else if (!strcmp(type, "ext"))
     {
@@ -501,8 +534,8 @@ const char *yaz_record_render(Z_NamePlusRecord *npr, const char *schema,
     else if (!strcmp(type, "opac"))
     {
         if (npr->u.databaseRecord->which == Z_External_OPAC)
-            ret = get_record_format(wrbuf, &len0, npr, YAZ_MARC_MARCXML, charset,
-                                    format);
+            ret = get_record_format(wrbuf, &len0, npr, YAZ_MARC_MARCXML,
+                                rec_charset, format);
     }
 
     if (base64_xpath && len0 != -1 && len0 <= INT_MAX)
