@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <assert.h>
+#include <time.h>
 #include <yaz/log.h>
 #include <yaz/snprintf.h>
 
@@ -25,11 +26,46 @@
 
 static int xml_error_log_level = YLOG_WARN;
 
+/* Libxml2 does not stop at the first error and the document may come from a
+   remote client. So at most this many lines are logged in each period. One
+   parser error makes up to 6 lines. */
+#define XML_ERROR_MAX_LINES 30
+#define XML_ERROR_PERIOD 10 /* seconds */
+
 #if YAZ_HAVE_XML2
+/* returns 1 if line may be logged; 0 if not. The last one that may be logged
+   is marked */
+static int xml_error_permit(int *last)
+{
+    static time_t period_start = 0;
+    static int no_lines = 0;
+    time_t now = time(0);
+    int ret = 0;
+
+    yaz_log_lock();
+    if (now < period_start || now - period_start >= XML_ERROR_PERIOD)
+    {
+        period_start = now;
+        no_lines = 0;
+    }
+    if (no_lines < XML_ERROR_MAX_LINES)
+    {
+        no_lines++;
+        ret = 1;
+    }
+    *last = no_lines == XML_ERROR_MAX_LINES;
+    yaz_log_unlock();
+    return ret;
+}
+
 static void xml_error_handler(void *ctx, const char *fmt, ...)
 {
     char buf[1024];
     const char *prefix = (const char *) ctx;
+    int last;
+
+    if (!xml_error_permit(&last))
+        return;
 
     va_list ap;
     va_start(ap, fmt);
@@ -44,6 +80,9 @@ static void xml_error_handler(void *ctx, const char *fmt, ...)
         if ((unsigned char) *cp < ' ' || *cp == 127)
             *cp = ' ';
     yaz_log(xml_error_log_level, "%s: %s", prefix, buf);
+    if (last)
+        yaz_log(xml_error_log_level, "%s: too many errors. Logging is resumed "
+                "in %d seconds at most", prefix, XML_ERROR_PERIOD);
 
     va_end (ap);
 }

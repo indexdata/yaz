@@ -971,6 +971,45 @@ static void tst_srw_record_xml(void)
     }
 }
 
+static int xml_error_lines;
+
+static void count_xml_errors(int level, const char *msg, void *info)
+{
+    if (strstr(msg, "XML: "))
+        xml_error_lines++;
+}
+
+/* errors in XML from clients must not fill the log */
+static void tst_xml_error_log(void)
+{
+    static const char start[] = "<x>";
+    int i, j;
+
+    yaz_log_xml_errors(0, YLOG_WARN);
+    log_event_start(count_xml_errors, 0);
+    xml_error_lines = 0;
+    for (i = 0; i < 100; i++)
+    {
+        ODR o = odr_createmem(ODR_DECODE);
+        Z_SOAP_Handler h[1] = { { 0, 0, 0 } };
+        Z_SOAP *p = 0;
+        int len = 200;
+        char *buf = (char *) odr_malloc(o, len);
+
+        memcpy(buf, start, 3);
+        for (j = 3; j < len; j++)
+            buf[j] = 1;
+        YAZ_CHECK(z_soap_codec(o, &p, &buf, &len, h) != 0);
+        if (i == 0)
+            YAZ_CHECK(xml_error_lines > 0);
+        odr_destroy(o);
+    }
+    /* 31 lines in a period; allow for a slow machine */
+    YAZ_CHECK(xml_error_lines <= 10 * 31);
+    log_event_start(0, 0);
+    yaz_log_xml_errors(0, 0);
+}
+
 static void tst_sru_echoed_args(void)
 {
     ODR o = odr_createmem(ODR_ENCODE);
@@ -1275,6 +1314,7 @@ int main(int argc, char **argv)
     tst_stylesheet();
     tst_srw_bad_text();
     tst_srw_record_xml();
+    tst_xml_error_log();
     tst_sru_echoed_args();
 #endif
     tst_array_to_uri();

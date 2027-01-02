@@ -195,6 +195,9 @@ YAZ_EXPORT void log_event_end(void (*func)(int level, const char *msg,
 /** \brief Makes Libxml2 and Libxslt log errors through yaz_log
     \param prefix prefix to use for log messages (may be 0)
     \param log_level log level to use for Libxml2/Libxslt messages
+
+    The number of messages that are logged is limited to 30 lines in 10
+    seconds for each process.
 */
 YAZ_EXPORT void yaz_log_xml_errors(const char *prefix, int log_level);
 
