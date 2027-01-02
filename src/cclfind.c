@@ -197,15 +197,18 @@ static int ccl_parse_apply(CCL_parser cclp)
     return 1;
 }
 
-/* Charge the query text from token "from" up to the current token, before
-   it is parsed again for a further qualifier. The parsing steps do not bound
-   this: a term is one step whatever its length, and nested qualifier aliases
-   double the number of times that the innermost term is copied. */
-static int ccl_parse_repeat(CCL_parser cclp, struct ccl_token *from)
+/* Charge the query text of tokens "from" up to, but not including, "to"
+   before that text is used once more: parsed again for a further qualifier,
+   or copied again for a further use attribute or split-list branch. The
+   parsing steps do not bound this: a term is one step whatever its length,
+   and nested qualifier aliases double the number of times that the innermost
+   term is copied. */
+static int ccl_parse_repeat(CCL_parser cclp, struct ccl_token *from,
+                            struct ccl_token *to)
 {
     size_t len = 0;
 
-    for (; from && from != cclp->look_token; from = from->next)
+    for (; from && from != to; from = from->next)
         len += from->ws_prefix_len + from->len + 1;
     if (len > CCL_MAX_REPEAT - cclp->repeated)
     {
@@ -622,12 +625,20 @@ static struct ccl_rpn_node *ccl_term_multi_use(CCL_parser cclp,
                                                int auto_group)
 {
     struct ccl_rpn_node *p = 0;
+    struct ccl_token *end = lookahead0;
+    for (size_t i = 0; i < no; i++)
+        end = end->next;
     for (int i = 0; qa && qa[i]; i++)
     {
         for (struct ccl_rpn_attr *attr = ccl_qual_get_attr(qa[i]);
              attr; attr = attr->next)
             if (attr->type == 1 && i == 0)
             {
+                if (p && !ccl_parse_repeat(cclp, lookahead0, end))
+                {
+                    ccl_rpn_delete(p);
+                    return 0;
+                }
                 struct ccl_rpn_node *tmp2 = ccl_term_one_use(
                     cclp, lookahead0, attr, qa, no, is_phrase, auto_group);
                 if (!tmp2)
@@ -668,6 +679,11 @@ static struct ccl_rpn_node *split_recur_impl(CCL_parser cclp, ccl_qualifier_t *q
     assert(sz > 0);
     for (size_t l = 1; l <= sz && l <= sub_len; l++)
     {
+        if (p_top && !ccl_parse_repeat(cclp, ar[0], ar[sz - 1]->next))
+        {
+            ccl_rpn_delete(p_top);
+            return 0;
+        }
         struct ccl_rpn_node *p2 = ccl_term_multi_use(cclp, ar[0],
                                                      qa, l,
                                                      l > 1,
@@ -1086,7 +1102,7 @@ static struct ccl_rpn_node *qualifier_list(CCL_parser cclp,
             while ((ap[0] = ccl_qual_search(cclp, lookahead->name,
                                             lookahead->len, seq)) != 0)
             {
-                if (node && !ccl_parse_repeat(cclp, la))
+                if (node && !ccl_parse_repeat(cclp, la, cclp->look_token))
                 {
                     ccl_rpn_delete(node);
                     xfree(ap);
@@ -1156,7 +1172,7 @@ static struct ccl_rpn_node *qualifier_list(CCL_parser cclp,
             if (!found)
                 break;
 
-            if (node && !ccl_parse_repeat(cclp, la))
+            if (node && !ccl_parse_repeat(cclp, la, cclp->look_token))
             {
                 ccl_rpn_delete(node);
                 node = 0;
@@ -1296,7 +1312,7 @@ static struct ccl_rpn_node *search_elements(CCL_parser cclp,
             if (!qa[0])
                 break;
 
-            if (node && !ccl_parse_repeat(cclp, lookahead))
+            if (node && !ccl_parse_repeat(cclp, lookahead, cclp->look_token))
             {
                 ccl_rpn_delete(node);
                 return 0;
