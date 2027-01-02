@@ -351,6 +351,56 @@ static void tst_choice(ODR decode)
     YAZ_CHECK_EQ(odr_geterror(decode), OPROTO);
 }
 
+static int decode_ok(ODR decode, Odr_fun fun, const char *buf, int len)
+{
+    char *p;
+
+    odr_reset(decode);
+    odr_setbuf(decode, (char *) buf, len, 0);
+    int r = (*fun)(decode, &p, 0, 0);
+    YAZ_CHECK_EQ(r, odr_ok(decode));
+    return r;
+}
+
+/* Once the decoder is inside an optional member, that member is present.
+   Its remaining bytes must never be read as members of the types around. */
+static void tst_entered_optional(ODR decode)
+{
+#define GRS1_T "\xa2\x03\x81\x01t"
+#define GRS1_X "\xa4\x03\x1b\x01x"
+    /* well-formed: metaData holding a message */
+    YAZ_CHECK(decode_ok(decode, (Odr_fun) z_GenericRecord,
+                        "\x30\x11\x30\x0f" GRS1_T GRS1_X
+                        "\xa5\x03\x86\x01m", 19));
+    /* supportedVariants with a Variant that lacks triples */
+    YAZ_CHECK(!decode_ok(decode, (Odr_fun) z_GenericRecord,
+                         "\x30\x15\x30\x13" GRS1_T GRS1_X
+                         "\xa5\x07\xa5\x05\x30\x03\x86\x01m", 23));
+    /* supportedVariants with a primitive tag */
+    YAZ_CHECK(!decode_ok(decode, (Odr_fun) z_GenericRecord,
+                         "\x30\x12\x30\x10" GRS1_T GRS1_X
+                         "\xa5\x04\x85\x86\x01m", 20));
+    /* content is an EXTERNAL (untagged arm) with no encoding */
+    YAZ_CHECK(!decode_ok(decode, (Odr_fun) z_GenericRecord,
+                         "\x30\x0e\x30\x0c" GRS1_T
+                         "\xa4\x05\x28\x03\x1b\x01x", 16));
+    /* content is a constructed BOOLEAN (untagged arm), then an OID */
+    YAZ_CHECK(!decode_ok(decode, (Odr_fun) z_GenericRecord,
+                         "\x30\x0d\x30\x0b" GRS1_T
+                         "\xa4\x04\x21\x06\x01\x2a", 15));
+    /* Close whose otherInfo has a unit with no information */
+    YAZ_CHECK(!decode_ok(decode, (Odr_fun) z_APDU,
+                         "\xbf\x30\x0b\x9f\x81\x53\x01\x00"
+                         "\xbf\x81\x49\x02\x30\x00", 14));
+    /* partOfYear, an explicitly tagged CHOICE: absent, present, empty */
+    YAZ_CHECK(decode_ok(decode, (Odr_fun) z_Date,
+                        "\x30\x03\x81\x01\x01", 5));
+    YAZ_CHECK(decode_ok(decode, (Odr_fun) z_Date,
+                        "\x30\x08\x81\x01\x01\xa2\x03\x83\x01\x05", 10));
+    YAZ_CHECK(!decode_ok(decode, (Odr_fun) z_Date,
+                         "\x30\x05\x81\x01\x01\xa2\x00", 7));
+}
+
 static void tst_berint_empty(ODR decode)
 {
     /* length 0: no content octets. Second byte is not part of the buffer */
@@ -382,6 +432,7 @@ static void tst(void)
     tst_berint_empty(odr_decode);
 
     tst_choice(odr_decode);
+    tst_entered_optional(odr_decode);
 
     odr_destroy(odr_encode);
     odr_destroy(odr_decode);

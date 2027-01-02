@@ -90,8 +90,13 @@ int odr_choice(ODR o, Odr_arm arm[], void *p, void *whichp,
         }
         else  /* no tagging. Have to poll type */
         {
+            const char *bp = o->op->bp;
+
             if ((*arm[i].fun)(o, (char **)p, 1, arm[i].name) && *(char**)p)
                 return 1;
+            /* input is read, so the element is not absent */
+            if (o->direction == ODR_DECODE && o->op->bp != bp)
+                return odr_missing(o, 0, arm[i].name);
         }
     }
     return 0;
