@@ -10438,7 +10438,8 @@ void odr_choice_bias(ODR o, int what);
     <para>
      Always give explicit proxy and target ports for CONNECT. The CONNECT
      request uses the target authority as supplied, removing the suffix
-     starting at <literal>/</literal>, but does not add a default target
+     starting at <literal>/</literal> or <literal>?</literal>,
+     but does not add a default target
      port. When a proxy port is omitted, address resolution uses the
      target transport and protocol's default port, not the proxy scheme's
      default. This also applies to <parameter>proxy_host</parameter>.

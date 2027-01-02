@@ -143,7 +143,7 @@ static void extract_user_pass(NMEM nmem,
         {
             const char *cp3 = 0;
             const char *cp2 = cp1 + 3;
-            while (*cp2 && *cp2 != '/' && *cp2 != '@')
+            while (*cp2 && *cp2 != '/' && *cp2 != '?' && *cp2 != '@')
             {
                 if (*cp2 == ':')
                     cp3 = cp2;
@@ -162,6 +162,27 @@ static void extract_user_pass(NMEM nmem,
     }
     if (*uri_lean == 0)
         *uri_lean = nmem_strdup(nmem, uri);
+}
+
+/* A password with / or ? ends the host too early, as in
+   http://user:pa?ss@host/ . Then the start of the password is in the place
+   of the port. Returns 1 if so. If it is only digits, as in
+   http://user:12?ss@host/ , it is a valid URL for host user. */
+static int has_cut_password(const char *uri)
+{
+    const char *cp = strchr(connect_target(uri), '/');
+
+    if (!cp || cp == uri || strncmp(cp - 1, "://", 3))
+        return 0;
+    cp += 2;
+    if (*cp == '[') /* the colons in an IPv6 address */
+        cp += strcspn(cp, "]/?# ");
+    cp += strcspn(cp, ":/?# ");
+    if (*cp != ':')
+        return 0;
+    cp++;
+    cp += strspn(cp, "0123456789");
+    return *cp && !strchr("/?# ", *cp) && strchr(cp, '@');
 }
 
 /* The credentials in connect:user:password@proxy,target are for the CONNECT
@@ -225,6 +246,15 @@ Z_HTTP_Response *yaz_url_exec(yaz_url_t p, const char *uri,
     extract_user_pass(uri_odr->mem, uri, &uri_lean, &http_user, &http_pass);
     uri_conn = uri_lean;
     uri = strip_proxy_auth(uri_odr->mem, uri_conn);
+    if (has_cut_password(uri))
+    {
+        /* do not show the URL, as it has the password */
+        wrbuf_puts(p->w_error,
+                   "Invalid port in URL, or password with / or ?");
+        log_warn(p);
+        odr_destroy(uri_odr);
+        return 0;
+    }
     /* Even failures before transport creation must use the stripped URI. */
     if (buf && len > INT_MAX)
     {

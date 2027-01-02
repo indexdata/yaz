@@ -817,6 +817,9 @@ static void tst_redirect_connect(void)
     check_redirect_connect("connect:proxy:8080,http://target.example:80/sru",
                            "http://target.example:8081/next",
                            "CONNECT target.example:8081 HTTP/1.0\r\n\r\n");
+    check_redirect_connect("connect:proxy:8080,http://target.example:80/sru",
+                           "http://target.example:80?@other.example:80/",
+                           "CONNECT target.example:80 HTTP/1.0\r\n\r\n");
 #if HAVE_GNUTLS_H
     check_redirect_connect("connect:proxy:8080,https://target.example:443/sru",
                            "https://target.example:443/path#ignored\tfragment\r\n",
@@ -836,6 +839,9 @@ static void tst_redirect_connect(void)
     check_redirect_connect("connect:proxy:8080,https://target.example:443/sru",
                            "https://target.example:8443/next",
                            "CONNECT target.example:8443 HTTP/1.0\r\n\r\n");
+    check_redirect_connect("connect:proxy:8080,https://target.example:443/sru",
+                           "https://target.example?@other.example:443/",
+                           "CONNECT target.example:443 HTTP/1.0\r\n\r\n");
 #endif
 }
 
@@ -1271,6 +1277,8 @@ static void tst_ssl_cafile(void)
 
 static void tst_invalid_connect_targets(void)
 {
+    YAZ_CHECK(!yaz_tcpip_create3(-1, CS_FLAGS_BLOCKING, PROTO_HTTP, "?query",
+                                 0, 0));
     for (int c = 1; c <= 127; c++)
     {
         char host[] = "target.example:80 X/path";
