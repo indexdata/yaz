@@ -100,6 +100,19 @@ static void tst1(void)
     YAZ_CHECK(compare(ct, "@attr \"1=a:b OR c\" abc", 0));
     YAZ_CHECK(compare(ct, "@attr 1=a:b abc", 0));
     YAZ_CHECK(compare(ct, "@attr 1=-a abc", 0));
+    YAZ_CHECK(compare(ct, "@attr 1=a\xE3\x80\x80OR\xE3\x80\x80title abc", 0));
+    YAZ_CHECK(compare(ct, "@attr 1=\xC3\xA5r abc", "\xC3\xA5r:abc"));
+
+    /* Solr takes U+3000 (ideographic space) for white space too */
+    YAZ_CHECK(compare(ct, "@and c a\xE3\x80\x80OR\xE3\x80\x80x",
+                      "c AND \"a\xE3\x80\x80OR\xE3\x80\x80x\""));
+    YAZ_CHECK(compare(ct, "@attr 1=field \xE3\\\\\x80\\\\\x80x",
+                      "field:\"\xE3\x80\x80x\""));
+    YAZ_CHECK(compare(ct, "@and @attr 2=4 \xE3\x80\x80x @attr 2=2 y",
+                      "[\"\xE3\x80\x80x\" TO y]"));
+    YAZ_CHECK(compare(ct, "\xE3\x80\x81", "\xE3\x80\x81"));
+    YAZ_CHECK(compare(ct, "@attr 1=field a\xE2\x80\x83OR",
+                      "field:\"a\xE2\x80\x83OR\""));
 
     /* operand before the one that fails is not part of addinfo */
     YAZ_CHECK(no_addinfo(ct, "@and @attr 1=field secret @attr 2=100 abc"));

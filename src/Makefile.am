@@ -129,7 +129,7 @@ libyaz_la_SOURCES= $(GEN_FILES) \
   init_globals.c \
   zoom-c.c zoom-memcached.c zoom-z3950.c zoom-sru.c zoom-query.c \
   zoom-record-cache.c zoom-event.c \
-  xml_util.c record_render.c zoom-socket.c zoom-opt.c zoom-p.h sru_facet.c sru-p.h \
+  xml_util.c record_render.c zoom-socket.c zoom-opt.c zoom-p.h sru_facet.c sru-p.h solr-p.h \
   grs1disp.c zgdu.c soap.c srw.c srwutil.c uri.c solr.c diag_map.c \
   opac_to_xml.c xml_add.c xml_match.c xml_to_opac.c \
   cclfind.c ccltoken.c cclerrms.c cclqual.c cclptree.c cclp.h \
