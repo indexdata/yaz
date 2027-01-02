@@ -397,6 +397,16 @@ int main(int argc, char **argv)
                   "<my>&lt;!DOCTYPE r SYSTEM \"r.dtd\"&gt;&lt;r&gt;h &amp;any;"
                   "&lt;/r&gt;</my>\n"));
 
+    /* embedded XML record with names in namespaces, in an outer record
+       that has an xml:lang of its own */
+    YAZ_CHECK(test_render(
+                  "xml; base64=/my/text()", 0,
+                  "<my xml:lang=\"da\">PHIgeG1sbnM6YT0idXJuOmEiIHhtbDpsYW5nPSJl"
+                  "biI+PGUgYTp4PSIxIiB4bWw6aWQ9ImkiLz48L3I+</my>",
+                  "<?xml version=\"1.0\"?>\n<my xml:lang=\"da\">"
+                  "<r xmlns:a=\"urn:a\" xml:lang=\"en\">"
+                  "<e a:x=\"1\" xml:id=\"i\"/></r></my>\n"));
+
     /* A namespace that cannot be serialized safely stays text. */
     YAZ_CHECK(test_render(
         "xml; base64=/my/text()", 0,

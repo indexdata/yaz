@@ -107,6 +107,25 @@ int yaz_xml_is_standalone(xmlNodePtr root)
     return ok;
 }
 
+xmlNodePtr yaz_xml_move_root(xmlDocPtr doc, xmlDocPtr dest)
+{
+    xmlNodePtr root = xmlDocGetRootElement(doc);
+    xmlNsPtr *last = &doc->oldNs;
+
+    /* names may be part of the dictionary. Our parser does not make one */
+    if (!dest || doc->dict)
+        return xmlDocCopyNode(root, dest, 1);
+    xmlUnlinkNode(root);
+    xmlSetTreeDoc(root, dest);
+    /* doc has the namespace of xml:lang etc. Give that to dest too */
+    while (*last)
+        last = &(*last)->next;
+    *last = dest->oldNs;
+    dest->oldNs = doc->oldNs;
+    doc->oldNs = 0;
+    return root;
+}
+
 #endif
 
 /*
