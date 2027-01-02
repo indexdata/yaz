@@ -8302,6 +8302,7 @@ int cql_transform_rpn2cql_wrbuf(cql_transform_t ct,
               value to be used in the lookup, for example a name or an ID. It
               is a relative Xpath starting from the tag specified in the
               <literal>lookup</literal>.
+              Values longer than 8192 bytes are not looked up.
             </para>
            </listitem>
           </varlistentry>

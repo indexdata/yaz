@@ -19,7 +19,6 @@
 #include <assert.h>
 
 #include <yaz/wrbuf.h>
-#include <yaz/snprintf.h>
 #include <yaz/yaz-iconv.h>
 
 WRBUF wrbuf_alloc(void)
@@ -192,10 +191,23 @@ void wrbuf_printf(WRBUF b, const char *fmt, ...)
     char buf[4096];
 
     va_start(ap, fmt);
-    yaz_vsnprintf(buf, sizeof(buf)-1, fmt, ap);
-    wrbuf_puts (b, buf);
-
+    int len = vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
+    if (len < 0)
+        return;
+    if ((size_t) len < sizeof(buf))
+        wrbuf_puts(b, buf);
+    else
+    {
+        /* not directly to b, as an argument may be part of it */
+        char *cp = (char *) xmalloc((size_t) len + 1);
+
+        va_start(ap, fmt);
+        vsnprintf(cp, (size_t) len + 1, fmt, ap);
+        va_end(ap);
+        wrbuf_puts(b, cp);
+        xfree(cp);
+    }
 }
 
 

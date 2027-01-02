@@ -156,11 +156,35 @@ static void tst_cstr(void)
 
 }
 
+static void tst_printf(void)
+{
+    static const int len[] = { 1, 4091, 4092, 4093, 100000 };
+    WRBUF w = wrbuf_alloc();
+
+    /* text after a long argument must arrive, whatever the length */
+    for (size_t i = 0; i < sizeof(len) / sizeof(*len); i++)
+    {
+        wrbuf_rewind(w);
+        wrbuf_puts(w, "a");
+        wrbuf_printf(w, "%*s%s", len[i], "b", "end");
+        YAZ_CHECK_EQ(wrbuf_len(w), len[i] + 4);
+        YAZ_CHECK(!strcmp(wrbuf_cstr(w) + wrbuf_len(w) - 4, "bend"));
+    }
+
+    /* an argument may be the content of the WRBUF being appended to */
+    size_t sz = wrbuf_len(w);
+    wrbuf_printf(w, "%s", wrbuf_cstr(w));
+    YAZ_CHECK_EQ(wrbuf_len(w), 2 * sz);
+    YAZ_CHECK(!memcmp(wrbuf_buf(w), wrbuf_buf(w) + sz, sz));
+    wrbuf_destroy(w);
+}
+
 int main (int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
     tstwrbuf();
     tst_cstr();
+    tst_printf();
     YAZ_CHECK_TERM;
 }
 
