@@ -70,6 +70,7 @@
 #include <yaz/log.h>
 #include "eventl.h"
 #include "session.h"
+#include "comstack-p.h"
 #include <yaz/statserv.h>
 #include <yaz/daemon.h>
 #include <yaz/yaz-iconv.h>
@@ -689,15 +690,39 @@ static void xml_config_close(void)
     }
 #endif
     gfs_server_list = 0;
+    gfs_listen_list = 0;
     nmem_destroy(gfs_nmem);
+    gfs_nmem = 0;
 #ifdef _WIN32
     if (init_control_tls)
         TlsFree(current_control_tls);
+    init_control_tls = 0;
 #elif YAZ_POSIX_THREADS
     if (init_control_tls)
         pthread_key_delete(current_control_tls);
+    init_control_tls = 0;
+#else
+    current_control_block = 0;
 #endif
 }
+
+#ifndef _WIN32
+/* Frees what the servers have outside gfs_nmem. Only for a server that does
+   not start: on shutdown, sessions in other threads may still use it */
+static void xml_config_free_servers(void)
+{
+#if YAZ_HAVE_XML2
+    for (struct gfs_server *gfs = gfs_server_list; gfs; gfs = gfs->next)
+    {
+        cql_transform_close(gfs->cql_transform);
+        gfs->cql_transform = 0;
+        ccl_qual_rm(&gfs->ccl_transform);
+        yaz_retrieval_destroy(gfs->retrieval);
+        gfs->retrieval = 0;
+    }
+#endif
+}
+#endif
 
 static int xml_config_add_listeners(void)
 {
@@ -1077,38 +1102,57 @@ static int check_ip_in_session(void)
     return control_block.dynamic || control_block.threads;
 }
 
+/* IPv4 address of an IPv6 socket: present it as such */
+static void unmap_ipv4(struct sockaddr_storage *addr, YAZ_SOCKLEN_T *len)
+{
+    struct sockaddr_in6 *addr6 = (struct sockaddr_in6 *) addr;
+
+    if (addr->ss_family == AF_INET6 && IN6_IS_ADDR_V4MAPPED(&addr6->sin6_addr))
+    {
+        struct sockaddr_in addr4;
+
+        memset(&addr4, 0, sizeof(addr4));
+        addr4.sin_family = AF_INET;
+        addr4.sin_port = addr6->sin6_port;
+        memcpy(&addr4.sin_addr, addr6->sin6_addr.s6_addr + 12,
+               sizeof(addr4.sin_addr));
+        *len = sizeof(addr4);
+        memcpy(addr, &addr4, sizeof(addr4));
+    }
+}
+
 /* returns 1 if check_ip refuses the peer of new_line, which is then closed */
 static int peer_denied(COMSTACK new_line)
 {
-    struct sockaddr_storage addr;
-    struct sockaddr_in6 *addr6 = (struct sockaddr_in6 *) &addr;
-    YAZ_SOCKLEN_T len = sizeof(addr);
+    struct sockaddr_storage addr, local;
+    YAZ_SOCKLEN_T len = sizeof(addr), local_len = sizeof(local);
+    int fd = cs_fileno(new_line);
     const char *a;
 
     if (!control_block.check_ip)
         return 0;
-    if (getpeername(cs_fileno(new_line), (struct sockaddr *) &addr, &len) == 0)
+    if (getpeername(fd, (struct sockaddr *) &addr, &len) == 0 &&
+        getsockname(fd, (struct sockaddr *) &local, &local_len) == 0)
     {
-        if (addr.ss_family == AF_INET6 &&
-            IN6_IS_ADDR_V4MAPPED(&addr6->sin6_addr))
-        {   /* IPv4 peer of an IPv6 socket: present it as such */
-            struct sockaddr_in addr4;
+        int denied;
 
-            memset(&addr4, 0, sizeof(addr4));
-            addr4.sin_family = AF_INET;
-            addr4.sin_port = addr6->sin6_port;
-            memcpy(&addr4.sin_addr, addr6->sin6_addr.s6_addr + 12,
-                   sizeof(addr4.sin_addr));
-            len = sizeof(addr4);
-            memcpy(&addr, &addr4, len);
-        }
+        unmap_ipv4(&addr, &len);
+        unmap_ipv4(&local, &local_len);
         if (addr.ss_family != AF_INET && addr.ss_family != AF_INET6)
             return 0; /* local socket */
-        if (!(*control_block.check_ip)(control_block.daemon_name,
+        if (control_block.check_ip == check_ip_tcpd)
+            denied = yaz_check_ip_tcpd(control_block.daemon_name,
                                        (const char *) &addr, len,
-                                       addr.ss_family))
+                                       addr.ss_family,
+                                       (const char *) &local, local_len);
+        else
+            denied = (*control_block.check_ip)(control_block.daemon_name,
+                                               (const char *) &addr, len,
+                                               addr.ss_family);
+        if (!denied)
             return 0;
     }
+    new_line->flags |= CS_FLAGS_NUMERICHOST; /* not set for inetd */
     a = cs_addrstr(new_line);
     yaz_log(YLOG_WARN, "Access denied for %s", a ? a : "[Unknown]");
     cs_close(new_line);
@@ -1302,8 +1346,29 @@ static void *new_session(void *vp)
     return 0;
 }
 
-/* UNIX */
-#endif
+/* First event of the inetd session. check_ip is not called when the session
+   is created, because that is before the change of user (option -u) */
+static void inetd_session(IOCHAN h, int event)
+{
+    association *assoc = (association *) iochan_getdata(h);
+    time_t start = time(0);
+
+    if (event == EVENT_TIMEOUT)
+    {
+        ir_session(h, event); /* closes the session */
+        return;
+    }
+    if (peer_denied(assoc->client_link))
+    {
+        destroy_association(assoc);
+        iochan_destroy(h);
+        return;
+    }
+    /* do not count the time that check_ip took */
+    h->deadline += time(0) - start;
+    iochan_settimeout(h, 60);
+    iochan_setfun(h, ir_session);
+}
 
 static void inetd_connection(int what)
 {
@@ -1314,7 +1379,7 @@ static void inetd_connection(int what)
 
     if ((line = cs_createbysocket(0, tcpip_type, 0, what)))
     {
-        if ((chan = iochan_create(cs_fileno(line), ir_session, EVENT_INPUT,
+        if ((chan = iochan_create(cs_fileno(line), inetd_session, EVENT_INPUT,
                                   0)))
         {
             if ((assoc = create_association(chan, line,
@@ -1326,6 +1391,7 @@ static void inetd_connection(int what)
                 yaz_log(log_sessiondetail, "Inetd association from %s",
                         addr ? addr : "[UNKNOWN]");
                 assoc->cs_get_mask = EVENT_INPUT;
+                iochan_setevent(chan, EVENT_INPUT); /* do not wait for input */
             }
             else
             {
@@ -1348,6 +1414,9 @@ static void inetd_connection(int what)
         yaz_log(YLOG_ERRNO|YLOG_FATAL, "Failed to create comstack on socket 0");
     }
 }
+
+/* UNIX */
+#endif
 
 /*
  * Set up a listening endpoint, and give it to the event-handler.
@@ -1411,6 +1480,20 @@ static void remove_listeners(void)
 }
 
 #ifndef _WIN32
+/* Closes the listeners of a server that does not start. remove_listeners
+   leaves that to the event loop */
+static void close_listeners(void)
+{
+    while (pListener)
+    {
+        IOCHAN l = pListener;
+
+        pListener = l->next;
+        cs_close((COMSTACK) iochan_getdata(l));
+        xfree(l);
+    }
+}
+
 /* UNIX only (for windows we don't need to catch the signals) */
 static void catchchld(int num)
 {
@@ -1514,6 +1597,24 @@ static int statserv_sc_main(yaz_sc_t s, int argc, char **argv)
         return 1;
 
     xml_config_bend_start();
+
+#ifndef _WIN32
+    /* bend_start may have changed these */
+    if (control_block.threads && *control_block.daemon_name
+        && control_block.check_ip == check_ip_tcpd)
+    {
+        /* Clients that wait for the check share file descriptors with the
+           others. Without a free one, libwrap can not open hosts.allow, and
+           may then grant access */
+        yaz_log(YLOG_FATAL, "Option -d can not be used with -T: the check of"
+                " hosts.allow and hosts.deny is not safe in threaded mode");
+        xml_config_bend_stop();
+        close_listeners();
+        xml_config_free_servers();
+        xml_config_close();
+        return 1;
+    }
+#endif
 
     if (control_block.inetd)
     {

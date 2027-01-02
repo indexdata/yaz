@@ -238,6 +238,8 @@
     <refentrytitle>tcpd</refentrytitle>
     <manvolnum>8</manvolnum>
     </citerefentry>.
+   This can not be used in threaded mode (<literal>-T</literal>): the
+   server does not start if both are given.
   </para></listitem>
  </varlistentry>
  <varlistentry>
