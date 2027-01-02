@@ -1433,6 +1433,27 @@ static void tst_sru_surrogate(void)
     odr_destroy(o);
 }
 
+static void tst_sru_get_long_query(void)
+{
+    const char *tail = "&maximumRecords=1&x-access=public";
+    ODR o = odr_createmem(ODR_ENCODE);
+    Z_SRW_PDU *sr = yaz_srw_get_pdu(o, Z_SRW_searchRetrieve_request, "1.2");
+    Z_HTTP_Request *hreq =
+        z_get_HTTP_Request_uri(o, "http://localhost/db", 0, 0)->u.HTTP_Request;
+    char query[5001];
+
+    /* what comes after a long query must not be cut off */
+    memset(query, 'x', sizeof(query) - 1);
+    query[sizeof(query) - 1] = '\0';
+    sr->u.request->query = query;
+    sr->u.request->maximumRecords = odr_intdup(o, 1);
+    yaz_encode_sru_extra(sr, o, "x-access=public");
+    YAZ_CHECK_EQ(yaz_sru_get_encode(hreq, sr, o, 0), 0);
+    const char *cp = strstr(hreq->path, query);
+    YAZ_CHECK(cp && !strcmp(cp + strlen(query), tail));
+    odr_destroy(o);
+}
+
 int main(int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -1464,6 +1485,7 @@ int main(int argc, char **argv)
     tst_array_to_uri();
     tst_encode_sru_extra();
     tst_sru_surrogate();
+    tst_sru_get_long_query();
     YAZ_CHECK_TERM;
 }
 /*
