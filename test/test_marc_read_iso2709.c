@@ -14,6 +14,9 @@
 #include <yaz/log.h>
 #include <yaz/wrbuf.h>
 #include <yaz/xmalloc.h>
+#if YAZ_HAVE_XML2
+#include <libxml/parser.h>
+#endif
 
 static void put_number(char *p, int width, int value)
 {
@@ -344,6 +347,161 @@ static void tst_write(void)
     yaz_iconv_close(cd);
 }
 
+/* The Libxml2 tree writers store XML characters in UTF-8 and nothing
+   else, whatever the record holds. */
+static void tst_xml_tree_chars(void)
+{
+#if YAZ_HAVE_XML2
+#define FFFD "\xef\xbf\xbd"
+    yaz_marc_t mt = yaz_marc_create();
+    WRBUF wr = wrbuf_alloc();
+    char comment[] = "\xc0\xad";
+    xmlNode *root = 0;
+    xmlDocPtr doc;
+
+    yaz_marc_add_leader(mt, "00000nam a22\xc0\xbc" "000   4500", 24);
+    yaz_marc_add_controlfield(mt, "00\xe6", "\xc0\xbe", 2);
+    yaz_marc_add_datafield(mt, "\xc0\xa2" "1", "\xc0\xa2", 2);
+    yaz_marc_add_subfield(mt, "\xf8\xc3\xa6\xe6\xc0\xbc", 6);
+    yaz_marc_add_comment(mt, comment);
+
+    YAZ_CHECK_EQ(yaz_marc_write_xml(mt, &root, "ns", 0, 0), 0);
+    if (root)
+    {
+        xmlChar *out = 0;
+        int len = 0;
+
+        doc = xmlNewDoc(BAD_CAST "1.0");
+        xmlDocSetRootElement(doc, root);
+        xmlDocDumpMemoryEnc(doc, &out, &len, "UTF-8");
+        YAZ_CHECK(
+            out && strstr(
+                (const char *) out,
+                "<leader>00000nam a22" FFFD FFFD "000   4500</leader>"
+                "<controlfield tag=\"00" FFFD "\">" FFFD FFFD "</controlfield>"
+                "<datafield tag=\"" FFFD FFFD "1\""
+                " ind1=\"" FFFD "\" ind2=\"" FFFD "\">"
+                "<subfield code=\"" FFFD "\">\xc3\xa6" FFFD FFFD FFFD
+                "</subfield></datafield><!--" FFFD FFFD "-->"));
+        xmlFree(out);
+        xmlFreeDoc(doc);
+    }
+    /* TurboMARC from a tree: the result is to be well-formed */
+    yaz_marc_write_using_libxml2(mt, 1);
+    YAZ_CHECK_EQ(yaz_marc_write_turbomarc(mt, wr), 0);
+    doc = xmlParseMemory(wrbuf_buf(wr), (int) wrbuf_len(wr));
+    YAZ_CHECK(doc);
+    xmlFreeDoc(doc);
+    wrbuf_destroy(wr);
+    yaz_marc_destroy(mt);
+#endif
+}
+
+/* With a conversion set, text writers pass on no unconverted record bytes. */
+static void tst_write_converted(const char *from, int libxml2)
+{
+    static const int formats[] = {
+        YAZ_MARC_LINE, YAZ_MARC_MARCXML, YAZ_MARC_TURBOMARC,
+        YAZ_MARC_XCHANGE, YAZ_MARC_JSON, YAZ_MARC_JSONLINES
+    };
+    static const struct {
+        const char *tag, *body;
+    } cases[] = {
+        { "\300\276 ", "10\037aX\036" },
+        { "900", "\300\274\037aX\036" },
+        { "00\300", "X\036" }
+    };
+    const char empty[] = "00026nam a22\300\274b\300\276   4500\036\035";
+    char comment[] = "\300\274";
+    yaz_marc_t mt = yaz_marc_create();
+    yaz_iconv_t cd = yaz_iconv_open("UTF-8", from);
+    WRBUF wr = wrbuf_alloc();
+    int dummy;
+
+    YAZ_CHECK(cd != 0);
+    yaz_marc_iconv(mt, cd);
+    yaz_marc_write_using_libxml2(mt, libxml2);
+    for (size_t i = 0; i < sizeof(formats) / sizeof(*formats); i++)
+    {
+        yaz_marc_xml(mt, formats[i]);
+        wrbuf_rewind(wr);
+        for (size_t j = 0; j < sizeof(cases) / sizeof(*cases); j++)
+        {
+            int len;
+            char *buf = record(cases[j].tag, cases[j].body,
+                               (int) strlen(cases[j].body), &len);
+
+            YAZ_CHECK_EQ(yaz_marc_decode_wrbuf(mt, buf, len, wr), len);
+            xfree(buf);
+        }
+        YAZ_CHECK_EQ(yaz_marc_read_iso2709(mt, empty, 26), 26);
+        yaz_marc_add_comment(mt, comment);
+        YAZ_CHECK_EQ(yaz_marc_write_mode(mt, wr), 0);
+        /* a leader as the JSON and XML readers pass it: any record length */
+        yaz_marc_reset(mt);
+        yaz_marc_set_leader(mt, "\300\274b\300\276nam a2200025   4500", &dummy,
+                            &dummy, &dummy, &dummy, &dummy, &dummy);
+        YAZ_CHECK_EQ(yaz_marc_write_mode(mt, wr), 0);
+        YAZ_CHECK(yaz_utf8_check(wrbuf_cstr(wr)));
+    }
+    wrbuf_destroy(wr);
+    yaz_marc_destroy(mt);
+    yaz_iconv_close(cd);
+}
+
+/* A tag and its indicators keep their place after a field that left the
+   converter in another state, and when an indicator cannot be converted. */
+static void tst_write_tag(int format, const char *to, const char *from,
+                          const char *indicator, const char *expect)
+{
+    yaz_marc_t mt = yaz_marc_create();
+    yaz_iconv_t cd = yaz_iconv_open(to, from);
+    WRBUF wr = wrbuf_alloc();
+
+    YAZ_CHECK(cd != 0);
+    yaz_marc_xml(mt, format);
+    yaz_marc_iconv(mt, cd);
+    yaz_marc_add_leader(mt, "00000nam a2200000   4500", 24);
+    yaz_marc_add_datafield(mt, "100", "  ", 2);
+    yaz_marc_add_subfield(mt, "a\033$1", 4); /* MARC-8: switches to EACC */
+    yaz_marc_add_datafield(mt, "245", indicator, strlen(indicator));
+    yaz_marc_add_subfield(mt, "aX", 2);
+    YAZ_CHECK_EQ(yaz_marc_write_mode(mt, wr), 0);
+    YAZ_CHECK(strstr(wrbuf_cstr(wr), expect));
+    wrbuf_destroy(wr);
+    yaz_marc_destroy(mt);
+    yaz_iconv_close(cd);
+}
+
+static void check_converted(yaz_marc_t mt, const char *tag, const char *body,
+                            int mode, const char *expect)
+{
+    int len;
+    char *buf = record(tag, body, (int) strlen(body), &len);
+    const char *result;
+    size_t result_len;
+
+    yaz_marc_xml(mt, mode);
+    YAZ_CHECK_EQ(yaz_marc_decode_buf(mt, buf, len, &result, &result_len), len);
+    if (!strstr(result, expect))
+        yaz_log(YLOG_WARN, "mode %d: expected %s in %s", mode, expect, result);
+    YAZ_CHECK(strstr(result, expect));
+    xfree(buf);
+}
+
+/* Indicators of several bytes in ISO2709 */
+static void tst_read_indicator(const char *body, const char *expect)
+{
+    yaz_marc_t mt = yaz_marc_create();
+    yaz_iconv_t cd = yaz_iconv_open("UTF-8", "danmarc");
+
+    YAZ_CHECK(cd != 0);
+    yaz_marc_iconv(mt, cd);
+    check_converted(mt, "245", body, YAZ_MARC_LINE, expect);
+    yaz_marc_destroy(mt);
+    yaz_iconv_close(cd);
+}
+
 /* A written record never exceeds 99999 bytes: the last field is left out. */
 static void tst_write_limit(const char *leader, int entry_len)
 {
@@ -377,22 +535,6 @@ static void tst_write_limit(const char *leader, int entry_len)
     xfree(data);
     wrbuf_destroy(wr);
     yaz_marc_destroy(mt);
-}
-
-static void check_converted(yaz_marc_t mt, const char *tag, const char *body,
-                            int mode, const char *expect)
-{
-    int len;
-    char *buf = record(tag, body, (int) strlen(body), &len);
-    const char *result;
-    size_t result_len;
-
-    yaz_marc_xml(mt, mode);
-    YAZ_CHECK_EQ(yaz_marc_decode_buf(mt, buf, len, &result, &result_len), len);
-    if (!strstr(result, expect))
-        yaz_log(YLOG_WARN, "mode %d: expected %s in %s", mode, expect, result);
-    YAZ_CHECK(strstr(result, expect));
-    xfree(buf);
 }
 
 /* The danmarc encoder holds back the last character, and the combining
@@ -461,6 +603,28 @@ int main(int argc, char **argv)
     tst_write_terminators();
     tst_write_danmarc();
     tst_write();
+    tst_xml_tree_chars();
+    tst_write_converted("MARC-8", 0);
+    tst_write_converted("UTF-8", 0);
+#if YAZ_HAVE_XML2
+    tst_write_converted("MARC-8", 1);
+    tst_write_converted("UTF-8", 1);
+#endif
+    tst_write_tag(YAZ_MARC_LINE, "UTF-8", "ISO-8859-1", "1\346",
+                  "\n245 1\303\246 $a X\n");
+    tst_write_tag(YAZ_MARC_LINE, "UTF-8", "UTF-8", "\3001", "\n245  1 $a X\n");
+    tst_write_tag(YAZ_MARC_LINE, "MARC-8", "UTF-8", "10", "\n245 10 $a X\n");
+    tst_write_tag(YAZ_MARC_JSONLINES, "UTF-8", "MARC-8", "\276\"",
+                  "{\"245\":{\"subfields\":[{\"a\":\"X\"}],"
+                  "\"ind1\":\" \",\"ind2\":\"\\\"\"}}");
+    tst_write_tag(YAZ_MARC_LINE, "UTF-8", "danmarc", "@00E51",
+                  "\n245 \303\2451 $a X\n");
+    /* combining character is before the letter in danMARC */
+    tst_write_tag(YAZ_MARC_LINE, "UTF-8", "danmarc", "1@0301e",
+                  "\n245 1e\314\201 $a X\n");
+    tst_read_indicator("@00E51\037aX\036", "\n245 \303\2451 $a X\n");
+    /* subfield is not part of the character */
+    tst_read_indicator("@1\037axyz\036", " $a xyz\n");
     tst_write_limit("00000nam a2200000   4500", 3 + 4 + 5);
     tst_write_limit("00000nam a2200000   9900", 3 + 9 + 9);
     YAZ_CHECK_TERM;

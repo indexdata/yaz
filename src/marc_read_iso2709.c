@@ -21,6 +21,7 @@
 #include <yaz/marcdisp.h>
 #include <yaz/wrbuf.h>
 #include <yaz/yaz-util.h>
+#include "marc-p.h"
 
 int yaz_marc_read_iso2709(yaz_marc_t mt, const char *buf, int bsize)
 {
@@ -176,27 +177,20 @@ int yaz_marc_read_iso2709(yaz_marc_t mt, const char *buf, int bsize)
                 int j, i_start = i;
                 for (j = 0; j < indicator_length; j++)
                 {
-                    /* The character-width helper probes up to four bytes.
-                     * Isolate those probes from the field terminator and
-                     * any following field or record. */
-                    char probe[4] = { 0, 0, 0, 0 };
-                    int available = end_offset - i;
+                    int available = end_offset - i, len = 1;
                     if (available <= 0 || buf[i] == ISO2709_FS ||
                         buf[i] == ISO2709_RS || buf[i] == ISO2709_IDFS)
                     {
                         yaz_marc_cprintf(mt, "Truncated indicators in tag %s", tag);
                         return -1;
                     }
-                    if (available > (int) sizeof(probe))
-                        available = sizeof(probe);
-                    memcpy(probe, buf + i, available);
-                    size_t width = yaz_marc_sizeof_char(mt, probe);
-                    if (!width || width > (size_t) available)
-                    {
-                        yaz_marc_cprintf(mt, "Truncated indicator in tag %s", tag);
-                        return -1;
-                    }
-                    i += width;
+                    /* a character is within the indicators */
+                    while (len < available && len < YAZ_MARC_CHAR_MAX &&
+                           buf[i + len] != ISO2709_FS &&
+                           buf[i + len] != ISO2709_RS &&
+                           buf[i + len] != ISO2709_IDFS)
+                        len++;
+                    i += yaz_marc_sizeof_char_n(mt, buf + i, len);
                 }
                 yaz_marc_add_datafield(mt, tag, buf + i_start,
                                        i - i_start);
