@@ -72,6 +72,7 @@ struct ZOOM_connection_p {
     char *cookie_in;
     char *client_IP;
     char *sru_version;
+    char *sru_version_option; /* set by the application; null when unset */
 
     char *user;
     char *group;

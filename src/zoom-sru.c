@@ -16,6 +16,7 @@
 #include <limits.h>
 
 #include "zoom-p.h"
+#include "sru-p.h"
 #include <yaz/diagbib1.h>
 #include <yaz/log.h>
 #include <yaz/pquery.h>
@@ -521,8 +522,10 @@ int ZOOM_handle_sru(ZOOM_connection c, Z_HTTP_Response *hres,
         if (!ret && soap_package->which == Z_SOAP_generic)
         {
             Z_SRW_PDU *sr = (Z_SRW_PDU*) soap_package->u.generic->p;
+            const char *version = yaz_negotiate_sru_version(sr->srw_version);
 
-            ZOOM_options_set(c->options, "sru_version", sr->srw_version);
+            ZOOM_options_set(c->options, "sru_version",
+                             version ? version : c->sru_version);
             ZOOM_options_setl(c->options, "sru_extra_response_data",
                               sr->extraResponseData_buf, sr->extraResponseData_len);
             if (sr->which == Z_SRW_searchRetrieve_response)

@@ -306,6 +306,7 @@ ZOOM_API(ZOOM_connection)
     c->m_queue_back = 0;
 
     c->sru_version = 0;
+    c->sru_version_option = 0;
     c->sru_mode = zoom_sru_soap;
     c->no_redirects = 0;
     c->cookies = 0;
@@ -595,6 +596,8 @@ ZOOM_API(void)
     else
         c->lang = 0;
 
+    /* offer what the application has set, not the version of a response */
+    ZOOM_options_set(c->options, "sru_version", c->sru_version_option);
     xfree(c->sru_version);
     val = ZOOM_options_get(c->options, "sru_version");
     c->sru_version = xstrdup(val ? val : "1.2");
@@ -792,6 +795,7 @@ ZOOM_API(void)
     xfree(c->group);
     xfree(c->password);
     xfree(c->sru_version);
+    xfree(c->sru_version_option);
     xfree(c->location);
     xfree(c->peer_url);
     yaz_cookies_destroy(c->cookies);
@@ -2142,6 +2146,19 @@ ZOOM_API(const char *)
         return ZOOM_options_getl(c->options, key, lenp);
 }
 
+/* Keeps sru_version as set by the application, for the next connect. The
+   option itself is replaced by the version of an SRU response */
+static void keep_sru_version(ZOOM_connection c, const char *key,
+                             const char *val)
+{
+    if (!strcmp(key, "sru_version"))
+    {
+        xfree(c->sru_version_option);
+        c->sru_version_option =
+            val ? xstrdup(ZOOM_options_get(c->options, key)) : 0;
+    }
+}
+
 ZOOM_API(void)
     ZOOM_connection_option_set(ZOOM_connection c, const char *key,
                                const char *val)
@@ -2163,7 +2180,10 @@ ZOOM_API(void)
         ZOOM_connection_save_apdu_wrbuf(c, c->saveAPDU_wrbuf);
     }
     else
+    {
         ZOOM_options_set(c->options, key, val);
+        keep_sru_version(c, key, val);
+    }
 }
 
 ZOOM_API(void)
@@ -2171,6 +2191,7 @@ ZOOM_API(void)
                                 const char *val, int len)
 {
     ZOOM_options_setl(c->options, key, val, len);
+    keep_sru_version(c, key, val);
 }
 
 ZOOM_API(const char *)

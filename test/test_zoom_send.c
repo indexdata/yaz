@@ -594,6 +594,73 @@ static void check_sru_continue(const char *records, zoom_ret expect_ret,
     c->cs = 0; /* the test owns this in-memory transport */
     ZOOM_connection_destroy(c);
 }
+
+/* Feeds an SRU response of some version. Option sru_version must follow */
+static void handle_sru_version(ZOOM_connection c, const char *version,
+                               const char *expect)
+{
+    Z_HTTP_Response *hres =
+        z_get_HTTP_Response(c->odr_in, 200)->u.HTTP_Response;
+    WRBUF w = wrbuf_alloc();
+    zoom_ret cret = zoom_complete;
+    char *addinfo = 0;
+    const char *val;
+
+    wrbuf_printf(w, "<searchRetrieveResponse "
+                 "xmlns=\"http://www.loc.gov/zing/srw/\">"
+                 "<version>%s</version></searchRetrieveResponse>", version);
+    z_HTTP_header_add(c->odr_in, &hres->headers, "Content-Type", "text/xml");
+    hres->content_buf = odr_strdup(c->odr_in, wrbuf_cstr(w));
+    hres->content_len = wrbuf_len(w);
+    wrbuf_destroy(w);
+
+    YAZ_CHECK_EQ(ZOOM_handle_sru(c, hres, &cret, &addinfo), 0);
+    val = ZOOM_connection_option_get(c, "sru_version");
+    YAZ_CHECK(val && !strcmp(val, expect));
+}
+
+static void check_sru_offer(ZOOM_connection c, const char *expect)
+{
+    ZOOM_connection_connect(c, "http://127.0.0.1:1/db", 0);
+    YAZ_CHECK(c->sru_version && !strcmp(c->sru_version, expect));
+}
+
+/* A response sets the version that is reported, not the one to offer */
+static void check_sru_version(void)
+{
+    ZOOM_options parent = ZOOM_options_create();
+    ZOOM_connection c = ZOOM_connection_create(parent);
+
+    /* no socket is opened: see check_abandoned_redirect_on_connect */
+    ZOOM_connection_option_set(c, "proxy",
+                              "connect:127.0.0.1:1,tcp:127.0.0.1:1");
+    check_sru_offer(c, "1.2");
+    handle_sru_version(c, "1.1", "1.1");
+    check_sru_offer(c, "1.2");
+    handle_sru_version(c, "0 is no version", "1.2");
+    check_sru_offer(c, "1.2");
+
+    handle_sru_version(c, "1.1", "1.1");
+    ZOOM_options_set(parent, "sru_version", "2.0");
+    check_sru_offer(c, "2.0");
+
+    ZOOM_connection_option_set(c, "sru_version", "1.2");
+    handle_sru_version(c, "1.1", "1.1");
+    check_sru_offer(c, "1.2");
+
+    handle_sru_version(c, "1.2", "1.2");
+    ZOOM_connection_option_setl(c, "sru_version", "1.1x", 3);
+    check_sru_offer(c, "1.1");
+    handle_sru_version(c, "x", "1.1");
+    check_sru_offer(c, "1.1");
+
+    ZOOM_connection_option_set(c, "sru_version", 0);
+    handle_sru_version(c, "1.1", "1.1");
+    check_sru_offer(c, "2.0");
+
+    ZOOM_connection_destroy(c);
+    ZOOM_options_destroy(parent);
+}
 #endif
 
 static int rcvconnect_complete(COMSTACK cs)
@@ -1243,6 +1310,7 @@ int main(int argc, char **argv)
     /* all records */
     check_sru_continue("<records>" SRU_RECORD SRU_RECORD "</records>",
                        zoom_complete, 0, 1);
+    check_sru_version();
     check_apdu_log();
 #endif
     check_sort_without_search(0);
