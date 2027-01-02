@@ -39,10 +39,11 @@ static int xml_error_permit(int *last)
 {
     static time_t period_start = 0;
     static int no_lines = 0;
-    time_t now = time(0);
+    time_t now;
     int ret = 0;
 
     yaz_log_lock();
+    now = time(0); /* with the lock, so that it is not older than the period */
     if (now < period_start || now - period_start >= XML_ERROR_PERIOD)
     {
         period_start = now;
