@@ -294,10 +294,7 @@ int z_soap_codec_enc_xsl(ODR o, Z_SOAP **pp,
         {
             xmlChar *buf_out;
             int len_out;
-            if (encoding)
-                xmlDocDumpMemoryEnc(doc, &buf_out, &len_out, encoding);
-            else
-                xmlDocDumpMemory(doc, &buf_out, &len_out);
+            yaz_xml_dump_memory(doc, &buf_out, &len_out, encoding, 0);
             /* no buffer: unknown encoding, or a document whose size
                does not fit in an int (the length is negative then) */
             if (!buf_out || len_out < 0)

@@ -963,7 +963,7 @@ static void print_xml_record(const char *buf, int len)
         {
             xmlChar *xml_mem;
             int xml_size;
-            xmlDocDumpFormatMemory(doc, &xml_mem, &xml_size, 1);
+            yaz_xml_dump_memory(doc, &xml_mem, &xml_size, 0, 1);
             if (xml_mem && xml_size >= 0)
             {
                 fwrite(xml_mem, 1, xml_size, stdout);

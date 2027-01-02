@@ -1119,11 +1119,11 @@ static int convert_rdf_lookup(void *rinfo, WRBUF record, WRBUF wr_error)
             }
             xmlXPathFreeContext(xpathCtx);
         }
-        xmlDocDumpFormatMemory (doc, &out_buf, &out_len, 1);
+        yaz_xml_dump_memory(doc, &out_buf, &out_len, 0, 1);
         if (!out_buf)
         {
             wrbuf_printf(wr_error,
-                         "xmlDocDumpFormatMemory failed");
+                         "yaz_xml_dump_memory failed");
             ret = -1;
         }
         else
