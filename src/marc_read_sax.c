@@ -69,6 +69,18 @@ static void get_indicators(yaz_marc_sax_t ctx, int nb_attributes, const xmlChar 
     }
 }
 
+/* Called before anything else in a document. startDocument can not be used,
+   as it is not called if the XML declaration is bad, but text may follow */
+static void yaz_set_document_locator(void *vp, xmlSAXLocatorPtr loc)
+{
+    yaz_marc_sax_t ctx = vp;
+    /* a document starts outside a record, also if the one before it
+       stopped inside a record */
+    ctx->have_leader = 0;
+    ctx->invalid_record = 1;
+    wrbuf_rewind(ctx->cdata);
+}
+
 static void yaz_start_element_ns(void *vp,
               const xmlChar *localname, const xmlChar *prefix,
               const xmlChar *URI, int nb_namespaces, const xmlChar **namespaces,
@@ -170,7 +182,10 @@ static void yaz_end_element_ns(void *vp, const xmlChar *localname,
 static void yaz_characters(void *vp, const xmlChar *text, int len)
 {
     yaz_marc_sax_t ctx = vp;
-    wrbuf_write(ctx->cdata, (const char *)text, len);
+    /* After an error there may be text, but no tags that clear cdata. So
+       do not keep text outside a record */
+    if (!ctx->invalid_record)
+        wrbuf_write(ctx->cdata, (const char *)text, len);
 }
 
 yaz_marc_sax_t yaz_marc_sax_new(yaz_marc_t mt, void (*cb)(yaz_marc_t, void *), void *cb_data)
@@ -180,7 +195,7 @@ yaz_marc_sax_t yaz_marc_sax_new(yaz_marc_t mt, void (*cb)(yaz_marc_t, void *), v
     ctx->mt = mt;
     ctx->indicator_length = 0;
     ctx->have_leader = 0;
-    ctx->invalid_record = 0;
+    ctx->invalid_record = 1; /* no record start tag seen so far */
     ctx->cb_data = cb_data;
     ctx->cb_func = cb;
     ctx->cdata = wrbuf_alloc();
@@ -188,6 +203,7 @@ yaz_marc_sax_t yaz_marc_sax_new(yaz_marc_t mt, void (*cb)(yaz_marc_t, void *), v
     ctx->indicators = wrbuf_alloc();
     memset(&ctx->saxHandler, 0, sizeof(ctx->saxHandler));
     ctx->saxHandler.initialized = XML_SAX2_MAGIC;
+    ctx->saxHandler.setDocumentLocator = yaz_set_document_locator;
     ctx->saxHandler.startElementNs = yaz_start_element_ns;
     ctx->saxHandler.endElementNs = yaz_end_element_ns;
     ctx->saxHandler.characters = yaz_characters;
