@@ -703,7 +703,8 @@ static zoom_ret Z3950_send_search(ZOOM_connection c)
             yaz_oi_set_facetlist(oi, c->odr_out, facet_list);
         }
         else
-            yaz_log(YLOG_WARN, "Unable to parse facets: %s", r->req_facets);
+            yaz_log(c->log_api, "%p Unable to parse facets: %s", c,
+                    r->req_facets);
     }
 
     assert(r);

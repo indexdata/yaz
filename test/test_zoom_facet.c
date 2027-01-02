@@ -8,6 +8,9 @@
 #include <string.h>
 #include <yaz/test.h>
 #include <yaz/proto.h>
+#include <yaz/pquery.h>
+#include <yaz/facet.h>
+#include <yaz/diagbib1.h>
 #include "../src/zoom-p.h"
 #include "../src/sru-p.h"
 
@@ -60,6 +63,35 @@ static void check_z3950_no_use_attribute(void)
         YAZ_CHECK(ZOOM_resultset_get_facet_field(&r, "title") == 0);
     }
     odr_destroy(r.odr);
+    odr_destroy(odr);
+}
+
+static void count_log(int level, const char *msg, void *info)
+{
+    ++*(int *) info;
+}
+
+/* A facet attribute type that is not known is an error for the caller, but
+   is not logged, as the peer decides how many there are */
+static void check_unknown_attribute_type(void)
+{
+    ODR odr = odr_createmem(ODR_DECODE);
+    Z_FacetList *fl = yaz_pqf_parse_facet_list(odr, "@attr 9=0");
+
+    YAZ_CHECK(fl && fl->num == 1);
+    if (fl && fl->num == 1)
+    {
+        struct yaz_facet_attr av;
+        int lines = 0;
+
+        yaz_facet_attr_init(&av);
+        yaz_log_set_handler(count_log, &lines);
+        yaz_facet_attr_get_z_attributes(fl->elements[0]->attributes, &av);
+        yaz_log_set_handler(0, 0);
+        YAZ_CHECK_EQ(lines, 0);
+        YAZ_CHECK_EQ(av.errcode, YAZ_BIB1_UNSUPP_ATTRIBUTE_TYPE);
+        YAZ_CHECK(av.errstring && !strcmp(av.errstring, "9"));
+    }
     odr_destroy(odr);
 }
 
@@ -131,6 +163,7 @@ int main(int argc, char **argv)
     YAZ_CHECK_INIT(argc, argv);
     YAZ_CHECK_LOG();
     check_z3950_no_use_attribute();
+    check_unknown_attribute_type();
 #if YAZ_HAVE_XML2
     check_sru_no_index();
 #endif

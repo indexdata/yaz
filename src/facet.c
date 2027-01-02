@@ -180,8 +180,6 @@ void yaz_facet_attr_get_z_attributes(const Z_AttributeList *attributes,
             yaz_snprintf(av->useattrbuff, sizeof av->useattrbuff,  ODR_INT_PRINTF,
                         *ae-> attributeType);
             av->errstring = av->useattrbuff;
-            yaz_log(YLOG_WARN, "Unsupported attribute type %s",
-                    av->useattrbuff);
             /* would like to give a better message, but the standard */
             /* tells me to return the attribute type */
         }
