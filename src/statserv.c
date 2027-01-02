@@ -75,6 +75,7 @@
 #include <yaz/daemon.h>
 #include <yaz/yaz-iconv.h>
 #include <yaz/snprintf.h>
+#include <yaz/thread_create.h>
 
 static IOCHAN pListener = NULL;
 
@@ -1251,16 +1252,15 @@ static void listener(IOCHAN h, int event)
         if (control_block.threads)
         {
 #if YAZ_POSIX_THREADS
-            pthread_t child_thread;
-            res = pthread_create(&child_thread, 0, new_session, new_line);
-            if (res)
+            yaz_thread_t child_thread =
+                yaz_thread_create(new_session, new_line);
+            if (!child_thread)
             {
-                errno = res;
                 yaz_log(YLOG_WARN|YLOG_ERRNO, "pthread_create");
                 cs_close(new_line);
                 return;
             }
-            pthread_detach(child_thread);
+            yaz_thread_detach(&child_thread);
 #else
             new_session(new_line);
 #endif

@@ -109,6 +109,27 @@ static void tst_create_thread(void)
     YAZ_CHECK_EQ(mydata1, 43);
 }
 
+#if YAZ_POSIX_THREADS
+static void *stack_handler(void *arg)
+{
+    volatile char buf[1024 * 1024];
+
+    for (size_t i = sizeof(buf); i > 0; i -= 1024)
+        buf[i - 1] = 0;
+    return arg;
+}
+
+/* 1 MB of stack must be usable in a thread, also where the system's default
+   thread stack is smaller than that (musl, macOS) */
+static void tst_thread_stack(void)
+{
+    yaz_thread_t t = yaz_thread_create(stack_handler, 0);
+
+    YAZ_CHECK(t);
+    yaz_thread_join(&t, 0);
+}
+#endif
+
 int main (int argc, char **argv)
 {
     YAZ_CHECK_INIT(argc, argv);
@@ -116,6 +137,9 @@ int main (int argc, char **argv)
     tst_mutex();
     tst_cond();
     tst_create_thread();
+#if YAZ_POSIX_THREADS
+    tst_thread_stack();
+#endif
     YAZ_CHECK_TERM;
 }
 
