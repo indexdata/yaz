@@ -30,6 +30,7 @@ static void pr_n(void (*pr)(const char *buf, void *client_data),
             memcpy(tmp, buf, sizeof(tmp)-1);
             tmp[sizeof(tmp)-1] = '\0';
             left = left - (sizeof(tmp)-1);
+            buf = buf + (sizeof(tmp)-1);
         }
         else
         {

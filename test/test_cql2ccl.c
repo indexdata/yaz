@@ -210,6 +210,9 @@ static void tst(void)
 
     YAZ_CHECK(tst_query_s("a sortby dc.year dc.author", "\"a\"",
                           "year,dc,1,0,highValue author,dc,1,0,highValue"));
+    YAZ_CHECK(tst_query_s("a sortby bath.name marcxml.title", "\"a\"",
+                          "name,bath,1,0,highValue "
+                          "title,marcxml,1,0,highValue"));
 
 }
 
