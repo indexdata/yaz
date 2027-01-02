@@ -857,6 +857,48 @@ static void tst_danmarc_to_utf8(void)
     yaz_iconv_close(cd);
 }
 
+/* converts buf with no output space at all, optionally followed by a
+   flush that has no space either */
+static int tst_e2big(yaz_iconv_t cd, const char *buf, int flush)
+{
+    char *inp = (char *) buf;
+    size_t inbytesleft = strlen(buf);
+    char outbuf[1], *outp = outbuf;
+    size_t outbytesleft = 0;
+
+    if (yaz_iconv(cd, &inp, &inbytesleft, &outp, &outbytesleft) != (size_t) -1
+        || yaz_iconv_error(cd) != YAZ_ICONV_E2BIG)
+        return 0;
+    return !flush ||
+        yaz_iconv(cd, 0, 0, &outp, &outbytesleft) == (size_t) -1;
+}
+
+static void tst_give_up(const char *from, const char *chr, const char *comb)
+{
+    yaz_iconv_t cd = yaz_iconv_open("utf-8", from);
+
+    YAZ_CHECK(cd);
+    if (!cd)
+        return;
+
+    /* the character kept at E2BIG is longer than the string that follows */
+    YAZ_CHECK(tst_e2big(cd, chr, 0));
+    YAZ_CHECK(tst_convert_x(cd, "DK", "", YAZ_ICONV_EILSEQ));
+    YAZ_CHECK(tst_convert(cd, "DK", "DK"));
+    if (comb)
+    {
+        /* same for a combining character waiting in the decoder */
+        YAZ_CHECK(tst_e2big(cd, comb, 0));
+        YAZ_CHECK(tst_convert_x(cd, "DK", "a", YAZ_ICONV_EILSEQ));
+        YAZ_CHECK(tst_convert(cd, "DK", "DK"));
+
+        /* a flush that fails leaves nothing waiting in the decoder */
+        YAZ_CHECK(tst_e2big(cd, comb, 1));
+        YAZ_CHECK(tst_convert(cd, "DK", "DK"));
+    }
+    yaz_iconv_close(cd);
+}
+
 static void tst_utf8_to_danmarc_common(yaz_iconv_t cd)
 {
     YAZ_CHECK(tst_convert(cd, "ax", "ax"));
@@ -995,6 +1037,12 @@ int main (int argc, char **argv)
     tst_utf8_to_marc8("marc8lossless");
 
     tst_danmarc_to_utf8();
+
+    tst_give_up("utf-8", "\xF0\x9F\x98\x80", 0);
+    tst_give_up("danmarc", "@0416", "@0301a");
+    tst_give_up("marc8", ESC "(B" "a", ESC "(B" "\xea" "a");
+    tst_give_up("iso5426", ESC "(B" "a", ESC "(B" "\xca" "a");
+
     tst_utf8_to_danmarc();
     tst_utf8_to_danmarc_wrbuf();
     tst_utf8_to_danmarc2();
